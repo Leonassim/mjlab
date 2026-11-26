@@ -128,16 +128,16 @@ H1_RATED_TORQUE = {
 }
 
 ##
-# Keyframe: the pose Unitree's deploy stands the H1 in before starting a policy
-# (FixStand), knees bent.
+# Keyframe: Unitree's default pose for H1 RL policies (unitree_rl_lab, the pose
+# the actions are relative to), knees slightly bent.
 ##
 
 STAND_KEYFRAME = EntityCfg.InitialStateCfg(
-  pos=(0.0, 0.0, 0.978),
+  pos=(0.0, 0.0, 1.035),
   joint_pos={
-    ".*_hip_pitch_joint": -0.28,
-    ".*_knee_joint": 0.79,
-    ".*_ankle_joint": -0.52,
+    ".*_hip_pitch_joint": -0.1,
+    ".*_knee_joint": 0.3,
+    ".*_ankle_joint": -0.2,
     ".*_shoulder_pitch_joint": 0.2,
     ".*_elbow_joint": 0.32,
   },
@@ -175,10 +175,6 @@ def get_h1_robot_cfg() -> EntityCfg:
   )
 
 
-# Action scale: a unit action is worth a quarter of the peak torque (mjlab
-# convention).
-H1_ACTION_SCALE: dict[str, float] = {}
-for _a in (H1_HIPS_TORSO, H1_TORSO, H1_KNEES, H1_ANKLES, H1_SHOULDERS, H1_ARMS):
-  assert _a.effort_limit is not None
-  for _n in _a.target_names_expr:
-    H1_ACTION_SCALE[_n] = 0.25 * _a.effort_limit / _a.stiffness
+# Action scale: 0.25 rad per unit action on every joint, as in Unitree's H1
+# policies.
+H1_ACTION_SCALE: dict[str, float] = {".*": 0.25}
