@@ -37,7 +37,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-
 from policy_core import LocomotionPolicy, projected_gravity
 
 CONTROL_DT = 0.002  # LowCmd rate, 500 Hz
@@ -471,7 +470,7 @@ class Controller:
         q, dq = self.to_policy(st.q), self.to_policy(st.dq)
         grav = projected_gravity(st.quat)
         r = st.remote
-        pressed = lambda b: getattr(r, b) and not getattr(self.prev_remote, b)  # noqa: E731
+        pressed = lambda b: getattr(r, b) and not getattr(self.prev_remote, b)  # noqa: E731, B023
         cmd = self.command(r)
         fault = self.check(st, q, grav)
         if fault and self.state != "PASSIVE":
