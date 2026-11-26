@@ -31,8 +31,11 @@ The simulation mode also needs this repository's mjlab environment (`uv run`).
 3. **Start**: 3 s ramp to the default pose, then **STAND** (Unitree's FixStand
    gains). Lower the gantry until the feet touch the floor, the gantry still
    carrying most of the weight.
-4. **A** (sticks released): **WALK**, the policy. Then slacken the gantry
-   gradually; the policy carries the robot.
+4. **A** (sticks released): **WALK**, the policy, as soon as the feet touch:
+   the FixStand ankles are soft and the held robot slowly tips on them (about
+   10 deg in a few seconds in simulation). At the switch the policy corrects the
+   lean with one or two short steps (about 20 cm, well within the gantry slack).
+   Then slacken the gantry gradually; the policy carries the robot.
 5. **L1 held + sticks**: velocity command (left stick forward/sideways, right
    stick yaw). Start small; the limits are `--max-vx 0.5 --max-vy 0.3
    --max-wz 0.5` (back 0.3).
