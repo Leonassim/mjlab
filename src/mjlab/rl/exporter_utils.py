@@ -3,6 +3,7 @@
 import onnx
 import torch
 
+from mjlab.actuator import DcMotorActuatorCfg
 from mjlab.entity import Entity
 from mjlab.envs import ManagerBasedRlEnv
 from mjlab.envs.mdp.actions import JointPositionAction
@@ -66,8 +67,17 @@ def get_base_metadata(
     for jname in robot.joint_names  # global joint order
     if jname in joint_name_to_ctrl_id  # skip non-actuated joints
   ]
-  joint_stiffness = env.sim.mj_model.actuator_gainprm[ctrl_ids_natural, 0]
-  joint_damping = -env.sim.mj_model.actuator_biasprm[ctrl_ids_natural, 2]
+  joint_stiffness = env.sim.mj_model.actuator_gainprm[ctrl_ids_natural, 0].copy()
+  joint_damping = -env.sim.mj_model.actuator_biasprm[ctrl_ids_natural, 2].copy()
+  # DC motor actuators are explicit PDs on a MuJoCo motor (gain 1, no bias):
+  # their gains live in the actuator config, not in the model.
+  actuated = [j for j in robot.joint_names if j in joint_name_to_ctrl_id]
+  for act in robot.actuators:
+    if isinstance(act.cfg, DcMotorActuatorCfg):
+      for name in act.target_names:
+        k = actuated.index(name)
+        joint_stiffness[k] = act.cfg.stiffness
+        joint_damping[k] = act.cfg.damping
   observation_term_scale: list = []
   observation_term_flatten_history_dim: list = []
   observation_term_history_length: list = []

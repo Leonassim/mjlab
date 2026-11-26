@@ -1,0 +1,642 @@
+"""Run an H1 walking policy on the robot through unitree_sdk2 (DDS), or on a local
+MuJoCo replica to rehearse the exact same code path.
+
+  # robot (network interface of the robot link), see README.md first
+  python h1_deploy.py --policy policy.onnx --net enp3s0
+  # simulation, with the MuJoCo viewer and a PlayStation pad as the remote
+  python h1_deploy.py --policy policy.onnx --sim
+
+States (Unitree remote; in simulation the pad buttons in brackets):
+  PASSIVE   damping only (kp 0): the start state and the state after any fault
+  STAND     ramp to the default pose in 3 s, then hold it with stiff gains
+            (Unitree's FixStand gains); the policies keep observing
+  WALK      the policy at 50 Hz, its own gains
+  Start [Options]   PASSIVE -> STAND
+  A [Cross]         STAND -> WALK (sticks released)
+  B [Circle]        WALK -> STAND
+  Select [Share]    -> PASSIVE (any state)
+  L1 held + sticks  velocity command (left: vx, vy; right: yaw rate)
+  [Triangle]        simulation only: gantry hanging -> feet on the floor (still
+                    held) -> released -> hanging
+
+Faults (-> PASSIVE): tilt over 35 deg, a joint 0.1 rad beyond its limit, robot
+state older than 50 ms, a non-finite policy output.
+
+Everything is logged (500 Hz state and commands, 50 Hz observations and actions)
+to logs/h1_<date>.npz; analyse with analyze_log.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import struct
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from policy_core import LocomotionPolicy, projected_gravity
+
+CONTROL_DT = 0.002  # LowCmd rate, 500 Hz
+DECIM = 10  # policy at 50 Hz
+NUM_MOTORS = 20
+
+# unitree_sdk2 motor index of each joint (H1, from Unitree's H1 example).
+SDK_INDEX = {
+  "right_hip_roll_joint": 0,
+  "right_hip_pitch_joint": 1,
+  "right_knee_joint": 2,
+  "left_hip_roll_joint": 3,
+  "left_hip_pitch_joint": 4,
+  "left_knee_joint": 5,
+  "torso_joint": 6,
+  "left_hip_yaw_joint": 7,
+  "right_hip_yaw_joint": 8,
+  # 9: not used
+  "left_ankle_joint": 10,
+  "right_ankle_joint": 11,
+  "right_shoulder_pitch_joint": 12,
+  "right_shoulder_roll_joint": 13,
+  "right_shoulder_yaw_joint": 14,
+  "right_elbow_joint": 15,
+  "left_shoulder_pitch_joint": 16,
+  "left_shoulder_roll_joint": 17,
+  "left_shoulder_yaw_joint": 18,
+  "left_elbow_joint": 19,
+}
+# Go2-type motors (mode 0x01); the M107 (hips, knees, torso) use 0x0A.
+WEAK = ("ankle", "shoulder", "elbow")
+
+# URDF joint limits [rad].
+LIMITS = {
+  ".*_hip_yaw_joint": (-0.43, 0.43),
+  ".*_hip_roll_joint": (-0.43, 0.43),
+  ".*_hip_pitch_joint": (-3.14, 2.53),
+  ".*_knee_joint": (-0.26, 2.05),
+  ".*_ankle_joint": (-0.87, 0.52),
+  "torso_joint": (-2.35, 2.35),
+  ".*_shoulder_pitch_joint": (-2.87, 2.87),
+  "left_shoulder_roll_joint": (-0.34, 3.11),
+  "right_shoulder_roll_joint": (-3.11, 0.34),
+  "left_shoulder_yaw_joint": (-1.3, 4.45),
+  "right_shoulder_yaw_joint": (-4.45, 1.3),
+  ".*_elbow_joint": (-1.25, 2.61),
+}
+# Unitree's FixStand gains for the H1 (unitree_rl_lab deploy config).
+STAND_GAINS = {
+  ".*_hip_.*_joint": (200.0, 5.0),
+  ".*_knee_joint": (300.0, 6.0),
+  "torso_joint": (200.0, 5.0),
+  ".*_ankle_joint": (40.0, 2.0),
+  ".*_shoulder_pitch_joint": (100.0, 2.0),
+  ".*_shoulder_.*_joint": (50.0, 2.0),
+  ".*_elbow_joint": (50.0, 2.0),
+}
+MAX_TILT_DEG = 35.0
+LIMIT_MARGIN = 0.1
+STATE_TIMEOUT = 0.05
+RAMP_S = 3.0
+
+
+def _lookup(table: dict, name: str):
+  import re
+
+  for pat, v in table.items():
+    if re.fullmatch(pat, name):
+      return v
+  raise KeyError(name)
+
+
+@dataclass
+class Remote:
+  lx: float = 0.0
+  ly: float = 0.0
+  rx: float = 0.0
+  ry: float = 0.0
+  L1: bool = False
+  L2: bool = False
+  R1: bool = False
+  R2: bool = False
+  A: bool = False
+  B: bool = False
+  X: bool = False
+  Y: bool = False
+  start: bool = False
+  select: bool = False
+
+  @classmethod
+  def from_bytes(cls, data) -> Remote:
+    """Unitree wireless remote bytes (LowState.wireless_remote)."""
+    data = bytes(data)
+    b1, b2 = data[2], data[3]
+    f = lambda o: struct.unpack("<f", data[o : o + 4])[0]  # noqa: E731
+    return cls(
+      lx=f(4), rx=f(8), ry=f(12), ly=f(20),
+      R1=bool(b1 & 1), L1=bool(b1 >> 1 & 1), start=bool(b1 >> 2 & 1),
+      select=bool(b1 >> 3 & 1), R2=bool(b1 >> 4 & 1), L2=bool(b1 >> 5 & 1),
+      A=bool(b2 & 1), B=bool(b2 >> 1 & 1), X=bool(b2 >> 2 & 1), Y=bool(b2 >> 3 & 1),
+    )  # fmt: skip
+
+
+@dataclass
+class RobotState:
+  stamp: float  # local receive time [s]
+  q: np.ndarray  # [20] SDK order
+  dq: np.ndarray
+  tau: np.ndarray
+  quat: np.ndarray  # IMU, w x y z (IMU -> world)
+  gyro: np.ndarray  # IMU frame
+  remote: Remote
+
+
+##
+# Backends.
+##
+
+
+class Sdk2Robot:
+  """The real robot over DDS (unitree_sdk2py)."""
+
+  def __init__(self, net: str | None):
+    from unitree_sdk2py.comm.motion_switcher.motion_switcher_client import (
+      MotionSwitcherClient,
+    )
+    from unitree_sdk2py.core.channel import (
+      ChannelFactoryInitialize,
+      ChannelPublisher,
+      ChannelSubscriber,
+    )
+    from unitree_sdk2py.idl.default import unitree_go_msg_dds__LowCmd_
+    from unitree_sdk2py.idl.unitree_go.msg.dds_ import LowCmd_, LowState_
+    from unitree_sdk2py.utils.crc import CRC
+
+    ChannelFactoryInitialize(0, net) if net else ChannelFactoryInitialize(0)
+    self.crc = CRC()
+    self.cmd = unitree_go_msg_dds__LowCmd_()
+    self.cmd.head[0], self.cmd.head[1] = 0xFE, 0xEF
+    self.cmd.level_flag = 0xFF
+    self.pub = ChannelPublisher("rt/lowcmd", LowCmd_)
+    self.pub.Init()
+    self.lock = threading.Lock()
+    self.state: RobotState | None = None
+    self.sub = ChannelSubscriber("rt/lowstate", LowState_)
+    self.sub.Init(self._on_state, 10)
+    # Take the low-level control: release the sport mode.
+    msc = MotionSwitcherClient()
+    msc.SetTimeout(5.0)
+    msc.Init()
+    _, result = msc.CheckMode()
+    while result["name"]:
+      print(f"releasing mode {result['name']}")
+      msc.ReleaseMode()
+      time.sleep(1)
+      _, result = msc.CheckMode()
+
+  def _on_state(self, msg) -> None:
+    ms = msg.motor_state
+    s = RobotState(
+      stamp=time.monotonic(),
+      q=np.array([ms[i].q for i in range(NUM_MOTORS)]),
+      dq=np.array([ms[i].dq for i in range(NUM_MOTORS)]),
+      tau=np.array([ms[i].tau_est for i in range(NUM_MOTORS)]),
+      quat=np.array(msg.imu_state.quaternion, dtype=np.float64),
+      gyro=np.array(msg.imu_state.gyroscope, dtype=np.float64),
+      remote=Remote.from_bytes(msg.wireless_remote),
+    )
+    with self.lock:
+      self.state = s
+
+  def read(self) -> RobotState | None:
+    with self.lock:
+      return self.state
+
+  def write(self, q, kp, kd, mode) -> None:
+    for i in range(NUM_MOTORS):
+      m = self.cmd.motor_cmd[i]
+      m.mode, m.q, m.dq, m.kp, m.kd, m.tau = int(mode[i]), q[i], 0.0, kp[i], kd[i], 0.0
+    self.cmd.crc = self.crc.Crc(self.cmd)
+    self.pub.Write(self.cmd)
+
+  def step(self) -> None:
+    pass
+
+
+class SimRobot:
+  """MuJoCo replica: motor PD at 1 kHz with the commanded gains (as the motor
+  drivers do), Unitree's measured torque-speed curves, the torso IMU, a gantry
+  holding the robot until lowered, a PlayStation pad as the remote."""
+
+  # (pattern, peak motoring, knee speed, no-load speed, braking limit)
+  MOTORS = (
+    ((".*_hip_.*_joint", "torso_joint"), 200.0, 14.0, 25.6, 243.7),
+    ((".*_knee_joint",), 300.0, 8.8, 16.0, 365.6),
+    ((".*_ankle_joint", ".*_shoulder_pitch_joint", ".*_shoulder_roll_joint"), 40.0, 6.75, 15.0, 46.3),
+    ((".*_shoulder_yaw_joint", ".*_elbow_joint"), 18.0, 13.5, 30.0, 20.9),
+  )  # fmt: skip
+
+  def __init__(self, xml: str, joint_names: list[str], viewer: bool, pad: str):
+    import re
+
+    import mujoco
+
+    self.mj = mujoco
+    # The mjlab robot config: the XML plus collisions, armatures (reflected
+    # rotor inertias) and joint settings, as in training and on the bench.
+    from mjlab.asset_zoo.robots import get_h1_robot_cfg
+    from mjlab.entity import Entity
+
+    del xml
+    spec = Entity(get_h1_robot_cfg()).spec
+    for act in list(spec.actuators):
+      spec.delete(act)
+    spec.option.timestep = 0.001
+    spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+    floor = spec.worldbody.add_geom(type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05])
+    floor.priority = 2
+    floor.friction = [0.8, 0.005, 0.0001]
+    spec.worldbody.add_light(pos=[0, 0, 3], dir=[0, 0, -1])
+    for n in SDK_INDEX:
+      spec.add_actuator(
+        name=n, target=n, trntype=mujoco.mjtTrn.mjTRN_JOINT, gainprm=[1] + [0] * 9
+      )
+    self.m = spec.compile()
+    self.d = mujoco.MjData(self.m)
+    m = self.m
+    self.names = list(SDK_INDEX)
+    self.sdk = np.array([SDK_INDEX[n] for n in self.names])
+    jid = [m.joint(n).id for n in self.names]
+    self.qadr = np.array([m.jnt_qposadr[j] for j in jid])
+    self.vadr = np.array([m.jnt_dofadr[j] for j in jid])
+    curve = [
+      next(c for c in self.MOTORS if any(re.fullmatch(p, n) for p in c[0]))
+      for n in self.names
+    ]
+    self.peak, self.x1, self.x2, self.brake = (
+      np.array([c[k] for c in curve]) for k in (1, 2, 3, 4)
+    )
+    self.imu = m.site("imu_in_torso").id
+    self.gyro_adr = m.sensor("imu_ang_vel").adr[0]
+    self.torso = m.body("torso_link").id
+    mujoco.mj_resetData(m, self.d)
+    self.d.qpos[2] = 1.15
+    self.d.qpos[3] = 1.0
+    mujoco.mj_forward(m, self.d)
+    self.gantry_z = 1.15  # pelvis height held by the gantry
+    self.gantry_goal = self.gantry_z
+    self.gantry_on = True
+    self.cmd = (np.zeros(NUM_MOTORS), np.zeros(NUM_MOTORS), np.ones(NUM_MOTORS) * 2.0)
+    self.view = None
+    if viewer:
+      from mujoco import viewer as mj_viewer
+
+      self.view = mj_viewer.launch_passive(m, self.d)
+    self.pad = _Pad(pad)
+    self.k = 0
+
+  def read(self) -> RobotState:
+    d = self.d
+    q = np.zeros(NUM_MOTORS)
+    dq = np.zeros(NUM_MOTORS)
+    tau = np.zeros(NUM_MOTORS)
+    q[self.sdk] = d.qpos[self.qadr]
+    dq[self.sdk] = d.qvel[self.vadr]
+    tau[self.sdk] = d.qfrc_actuator[self.vadr]
+    quat = np.zeros(4)
+    self.mj.mju_mat2Quat(quat, d.site_xmat[self.imu])
+    gyro = d.sensordata[self.gyro_adr : self.gyro_adr + 3].copy()
+    remote = self.pad.remote()
+    if remote.Y and not getattr(self, "_y", False):
+      # Hanging -> feet on the floor, still held -> released -> hanging.
+      stages = {
+        1.15: (1.04, "feet on the floor, still held"),
+        1.04: (0.5, "released"),
+        0.5: (1.15, "raising"),
+      }
+      self.gantry_goal, what = stages[self.gantry_goal]
+      print("gantry:", what)
+    self._y = remote.Y
+    return RobotState(time.monotonic(), q, dq, tau, quat, gyro, remote)
+
+  def write(self, q, kp, kd, mode) -> None:
+    del mode
+    self.cmd = (
+      np.asarray(q)[self.sdk],
+      np.asarray(kp)[self.sdk],
+      np.asarray(kd)[self.sdk],
+    )
+
+  def step(self) -> None:
+    """Advance by one control period (2 physics steps)."""
+    m, d = self.m, self.d
+    qt, kp, kd = self.cmd
+    for _ in range(2):
+      q, dq = d.qpos[self.qadr], d.qvel[self.vadr]
+      tau = kp * (qt - q) - kd * dq
+      line = self.peak * np.clip((self.x2 - np.abs(dq)) / (self.x2 - self.x1), 0, 1)
+      lim = np.where(tau * dq > 0, line, self.brake)
+      d.ctrl[:] = np.clip(tau, -lim, lim)
+      # Gantry: a stiff vertical spring hooked on top of the torso (harness at
+      # the shoulders), pull only, so the robot hangs upright.
+      self.gantry_z += np.clip(self.gantry_goal - self.gantry_z, -0.1e-3, 0.1e-3)
+      R = d.xmat[self.torso].reshape(3, 3)
+      attach = d.xpos[self.torso] + R[:, 2] * 0.55
+      jac = np.zeros((3, m.nv))
+      self.mj.mj_jac(m, d, jac, None, attach, self.torso)
+      vz = float(jac[2] @ d.qvel)
+      dz = self.gantry_z - d.qpos[2]
+      fz = max(0.0, 8000.0 * dz - 800.0 * vz)
+      f = np.array([0.0, 0.0, fz])
+      d.xfrc_applied[self.torso, :3] = f
+      d.xfrc_applied[self.torso, 3:] = np.cross(attach - d.xipos[self.torso], f)
+      self.mj.mj_step(m, d)
+    self.k += 1
+    if self.view is not None and self.k % 8 == 0:
+      self.view.sync()
+
+
+class _Pad:
+  """PlayStation pad (Linux joystick device) mapped onto the Unitree remote."""
+
+  def __init__(self, device: str):
+    self.axes = [0.0] * 8
+    self.btn = [False] * 16
+    try:
+      import os
+
+      self.fd = os.open(device, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError:
+      print(f"no pad at {device}: the remote is idle")
+      self.fd = None
+
+  def remote(self) -> Remote:
+    import os
+
+    while self.fd is not None:
+      try:
+        ev = os.read(self.fd, 8)
+      except BlockingIOError:
+        break
+      _, value, kind, num = struct.unpack("IhBB", ev)
+      kind &= 0x7F
+      if kind == 2 and num < 8:
+        self.axes[num] = value / 32767.0
+      elif kind == 1 and num < 16:
+        self.btn[num] = bool(value)
+    a, b = self.axes, self.btn
+    return Remote(
+      lx=a[0], ly=-a[1], rx=a[3], ry=-a[4],
+      A=b[0], B=b[1], Y=b[2], X=b[3], L1=b[4], R1=b[5], L2=b[6], R2=b[7],
+      select=b[8], start=b[9],
+    )  # fmt: skip
+
+
+##
+# Controller.
+##
+
+
+class Controller:
+  def __init__(self, robot, policy: LocomotionPolicy, args):
+    self.robot = robot
+    self.policy = policy
+    meta = policy.meta
+    self.names = meta.joint_names
+    missing = set(self.names) ^ set(SDK_INDEX)
+    assert not missing, f"joint names differ from the SDK map: {missing}"
+    # Policy order <-> SDK order.
+    self.sdk = np.array([SDK_INDEX[n] for n in self.names])
+    self.mode = np.full(NUM_MOTORS, 0x0A)
+    for n, i in SDK_INDEX.items():
+      if any(w in n for w in WEAK):
+        self.mode[i] = 0x01
+    self.lo = np.array([_lookup(LIMITS, n)[0] for n in self.names])
+    self.hi = np.array([_lookup(LIMITS, n)[1] for n in self.names])
+    self.stand_kp = np.array([_lookup(STAND_GAINS, n)[0] for n in self.names])
+    self.stand_kd = np.array([_lookup(STAND_GAINS, n)[1] for n in self.names])
+    self.args = args
+    self.state = "PASSIVE"
+    self.fault = ""
+    self.t_state = 0.0
+    self.ramp_from = meta.default_joint_pos.copy()
+    self.target = meta.default_joint_pos.copy()
+    self.last_action = np.zeros(len(self.names))
+    self.prev_remote = Remote()
+    self.log = _Log(args.log_dir, policy, args.policy)
+
+  def to_policy(self, x: np.ndarray) -> np.ndarray:
+    return x[self.sdk]
+
+  def to_sdk(self, x: np.ndarray, fill: float = 0.0) -> np.ndarray:
+    out = np.full(NUM_MOTORS, fill)
+    out[self.sdk] = x
+    return out
+
+  def command(self, r: Remote) -> np.ndarray:
+    if not r.L1:
+      return np.zeros(3)
+    dz = lambda v: 0.0 if abs(v) < 0.1 else (abs(v) - 0.1) / 0.9 * np.sign(v)  # noqa: E731
+    vx = dz(r.ly) * (self.args.max_vx if r.ly > 0 else self.args.max_back)
+    return np.array([vx, -dz(r.lx) * self.args.max_vy, -dz(r.rx) * self.args.max_wz])
+
+  def set_state(self, s: str, why: str = "") -> None:
+    print(f"[{time.strftime('%H:%M:%S')}] {self.state} -> {s} {why}")
+    self.state, self.t_state = s, 0.0
+    self.log.event(s, why)
+
+  def check(self, st: RobotState, q: np.ndarray, grav: np.ndarray) -> str:
+    if time.monotonic() - st.stamp > STATE_TIMEOUT:
+      return f"robot state {1000 * (time.monotonic() - st.stamp):.0f} ms old"
+    tilt = np.degrees(np.arccos(np.clip(-grav[2], -1, 1)))
+    if tilt > MAX_TILT_DEG and self.state != "PASSIVE":
+      return f"tilt {tilt:.0f} deg"
+    bad = (q < self.lo - LIMIT_MARGIN) | (q > self.hi + LIMIT_MARGIN)
+    if bad.any() and self.state != "PASSIVE":
+      return f"joint limit {self.names[int(np.argmax(bad))]}"
+    return ""
+
+  def run(self) -> None:
+    meta = self.policy.meta
+    k = 0
+    t_next = time.perf_counter()
+    try:
+      while True:
+        st = self.robot.read()
+        if st is None:
+          time.sleep(0.01)
+          t_next = time.perf_counter()
+          continue
+        q, dq = self.to_policy(st.q), self.to_policy(st.dq)
+        grav = projected_gravity(st.quat)
+        r = st.remote
+        pressed = lambda b: getattr(r, b) and not getattr(self.prev_remote, b)  # noqa: E731
+        cmd = self.command(r)
+        fault = self.check(st, q, grav)
+        if fault and self.state != "PASSIVE":
+          self.set_state("PASSIVE", f"FAULT: {fault}")
+        elif r.select:
+          if self.state != "PASSIVE":
+            self.set_state("PASSIVE", "select")
+        elif self.state == "PASSIVE" and pressed("start"):
+          self.ramp_from = q.copy()
+          self.set_state("STAND")
+        elif self.state == "STAND" and pressed("A") and self.t_state > RAMP_S:
+          if np.any(cmd != 0):
+            print("release the sticks (L1) to start walking")
+          else:
+            self.last_action = np.zeros(len(self.names))
+            self.set_state("WALK")
+        elif self.state == "WALK" and pressed("B"):
+          self.ramp_from = self.target.copy()
+          self.set_state("STAND")
+        self.prev_remote = r
+
+        # Targets and gains.
+        policy_tick = k % DECIM == 0
+        action = None
+        if self.state == "PASSIVE":
+          self.target = q.copy()
+          kp, kd = np.zeros(len(q)), self.stand_kd
+        elif self.state == "STAND":
+          a = min(self.t_state / RAMP_S, 1.0)
+          self.target = (1 - a) * self.ramp_from + a * meta.default_joint_pos
+          kp, kd = self.stand_kp, self.stand_kd
+          if policy_tick:  # keep the history warm
+            self.policy.observe(st.gyro, grav, q, dq, np.zeros(3), np.zeros(len(q)))
+        else:
+          if policy_tick:
+            try:
+              self.target = self.policy.step(st.gyro, grav, q, dq, cmd)
+              action = self.policy.last_action.copy()
+            except FloatingPointError as e:
+              self.set_state("PASSIVE", f"FAULT: {e}")
+              self.target = q.copy()
+          kp, kd = meta.kp, meta.kd
+          if self.state == "PASSIVE":
+            kp = np.zeros(len(q))
+        self.robot.write(
+          self.to_sdk(self.target), self.to_sdk(kp), self.to_sdk(kd), self.mode
+        )
+        self.log.tick(
+          st,
+          self.state,
+          q,
+          dq,
+          self.to_policy(st.tau),
+          self.target,
+          kp,
+          kd,
+          grav,
+          cmd,
+          action,
+        )
+        self.robot.step()
+        k += 1
+        self.t_state += CONTROL_DT
+        if k % 500 == 0:
+          self.log.flush()
+        t_next += CONTROL_DT
+        sleep = t_next - time.perf_counter()
+        if sleep > 0:
+          time.sleep(sleep)
+        elif sleep < -0.05:
+          t_next = time.perf_counter()  # far behind: do not burst
+    except KeyboardInterrupt:
+      print("stopping: damping")
+      for _ in range(50):
+        self.robot.write(
+          self.to_sdk(q), np.zeros(NUM_MOTORS), self.to_sdk(self.stand_kd), self.mode
+        )
+        time.sleep(CONTROL_DT)
+    finally:
+      self.log.flush()
+      print(f"log: {self.log.path}")
+
+
+class _Log:
+  """500 Hz rows (state, targets, gains) and 50 Hz policy rows, saved as .npz."""
+
+  def __init__(self, log_dir: str, policy: LocomotionPolicy, onnx: str):
+    Path(log_dir).mkdir(parents=True, exist_ok=True)
+    self.path = Path(log_dir) / f"h1_{time.strftime('%Y%m%d_%H%M%S')}.npz"
+    self.meta = {
+      "joint_names": np.array(policy.meta.joint_names),
+      "default_joint_pos": policy.meta.default_joint_pos,
+      "policy_kp": policy.meta.kp,
+      "policy_kd": policy.meta.kd,
+      "action_scale": policy.meta.action_scale,
+      "policy_path": np.array(str(onnx)),
+      "policy_sha256": np.array(hashlib.sha256(Path(onnx).read_bytes()).hexdigest()),
+    }
+    self.rows: dict[str, list] = {}
+    self.events: list[tuple[float, str, str]] = []
+    self.t0 = time.monotonic()
+
+  def _add(self, **kw) -> None:
+    for key, v in kw.items():
+      self.rows.setdefault(key, []).append(v)
+
+  def tick(self, st, state, q, dq, tau, target, kp, kd, grav, cmd, action) -> None:
+    t = time.monotonic() - self.t0
+    self._add(
+      t=t, state=state, q=q, dq=dq, tau_est=tau, target=target, kp=np.asarray(kp),
+      kd=np.asarray(kd), quat=st.quat, gyro=st.gyro, gravity=grav, cmd=cmd,
+      state_age=time.monotonic() - st.stamp,
+    )  # fmt: skip
+    if action is not None:
+      self._add(policy_t=t, action=action)
+
+  def event(self, state: str, why: str) -> None:
+    self.events.append((time.monotonic() - self.t0, state, why))
+
+  def flush(self) -> None:
+    arrays = {k: np.array(v) for k, v in self.rows.items()}
+    arrays["events"] = (
+      np.array(self.events, dtype=object) if self.events else np.zeros(0)
+    )
+    np.savez(self.path, **arrays, **self.meta, allow_pickle=True)
+
+
+def main() -> None:
+  p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+  p.add_argument("--policy", required=True, help="walking policy ONNX")
+  p.add_argument("--net", help="network interface to the robot (DDS)")
+  p.add_argument(
+    "--sim", action="store_true", help="MuJoCo replica instead of the robot"
+  )
+  p.add_argument(
+    "--xml",
+    default=str(
+      Path(__file__).resolve().parents[2]
+      / "src/mjlab/asset_zoo/robots/unitree_h1/xmls/h1.xml"
+    ),
+  )
+  p.add_argument("--no-viewer", action="store_true")
+  p.add_argument("--pad", default="/dev/input/js0")
+  p.add_argument("--log-dir", default="logs")
+  p.add_argument("--max-vx", type=float, default=0.5)
+  p.add_argument("--max-back", type=float, default=0.3)
+  p.add_argument("--max-vy", type=float, default=0.3)
+  p.add_argument("--max-wz", type=float, default=0.5)
+  a = p.parse_args()
+  policy = LocomotionPolicy(a.policy)
+  for n, kp, kd, s in zip(
+    policy.meta.joint_names,
+    policy.meta.kp,
+    policy.meta.kd,
+    policy.meta.action_scale,
+    strict=True,
+  ):
+    print(f"{n:28s} kp {kp:6.1f} kd {kd:4.1f} scale {s:.3f}")
+  if a.sim:
+    robot = SimRobot(a.xml, policy.meta.joint_names, not a.no_viewer, a.pad)
+  else:
+    input("Robot on the gantry, feet off the ground, e-stop at hand? Enter to start ")
+    robot = Sdk2Robot(a.net)
+  Controller(robot, policy, a).run()
+
+
+if __name__ == "__main__":
+  main()
