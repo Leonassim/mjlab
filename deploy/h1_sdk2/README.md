@@ -42,7 +42,7 @@ H1 on the floor, whatever the gains (hips, knees and ankles act as springs in
 series, far softer than the robot's gravity stiffness m g h, about
 475 N*m/rad); in simulation it falls within ~2 s even with all gains x6.
 
-The emergency stop (L2 + R2, or `kill`) is software: it does not cut the motor
+The emergency stop (Y / Triangle, or `kill`) is software: it does not cut the motor
 power. Keep the robot's hardware e-stop at hand. If the remote disconnects, the
 controller does not notice yet (to check with `--check`: turn the remote off and
 look at the raw bytes).
@@ -54,15 +54,16 @@ state older than 50 ms, a non-finite policy output.
 
 | Unitree remote | PlayStation pad (`--sim`) | Terminal (Enter after each) | Action |
 |---|---|---|---|
+| **X** | Square | | policies on / off: PASSIVE -> RAMP -> STAND, or any state -> PASSIVE (damping) |
 | Start | Options | `start` (sim) | PASSIVE -> RAMP -> STAND |
 | A | Cross | `walk` (sim) | STAND -> WALK |
 | B | Circle | `stand` (sim) | WALK -> STAND |
 | Select | Share | `passive` | -> PASSIVE |
-| **L2 + R2 together** | L2 + R2 | `kill` | **EMERGENCY STOP**: every motor off (mode 0, kp = kd = 0, no torque), the robot goes limp, the controller exits; relaunch to restart |
+| **Y** | **Triangle** | `kill` | **EMERGENCY STOP**: every motor off (mode 0, kp = kd = 0, no torque), the robot goes limp, the controller exits; relaunch to restart |
 | L1 held + left stick | L1 + left stick | `v VX VY WZ` (sim) | forward/back, sideways velocity |
 | L1 held + right stick | L1 + right stick | (same) | yaw rate |
 | | | `stop` (sim) | zero velocity command |
-| | Triangle | `gantry` (sim) | gantry: hanging -> feet on the floor, still held -> released -> hanging |
+| | R1 | `gantry` (sim) | gantry: hanging -> feet on the floor, still held -> released -> hanging |
 | | | `kp GROUP S`, `kd GROUP S` | gain scale (see Gains) |
 | | | `gains`, `help` | print the scales, the commands |
 

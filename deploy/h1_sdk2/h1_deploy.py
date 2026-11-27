@@ -14,15 +14,17 @@ commands in quotes):
   STAND     the standing policy (--stand), at 50 Hz: holds the pose hanging,
             being lowered and on the floor
   WALK      the walking policy at 50 Hz
+  X [Square]                policies on / off: PASSIVE -> RAMP -> STAND, or
+                            any state -> PASSIVE (damping)
   Start [Options] "start"   PASSIVE -> RAMP -> STAND
   A [Cross] "walk"          STAND -> WALK (sticks released)
   B [Circle] "stand"        WALK -> STAND
   Select [Share] "passive"  -> PASSIVE (any state)
-  L2 + R2 together "kill"   EMERGENCY STOP: every motor off (mode 0, kp = kd =
+  Y [Triangle] "kill"       EMERGENCY STOP: every motor off (mode 0, kp = kd =
                             tau = 0), the controller exits; relaunch to restart
   L1 held + sticks          velocity command (left: vx, vy; right: yaw rate);
   "v VX VY WZ" / "stop"     in simulation, same from the terminal
-  [Triangle] "gantry"       simulation only: gantry hanging -> feet on the floor
+  [R1] "gantry"             simulation only: gantry hanging -> feet on the floor
                             (still held) -> released -> hanging
 Both policies get every observation, the inactive one with the applied action
 and a zero command, so either can take over at any time.
@@ -400,9 +402,9 @@ class SimRobot:
     self.mj.mju_mat2Quat(quat, d.site_xmat[self.imu])
     gyro = d.sensordata[self.gyro_adr : self.gyro_adr + 3].copy()
     remote = self.pad.remote()
-    if remote.Y and not getattr(self, "_y", False):
+    if remote.R1 and not getattr(self, "_r1", False):
       self.cycle_gantry()
-    self._y = remote.Y
+    self._r1 = remote.R1
     return RobotState(time.monotonic(), q, dq, tau, quat, gyro, remote)
 
   def cycle_gantry(self) -> None:
@@ -575,7 +577,7 @@ class Controller:
             self.virtual.append(buttons[w[0]])
         elif self.sim and w[0] == "gantry":
           with self.vlock:
-            self.virtual.append("Y")
+            self.virtual.append("gantry")
         elif self.sim and w[0] == "v" and len(w) == 4:
           v = np.array([float(x) for x in w[1:]])
           lim = np.array([self.args.max_vx, self.args.max_vy, self.args.max_wz])
@@ -603,9 +605,9 @@ class Controller:
     if "kill" in pressed:
       self.kill = True
       pressed = [b for b in pressed if b != "kill"]
-    if "Y" in pressed and hasattr(self.robot, "cycle_gantry"):
+    if "gantry" in pressed and hasattr(self.robot, "cycle_gantry"):
       self.robot.cycle_gantry()
-      pressed = [b for b in pressed if b != "Y"]
+    pressed = [b for b in pressed if b != "gantry"]
 
     return replace(r, **{b: True for b in pressed})
 
@@ -670,8 +672,8 @@ class Controller:
         r = self._merge_virtual(st.remote)
         pressed = lambda b: getattr(r, b) and not getattr(self.prev_remote, b)  # noqa: E731, B023
         cmd = self.command(r)
-        if (r.L2 and r.R2) or self.kill:
-          self.emergency_stop(q, "L2+R2" if r.L2 and r.R2 else "terminal kill")
+        if r.Y or self.kill:
+          self.emergency_stop(q, "Y / Triangle" if r.Y else "terminal kill")
           return
         fault = self.check(st, q, grav)
         if fault and self.state != "PASSIVE":
@@ -679,7 +681,9 @@ class Controller:
         elif r.select:
           if self.state != "PASSIVE":
             self.set_state("PASSIVE", "select")
-        elif self.state == "PASSIVE" and pressed("start"):
+        elif pressed("X") and self.state != "PASSIVE":
+          self.set_state("PASSIVE", "X")
+        elif self.state == "PASSIVE" and (pressed("start") or pressed("X")):
           self.ramp_from = q.copy()
           self.set_state("RAMP")
         elif self.state == "RAMP" and self.stand is not None and self.t_state > RAMP_S:
