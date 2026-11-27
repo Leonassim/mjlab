@@ -155,6 +155,14 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 
   cfg.events["foot_friction"].params["asset_cfg"].geom_names = _FOOT_GEOMS
   cfg.events["base_com"].params["asset_cfg"].body_names = ("torso_link",)
+  # The real H1 stands as if its centre of mass were 7-8 cm further forward
+  # than the model's (first robot run: ankles at their limit, on the toes):
+  # torso CoM -3 to +10 cm forward.
+  cfg.events["base_com"].params["ranges"] = {
+    0: (-0.03, 0.10),
+    1: (-0.025, 0.025),
+    2: (-0.03, 0.03),
+  }
 
   # Model uncertainty. Reflected inertias: Unitree's values for the M107, an
   # estimate for the Go2 motors, hence a wide range.
@@ -200,14 +208,14 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   push = cfg.events["push_robot"]
   push.interval_range_s = (4.0, 8.0)
   push.params["velocity_range"].pop("z", None)
-  # IMU mounting error: up to 2 deg (gyro and gravity both rotate with it).
+  # IMU mounting error: up to 3 deg (gyro and gravity both rotate with it).
   cfg.events["imu_mounting"] = EventTermCfg(
     mode="startup",
     func=dr.site_quat,
     params={
       "asset_cfg": SceneEntityCfg("robot", site_names=("imu_in_torso",)),
-      "roll_range": (-0.035, 0.035),
-      "pitch_range": (-0.035, 0.035),
+      "roll_range": (-0.052, 0.052),
+      "pitch_range": (-0.052, 0.052),
     },
   )
   # Gear friction, not published: 0 to 1 N*m on every joint.
