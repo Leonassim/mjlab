@@ -65,6 +65,11 @@ robot the terminal only takes `passive` and the gain commands.
 
 ## Procedure on the robot
 
+0. Check, sending nothing: `python h1_deploy.py --policy walk.onnx --check --net <interface>`
+   prints the IMU gravity (about 0 0 -1 upright), every joint with its default
+   and limits, and the remote buttons, once a second. Move one joint by hand
+   (robot in damping) and check that the right name changes, with the sign of
+   the simulation (knee bent = positive); press buttons and check them.
 1. Robot hanging from the gantry, feet off the ground, e-stop at hand. Unitree's
    sport mode is released by the script (motion switcher).
 2. `python h1_deploy.py --policy walk.onnx --stand stand.onnx --net <interface>`:

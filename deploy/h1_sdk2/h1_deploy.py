@@ -243,7 +243,7 @@ class RobotState:
 class Sdk2Robot:
   """The real robot over DDS (unitree_sdk2py)."""
 
-  def __init__(self, net: str | None):
+  def __init__(self, net: str | None, control: bool = True):
     from unitree_sdk2py.comm.motion_switcher.motion_switcher_client import (
       MotionSwitcherClient,
     )
@@ -261,12 +261,14 @@ class Sdk2Robot:
     self.cmd = unitree_go_msg_dds__LowCmd_()
     self.cmd.head[0], self.cmd.head[1] = 0xFE, 0xEF
     self.cmd.level_flag = 0xFF
-    self.pub = ChannelPublisher("rt/lowcmd", LowCmd_)
-    self.pub.Init()
     self.lock = threading.Lock()
     self.state: RobotState | None = None
     self.sub = ChannelSubscriber("rt/lowstate", LowState_)
     self.sub.Init(self._on_state, 10)
+    if not control:  # --check: listen only, Unitree's controller stays in charge
+      return
+    self.pub = ChannelPublisher("rt/lowcmd", LowCmd_)
+    self.pub.Init()
     # Take the low-level control: release the sport mode.
     msc = MotionSwitcherClient()
     msc.SetTimeout(5.0)
@@ -857,6 +859,42 @@ def merge_parts(parts: Path, out: Path) -> None:
   shutil.rmtree(parts)
 
 
+def check(robot: Sdk2Robot, policy: LocomotionPolicy) -> None:
+  """Read the robot only (no command sent): IMU, joints, remote, once a second."""
+  import re
+
+  default = dict(
+    zip(policy.meta.joint_names, policy.meta.default_joint_pos, strict=True)
+  )
+  while robot.read() is None:
+    print("waiting for rt/lowstate (cable, interface, IP 192.168.123.x?)")
+    time.sleep(1)
+  while True:
+    st = robot.read()
+    g = projected_gravity(st.quat)
+    age = 1000 * (time.monotonic() - st.stamp)
+    print(
+      f"\n--- state age {age:.0f} ms   gravity (IMU) {np.round(g, 3)}  "
+      f"(upright: about 0 0 -1)   gyro {np.round(st.gyro, 2)}"
+    )
+    for n, i in SDK_INDEX.items():
+      lo, hi = next(v for k, v in LIMITS.items() if re.fullmatch(k, n))
+      q = st.q[i]
+      flag = "  OUT OF LIMITS" if not lo - 0.05 <= q <= hi + 0.05 else ""
+      print(
+        f"  {n:28s} q {q:+.3f}  default {default[n]:+.3f}  "
+        f"limits [{lo:+.2f} {hi:+.2f}]  tau {st.tau[i]:+6.1f}{flag}"
+      )
+    r = st.remote
+    pressed = [k for k in ("L1", "L2", "R1", "R2", "A", "B", "X", "Y", "start", "select")
+               if getattr(r, k)]  # fmt: skip
+    print(
+      f"  remote sticks lx {r.lx:+.2f} ly {r.ly:+.2f} rx {r.rx:+.2f} ry {r.ry:+.2f}  "
+      f"buttons {pressed}"
+    )
+    time.sleep(1.0)
+
+
 def main() -> None:
   p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
   p.add_argument("--policy", required=True, help="walking policy ONNX")
@@ -873,6 +911,11 @@ def main() -> None:
       Path(__file__).resolve().parents[2]
       / "src/mjlab/asset_zoo/robots/unitree_h1/xmls/h1.xml"
     ),
+  )
+  p.add_argument(
+    "--check",
+    action="store_true",
+    help="robot: read and print IMU, joints, remote; send nothing",
   )
   p.add_argument("--no-viewer", action="store_true")
   p.add_argument("--pad", default="/dev/input/js0")
@@ -908,6 +951,9 @@ def main() -> None:
     print(f"{n:28s} kp {kp:6.1f} kd {kd:4.1f} scale {s:.3f}")
   if a.sim:
     robot = SimRobot(a.xml, policy.meta.joint_names, not a.no_viewer, a.pad)
+  elif a.check:
+    check(Sdk2Robot(a.net, control=False), policy)
+    return
   else:
     input("Robot on the gantry, feet off the ground, e-stop at hand? Enter to start ")
     robot = Sdk2Robot(a.net)
