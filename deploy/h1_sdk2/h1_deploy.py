@@ -752,12 +752,14 @@ class Controller:
         )
         time.sleep(CONTROL_DT)
     finally:
-      self.log.flush()
-      print(f"log: {self.log.path}")
+      print(f"log: {self.log.close()}")
 
 
 class _Log:
-  """500 Hz rows (state, targets, gains) and 50 Hz policy rows, saved as .npz."""
+  """500 Hz rows (state, targets, gains) and 50 Hz policy rows. Written in parts
+  by a background thread (logs/h1_<date>.parts/), merged into logs/h1_<date>.npz
+  when the controller stops; after a crash, merge with analyze_log.py on the
+  .parts directory."""
 
   def __init__(
     self, log_dir: str, policy: LocomotionPolicy, onnx: str, stand: str | None = None
@@ -780,6 +782,14 @@ class _Log:
     self.rows: dict[str, list] = {}
     self.events: list[tuple[float, str, str]] = []
     self.t0 = time.monotonic()
+    import queue
+
+    self.parts = self.path.with_suffix(".parts")
+    self.parts.mkdir()
+    self.n_parts = 0
+    self.queue: queue.Queue = queue.Queue()
+    self.thread = threading.Thread(target=self._writer, daemon=True)
+    self.thread.start()
 
   def _add(self, **kw) -> None:
     for key, v in kw.items():
@@ -799,11 +809,49 @@ class _Log:
     self.events.append((time.monotonic() - self.t0, state, why))
 
   def flush(self) -> None:
-    arrays = {k: np.array(v) for k, v in self.rows.items()}
-    arrays["events"] = (
-      np.array(self.events, dtype=object) if self.events else np.zeros(0)
-    )
-    np.savez(self.path, **arrays, **self.meta, allow_pickle=True)
+    """Hand the rows since the last flush to the writer thread (one small part
+    file each): the control loop never waits on the disk."""
+    rows, self.rows = self.rows, {}
+    self.queue.put((rows, list(self.events)))
+
+  def _writer(self) -> None:
+    while True:
+      item = self.queue.get()
+      if item is None:
+        return
+      rows, events = item
+      if rows:
+        arrays = {k: np.array(v) for k, v in rows.items()}
+        np.savez(self.parts / f"part_{self.n_parts:05d}.npz", **arrays)
+        self.n_parts += 1
+      # Events and metadata of the run so far, for a run that never closes.
+      ev = np.array(events, dtype=object) if events else np.zeros(0)
+      np.savez(self.parts / "meta.npz", events=ev, **self.meta, allow_pickle=True)
+
+  def close(self) -> Path:
+    """Write the remaining rows and merge the parts into one .npz."""
+    self.flush()
+    self.queue.put(None)
+    self.thread.join()
+    merge_parts(self.parts, self.path)
+    return self.path
+
+
+def merge_parts(parts: Path, out: Path) -> None:
+  """Merge a run's part files (and meta.npz) into one .npz, then delete them."""
+  import shutil
+
+  files = sorted(parts.glob("part_*.npz"))
+  cols: dict[str, list] = {}
+  for f in files:
+    with np.load(f, allow_pickle=True) as z:
+      for k in z.files:
+        cols.setdefault(k, []).append(z[k])
+  arrays = {k: np.concatenate(v) for k, v in cols.items()}
+  with np.load(parts / "meta.npz", allow_pickle=True) as z:
+    meta = {k: z[k] for k in z.files}
+  np.savez(out, **arrays, **meta, allow_pickle=True)
+  shutil.rmtree(parts)
 
 
 def main() -> None:

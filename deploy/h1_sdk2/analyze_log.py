@@ -1,6 +1,7 @@
 """Summarize and plot an H1 deployment log (h1_deploy.py).
 
   python analyze_log.py logs/h1_YYYYmmdd_HHMMSS.npz [--out report_dir]
+  python analyze_log.py logs/h1_YYYYmmdd_HHMMSS.parts   # after a crash
 
 Writes a text summary (states, loop timing, tracking, torques, IMU) and plots:
 joint targets vs positions, torques, gravity and gyro, commands and states.
@@ -32,6 +33,16 @@ def main() -> None:
   p.add_argument("log")
   p.add_argument("--out")
   a = p.parse_args()
+  if Path(a.log).is_dir():  # parts of a run that did not stop cleanly
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from h1_deploy import merge_parts
+
+    merged = Path(a.log).with_suffix(".npz")
+    merge_parts(Path(a.log), merged)
+    print(f"merged {a.log} -> {merged}")
+    a.log = str(merged)
   L = np.load(a.log, allow_pickle=True)
   out = Path(a.out or Path(a.log).with_suffix(""))
   out.mkdir(parents=True, exist_ok=True)
