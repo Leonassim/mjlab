@@ -612,9 +612,14 @@ def unitree_h1_stand_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     weight=-0.05,
     params={"asset_cfg": SceneEntityCfg("robot", joint_names=(".*",))},
   )
-  cfg.rewards["arm_vel"].weight = -0.5
+  cfg.rewards["arm_vel"].weight = -2.0
   cfg.rewards["action_rate_l2"].weight = -0.5
   cfg.rewards["action_acc_l2"].weight = -0.1
+  # Push recovery: soft steps. Every touchdown counts here (walking exempts the
+  # first two after standing still, which are exactly the recovery steps).
+  cfg.rewards["landing_speed"].weight = -2.0
+  cfg.rewards["landing_speed"].params["free_start_landings"] = 0
+  cfg.rewards["foot_slip"].weight = -1.0
 
   if play:
     cfg.events.pop("bumps", None)
