@@ -18,6 +18,8 @@ commands in quotes):
   A [Cross] "walk"          STAND -> WALK (sticks released)
   B [Circle] "stand"        WALK -> STAND
   Select [Share] "passive"  -> PASSIVE (any state)
+  L2 + R2 together "kill"   EMERGENCY STOP: every motor off (mode 0, kp = kd =
+                            tau = 0), the controller exits; relaunch to restart
   L1 held + sticks          velocity command (left: vx, vy; right: yaw rate);
   "v VX VY WZ" / "stop"     in simulation, same from the terminal
   [Triangle] "gantry"       simulation only: gantry hanging -> feet on the floor
@@ -536,11 +538,13 @@ class Controller:
     self.virtual: list[str] = []  # buttons pressed from the terminal
     self.virtual_cmd = np.zeros(3)
     self.vlock = threading.Lock()
+    self.kill = False  # terminal "kill"
+    self.killed = False
     if getattr(args, "console", False):
       threading.Thread(target=self.console, daemon=True).start()
 
   CONSOLE_HELP = (
-    "terminal commands: kp GROUP SCALE | kd GROUP SCALE | gains | passive | help"
+    "terminal commands: kp GROUP SCALE | kd GROUP SCALE | gains | passive | kill | help"
     "\n  simulation also: start | walk | stand | gantry | v VX VY WZ | stop"
     "\n  groups: " + ", ".join(GAIN_GROUPS)
   )
@@ -562,6 +566,9 @@ class Controller:
           print(self.gains.set(w[0], w[1], float(w[2])))
           if float(w[2]) < 1 and self.state in ("STAND", "WALK"):
             print("  reduced gains: only with the gantry carrying the robot")
+        elif w[0] == "kill":
+          with self.vlock:
+            self.virtual.append("kill")
         elif w[0] == "passive" or (self.sim and w[0] in buttons):
           with self.vlock:
             self.virtual.append(buttons[w[0]])
@@ -592,6 +599,9 @@ class Controller:
       return r
     from dataclasses import replace
 
+    if "kill" in pressed:
+      self.kill = True
+      pressed = [b for b in pressed if b != "kill"]
     if "Y" in pressed and hasattr(self.robot, "cycle_gantry"):
       self.robot.cycle_gantry()
       pressed = [b for b in pressed if b != "Y"]
@@ -630,6 +640,18 @@ class Controller:
       return f"joint limit {self.names[int(np.argmax(bad))]}"
     return ""
 
+  def emergency_stop(self, q: np.ndarray, why: str) -> None:
+    """Every motor off (mode 0, no gains, no torque), latched: the controller
+    stops; relaunch the script to control the robot again."""
+    self.killed = True
+    print(f"\n!!! EMERGENCY STOP ({why}): motors off, controller stopped")
+    self.set_state("PASSIVE", f"EMERGENCY STOP {why}")
+    off = np.zeros(NUM_MOTORS)
+    for _ in range(250):  # 0.5 s of motors-off commands, then nothing
+      self.robot.write(self.to_sdk(q), off, off, off.astype(int))
+      self.robot.step()
+      time.sleep(CONTROL_DT)
+
   def run(self) -> None:
     meta = self.policy.meta
     k = 0
@@ -647,6 +669,9 @@ class Controller:
         r = self._merge_virtual(st.remote)
         pressed = lambda b: getattr(r, b) and not getattr(self.prev_remote, b)  # noqa: E731, B023
         cmd = self.command(r)
+        if (r.L2 and r.R2) or self.kill:
+          self.emergency_stop(q, "L2+R2" if r.L2 and r.R2 else "terminal kill")
+          return
         fault = self.check(st, q, grav)
         if fault and self.state != "PASSIVE":
           self.set_state("PASSIVE", f"FAULT: {fault}")
@@ -750,6 +775,8 @@ class Controller:
         elif sleep < -0.05:
           t_next = time.perf_counter()  # far behind: do not burst
     except KeyboardInterrupt:
+      if self.killed:
+        return
       print("stopping: damping")
       for _ in range(50):
         self.robot.write(
