@@ -71,6 +71,16 @@ CRIT = {
   "target_step_max": (0.1, 0.2),
   "hold_dev_max_deg": (10.0, 20.0),  # deg, any joint from the standing pose
 }
+# Strict stillness on the floor ("*_60" scenarios), after the first 3 s at rest:
+# (warn, fail).
+STILL = {
+  "still_steps": (0, 0),  # foot liftoffs
+  "still_drift_m": (0.01, 0.02),  # pelvis horizontal drift
+  "still_foot_slip_m": (0.005, 0.01),  # a foot's sole sliding while on the floor
+  "still_tilt_deg": (3.0, 5.0),  # torso from vertical
+  "still_tilt_ptp_deg": (0.5, 1.0),  # torso tilt peak to peak
+  "still_joint_ptp_deg": (0.5, 1.0),  # any joint, peak to peak
+}
 
 # Motors (Unitree's measured curves, unitree_rl_lab): per joint pattern,
 # (peak motoring Y1, knee speed X1, no-load speed X2, braking limit Y2). Y1 is the
@@ -444,7 +454,29 @@ SCENARIOS.update(
   }
 )
 
+SCENARIOS.update(
+  {
+    "stand_60": Scenario("stand_60", 63, [(0, 0, 0, 0)]),
+    "crane_lower_60": Scenario(
+      "crane_lower_60",
+      3 + 0.35 / 0.05 + 63,
+      [(0, 0, 0, 0)],
+      crane=[(0, 0.15), (3, 0.15), (3 + 0.35 / 0.05, _SLACK), (80, _SLACK)],
+    ),
+  }
+)
+
 SUITES = {
+  "still": [
+    ("stand_60", {}),
+    ("stand_60", {"latency_ms": 20.0, "friction": 0.4}),
+    ("stand_60", {"contact_timeconst": 0.005}),
+    ("crane_lower_60", {}),
+    ("crane_hang", {}),
+    ("crane_partial_push", {}),
+    ("crane_relift", {}),
+    ("push_stand", {}),
+  ],
   "quick": [
     ("stand", {}),
     ("walk_0.3", {}),
@@ -553,6 +585,15 @@ def run(
     "hold_dev_max_joint": "",
     "crane_support_max": 0.0,
   }
+  still = scen.name.endswith("_60")
+  still_t0 = None  # start of the strict window (3 s into the final rest)
+  still_q = None  # running min, max of q
+  still_tilt: list[float] = []
+  still_anchor = None
+  foot_anchor: dict[str, np.ndarray | None] = {"left": None, "right": None}
+  still_steps = 0
+  still_slip = 0.0
+  support_now = 0.0
   prev_target = None
   peak = robot.peak
   tau_ratio_max = np.zeros(n)
@@ -631,6 +672,7 @@ def run(
       rate = hook_vz * u[2] - float(v_attach @ u)
       tension = max(CRANE_K * stretch + crane_c * rate, 0.0) if stretch > 0 else 0.0
       f = u * tension
+      support_now = tension / robot.bw
       d.xfrc_applied[torso, :3] = f
       d.xfrc_applied[torso, 3:] = np.cross(attach - d.xipos[torso], f)
       if t >= SETTLE_S:
@@ -719,6 +761,8 @@ def run(
         pelvis_vz_td.append(float(-d.qvel[2]))
         if np.allclose(cmd, 0) and rest_anchor is not None:
           rest_liftoffs += 1
+        if still_t0 is not None:
+          still_steps += 1
       in_contact[s] = now
       prev_speed[s] = speed
 
@@ -748,6 +792,29 @@ def run(
       )
     else:
       rest_anchor = None
+    # Strict stillness: on the floor (no rope support), at rest for 3 s.
+    if still and at_rest:
+      if still_t0 is None and support_now < 0.02 and t - zero_since > 3.0:
+        if scen.crane is None or t > scen.crane[-2][0] + 3.0:
+          still_t0 = t
+          still_anchor = base_xy
+      if still_t0 is not None:
+        qq = q.copy()
+        still_q = (
+          (qq, qq.copy())
+          if still_q is None
+          else (np.minimum(still_q[0], qq), np.maximum(still_q[1], qq))
+        )
+        tz = d.xmat[torso].reshape(3, 3)[2, 2]
+        still_tilt.append(math.degrees(math.acos(min(1.0, float(tz)))))
+        for s_ in ("left", "right"):
+          xy = d.site_xpos[robot.foot_site[s_], :2].copy()
+          if not in_contact[s_]:
+            foot_anchor[s_] = None
+          elif foot_anchor[s_] is None:
+            foot_anchor[s_] = xy
+          else:
+            still_slip = max(still_slip, float(np.linalg.norm(xy - foot_anchor[s_])))
 
     # Tracking: heading-frame base velocity, after 2 s under a command.
     if not np.allclose(cmd, 0) and t - zero_since > 2.0:
@@ -788,6 +855,20 @@ def run(
     r["touchdown_speed_mean"] = float(np.mean(td_speeds))
     r["touchdown_speed_p95"] = float(np.percentile(td_speeds, 95))
   r["rest_liftoffs"] = rest_liftoffs
+  if still:
+    if still_t0 is None or still_q is None:
+      r["still"] = None
+    else:
+      r["still"] = {
+        "window_s": round(scen.duration - still_t0, 1),
+        "still_steps": still_steps,
+        "still_drift_m": float(np.linalg.norm(d.qpos[0:2] - still_anchor)),
+        "still_foot_slip_m": still_slip,
+        "still_tilt_deg": float(np.max(still_tilt)),
+        "still_tilt_ptp_deg": float(np.ptp(still_tilt)),
+        "still_joint_ptp_deg": float(np.degrees(np.max(still_q[1] - still_q[0]))),
+        "still_joint_ptp_joint": names[int(np.argmax(still_q[1] - still_q[0]))],
+      }
   r["slap_speed_p99"] = float(np.percentile(slap_speeds, 99)) if slap_speeds else 0.0
   r["swing_time_mean"] = float(np.mean(swings)) if swings else 0.0
   r["swing_time_max"] = float(np.max(swings)) if swings else 0.0
@@ -846,6 +927,17 @@ def verdict(r: dict) -> tuple[str, list[str]]:
   for tr in r["tracking"]:
     if tr["ratio"] is not None:
       check("tracking_ratio", tr["ratio"], higher_is_worse=False)
+  if "still" in r:
+    st = r["still"]
+    if st is None:
+      issues.append(("FAIL", "never at rest on the floor"))
+    else:
+      for key, (warn, fail) in STILL.items():
+        v = st[key]
+        if v > fail:
+          issues.append(("FAIL", f"{key}={v:.3g}"))
+        elif v > warn:
+          issues.append(("WARN", f"{key}={v:.3g}"))
   if r["flight_fraction"] > 0.02:
     issues.append(
       ("FAIL", f"both feet in the air {100 * r['flight_fraction']:.0f}% of the walk")
@@ -927,6 +1019,13 @@ def main() -> None:
         f"       hold: dev {r['hold_dev_max_deg']:.1f}deg ({r['hold_dev_max_joint']})  "
         f"qd {r['joint_speed_max']:.2f}rad/s ({r['joint_speed_max_joint']})  "
         f"target step {100 * r['target_step_max']:.0f}% peak ({r.get('target_step_max_at', '')})  crane max {r['crane_support_max']:.2f}W"
+      )
+    if r.get("still"):
+      st = r["still"]
+      print(
+        f"       still ({st['window_s']} s): steps {st['still_steps']}  drift {100 * st['still_drift_m']:.1f} cm  "
+        f"foot slip {1000 * st['still_foot_slip_m']:.1f} mm  torso tilt {st['still_tilt_deg']:.1f} deg "
+        f"(ptp {st['still_tilt_ptp_deg']:.2f})  joints ptp {st['still_joint_ptp_deg']:.2f} deg ({st['still_joint_ptp_joint']})"
       )
     for issue in r["issues"]:
       print(f"       {issue}")

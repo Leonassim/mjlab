@@ -2,22 +2,28 @@
 MuJoCo replica to rehearse the exact same code path.
 
   # robot (network interface of the robot link), see README.md first
-  python h1_deploy.py --policy policy.onnx --net enp3s0
-  # simulation, with the MuJoCo viewer and a PlayStation pad as the remote
-  python h1_deploy.py --policy policy.onnx --sim
+  python h1_deploy.py --policy walk.onnx --stand stand.onnx --net enp3s0
+  # simulation: MuJoCo viewer; PlayStation pad and/or terminal commands
+  python h1_deploy.py --policy walk.onnx --stand stand.onnx --sim
 
-States (Unitree remote; in simulation the pad buttons in brackets):
+States (Unitree remote; in simulation the pad buttons in brackets, terminal
+commands in quotes):
   PASSIVE   damping only (kp 0): the start state and the state after any fault
-  STAND     ramp to the default pose in 3 s, then hold it with stiff gains
-            (Unitree's FixStand gains); the policies keep observing
-  WALK      the policy at 50 Hz, its own gains
-  Start [Options]   PASSIVE -> STAND
-  A [Cross]         STAND -> WALK (sticks released)
-  B [Circle]        WALK -> STAND
-  Select [Share]    -> PASSIVE (any state)
-  L1 held + sticks  velocity command (left: vx, vy; right: yaw rate)
-  [Triangle]        simulation only: gantry hanging -> feet on the floor (still
-                    held) -> released -> hanging
+  RAMP      3 s PD ramp to the default pose (Unitree's FixStand gains); without
+            --stand it then holds the pose with the PD (gantry only)
+  STAND     the standing policy (--stand), at 50 Hz: holds the pose hanging,
+            being lowered and on the floor
+  WALK      the walking policy at 50 Hz
+  Start [Options] "start"   PASSIVE -> RAMP -> STAND
+  A [Cross] "walk"          STAND -> WALK (sticks released)
+  B [Circle] "stand"        WALK -> STAND
+  Select [Share] "passive"  -> PASSIVE (any state)
+  L1 held + sticks          velocity command (left: vx, vy; right: yaw rate);
+  "v VX VY WZ" / "stop"     in simulation, same from the terminal
+  [Triangle] "gantry"       simulation only: gantry hanging -> feet on the floor
+                            (still held) -> released -> hanging
+Both policies get every observation, the inactive one with the applied action
+and a zero command, so either can take over at any time.
 
 Gains: --kp-scale / --kd-scale GROUP=S (groups: all, legs, hips, knees, ankles,
 torso, arms) scale the gains in STAND and WALK; at run time type in the terminal
@@ -185,29 +191,6 @@ class GainScale:
           f"  {g:7s} kp x{kp.min():.2f}-{kp.max():.2f}  kd x{kd.min():.2f}-{kd.max():.2f}"
         )
     return "\n".join(rows)
-
-  def console(self) -> None:
-    """Read `kp|kd GROUP SCALE`, `gains`, `help` lines from stdin (a thread)."""
-    import sys
-
-    help_ = (
-      "commands: kp GROUP SCALE | kd GROUP SCALE | gains | help; groups: "
-      + ", ".join(self.groups)
-    )
-    print(help_)
-    for line in sys.stdin:
-      w = line.split()
-      if not w:
-        continue
-      if w[0] == "gains":
-        print(self.table())
-      elif w[0] in ("kp", "kd") and len(w) == 3:
-        try:
-          print(self.set(w[0], w[1], float(w[2])))
-        except ValueError:
-          print(help_)
-      else:
-        print(help_)
 
 
 @dataclass
@@ -395,6 +378,7 @@ class SimRobot:
       self.view = mj_viewer.launch_passive(m, self.d)
     self.pad = _Pad(pad)
     self.k = 0
+    self.mouse = np.zeros_like(self.d.xfrc_applied)
 
   def read(self) -> RobotState:
     d = self.d
@@ -409,16 +393,19 @@ class SimRobot:
     gyro = d.sensordata[self.gyro_adr : self.gyro_adr + 3].copy()
     remote = self.pad.remote()
     if remote.Y and not getattr(self, "_y", False):
-      # Hanging -> feet on the floor, still held -> released -> hanging.
-      stages = {
-        1.15: (1.04, "feet on the floor, still held"),
-        1.04: (0.5, "released"),
-        0.5: (1.15, "raising"),
-      }
-      self.gantry_goal, what = stages[self.gantry_goal]
-      print("gantry:", what)
+      self.cycle_gantry()
     self._y = remote.Y
     return RobotState(time.monotonic(), q, dq, tau, quat, gyro, remote)
+
+  def cycle_gantry(self) -> None:
+    """Hanging -> feet on the floor, still held -> released -> hanging."""
+    stages = {
+      1.15: (1.04, "feet on the floor, still held"),
+      1.04: (0.5, "released"),
+      0.5: (1.15, "raising"),
+    }
+    self.gantry_goal, what = stages[self.gantry_goal]
+    print("gantry:", what)
 
   def write(self, q, kp, kd, mode) -> None:
     del mode
@@ -449,12 +436,17 @@ class SimRobot:
       dz = self.gantry_z - d.qpos[2]
       fz = max(0.0, 8000.0 * dz - 800.0 * vz)
       f = np.array([0.0, 0.0, fz])
-      d.xfrc_applied[self.torso, :3] = f
-      d.xfrc_applied[self.torso, 3:] = np.cross(attach - d.xipos[self.torso], f)
+      d.xfrc_applied[:] = self.mouse
+      d.xfrc_applied[self.torso, :3] += f
+      d.xfrc_applied[self.torso, 3:] += np.cross(attach - d.xipos[self.torso], f)
       self.mj.mj_step(m, d)
     self.k += 1
     if self.view is not None and self.k % 8 == 0:
+      # The viewer adds the mouse perturbation (Ctrl + right drag) to
+      # xfrc_applied on sync: read it back, applied on top of the gantry.
+      d.xfrc_applied[:] = 0
       self.view.sync()
+      self.mouse = d.xfrc_applied.copy()
 
 
 class _Pad:
@@ -499,9 +491,14 @@ class _Pad:
 
 
 class Controller:
-  def __init__(self, robot, policy: LocomotionPolicy, args):
+  def __init__(self, robot, policy: LocomotionPolicy, args, stand=None):
     self.robot = robot
     self.policy = policy
+    self.stand = stand
+    if stand is not None:
+      for key in ("default_joint_pos", "action_scale"):
+        assert np.allclose(getattr(stand.meta, key), getattr(policy.meta, key)), key
+      assert stand.meta.joint_names == policy.meta.joint_names
     meta = policy.meta
     self.names = meta.joint_names
     missing = set(self.names) ^ set(SDK_INDEX)
@@ -523,14 +520,78 @@ class Controller:
     self.ramp_from = meta.default_joint_pos.copy()
     self.target = meta.default_joint_pos.copy()
     self.last_action = np.zeros(len(self.names))
+    self.pd_action = np.zeros(len(self.names))
     self.prev_remote = Remote()
-    self.log = _Log(args.log_dir, policy, args.policy)
+    self.log = _Log(args.log_dir, policy, args.policy, getattr(args, "stand", None))
     self.gains = GainScale(self.names)
     self.gains.parse(getattr(args, "kp_scale", None) or [], "kp")
     self.gains.parse(getattr(args, "kd_scale", None) or [], "kd")
     print("gain scales:\n" + self.gains.table())
+    self.sim = getattr(args, "sim", False)
+    self.virtual: list[str] = []  # buttons pressed from the terminal
+    self.virtual_cmd = np.zeros(3)
+    self.vlock = threading.Lock()
     if getattr(args, "console", False):
-      threading.Thread(target=self.gains.console, daemon=True).start()
+      threading.Thread(target=self.console, daemon=True).start()
+
+  CONSOLE_HELP = (
+    "terminal commands: kp GROUP SCALE | kd GROUP SCALE | gains | passive | help"
+    "\n  simulation also: start | walk | stand | gantry | v VX VY WZ | stop"
+    "\n  groups: " + ", ".join(GAIN_GROUPS)
+  )
+
+  def console(self) -> None:
+    """Terminal commands (a thread reading stdin)."""
+    import sys
+
+    buttons = {"start": "start", "walk": "A", "stand": "B", "passive": "select"}
+    print(self.CONSOLE_HELP)
+    for line in sys.stdin:
+      w = line.split()
+      if not w:
+        continue
+      try:
+        if w[0] == "gains":
+          print(self.gains.table())
+        elif w[0] in ("kp", "kd") and len(w) == 3:
+          print(self.gains.set(w[0], w[1], float(w[2])))
+          if float(w[2]) < 1 and self.state in ("STAND", "WALK"):
+            print("  reduced gains: only with the gantry carrying the robot")
+        elif w[0] == "passive" or (self.sim and w[0] in buttons):
+          with self.vlock:
+            self.virtual.append(buttons[w[0]])
+        elif self.sim and w[0] == "gantry":
+          with self.vlock:
+            self.virtual.append("Y")
+        elif self.sim and w[0] == "v" and len(w) == 4:
+          v = np.array([float(x) for x in w[1:]])
+          lim = np.array([self.args.max_vx, self.args.max_vy, self.args.max_wz])
+          v = np.clip(v, [-self.args.max_back, -lim[1], -lim[2]], lim)
+          with self.vlock:
+            self.virtual_cmd = v
+          print(f"command vx {v[0]:+.2f} vy {v[1]:+.2f} wz {v[2]:+.2f}")
+        elif self.sim and w[0] == "stop":
+          with self.vlock:
+            self.virtual_cmd = np.zeros(3)
+          print("command zero")
+        else:
+          print(self.CONSOLE_HELP)
+      except ValueError:
+        print(self.CONSOLE_HELP)
+
+  def _merge_virtual(self, r: Remote) -> Remote:
+    """Terminal presses as one-tick button presses on top of the remote."""
+    with self.vlock:
+      pressed, self.virtual = self.virtual, []
+    if not pressed:
+      return r
+    from dataclasses import replace
+
+    if "Y" in pressed and hasattr(self.robot, "cycle_gantry"):
+      self.robot.cycle_gantry()
+      pressed = [b for b in pressed if b != "Y"]
+
+    return replace(r, **{b: True for b in pressed})
 
   def to_policy(self, x: np.ndarray) -> np.ndarray:
     return x[self.sdk]
@@ -542,7 +603,8 @@ class Controller:
 
   def command(self, r: Remote) -> np.ndarray:
     if not r.L1:
-      return np.zeros(3)
+      with self.vlock:
+        return self.virtual_cmd.copy() if self.sim else np.zeros(3)
     dz = lambda v: 0.0 if abs(v) < 0.1 else (abs(v) - 0.1) / 0.9 * np.sign(v)  # noqa: E731
     vx = dz(r.ly) * (self.args.max_vx if r.ly > 0 else self.args.max_back)
     return np.array([vx, -dz(r.lx) * self.args.max_vy, -dz(r.rx) * self.args.max_wz])
@@ -576,7 +638,8 @@ class Controller:
           continue
         q, dq = self.to_policy(st.q), self.to_policy(st.dq)
         grav = projected_gravity(st.quat)
-        r = st.remote
+        sensors = (st.gyro, grav, q, dq)
+        r = self._merge_virtual(st.remote)
         pressed = lambda b: getattr(r, b) and not getattr(self.prev_remote, b)  # noqa: E731, B023
         cmd = self.command(r)
         fault = self.check(st, q, grav)
@@ -587,8 +650,13 @@ class Controller:
             self.set_state("PASSIVE", "select")
         elif self.state == "PASSIVE" and pressed("start"):
           self.ramp_from = q.copy()
-          self.set_state("STAND")
-        elif self.state == "STAND" and pressed("A") and self.t_state > RAMP_S:
+          self.set_state("RAMP")
+        elif self.state == "RAMP" and self.stand is not None and self.t_state > RAMP_S:
+          self.stand.observe(*sensors, np.zeros(3), self.pd_action)
+          self.set_state("STAND", "standing policy")
+        elif pressed("A") and (
+          self.state == "STAND" or (self.state == "RAMP" and self.t_state > RAMP_S)
+        ):
           if np.any(cmd != 0):
             print("release the sticks (L1) to start walking")
           else:
@@ -600,8 +668,11 @@ class Controller:
                 "on the floor below 100 % (tests hanging only)\n" + self.gains.table()
               )
         elif self.state == "WALK" and pressed("B"):
-          self.ramp_from = self.target.copy()
-          self.set_state("STAND")
+          if self.stand is not None:
+            self.set_state("STAND")
+          else:
+            self.ramp_from = self.target.copy()
+            self.set_state("RAMP", "PD hold (no standing policy)")
         self.prev_remote = r
 
         # Targets and gains.
@@ -610,21 +681,33 @@ class Controller:
         if self.state == "PASSIVE":
           self.target = q.copy()
           kp, kd = np.zeros(len(q)), self.stand_kd
-        elif self.state == "STAND":
+        elif self.state == "RAMP":
           a = min(self.t_state / RAMP_S, 1.0)
           self.target = (1 - a) * self.ramp_from + a * meta.default_joint_pos
           kp, kd = self.stand_kp, self.stand_kd
-          if policy_tick:  # keep the history warm
-            self.policy.observe(st.gyro, grav, q, dq, np.zeros(3), np.zeros(len(q)))
-        else:
+          # The PD target as an action, for the policies' histories.
+          self.pd_action = (self.target - meta.default_joint_pos) / meta.action_scale
           if policy_tick:
+            for pol in (self.policy, self.stand):
+              if pol is not None:
+                pol.observe(*sensors, np.zeros(3), self.pd_action)
+        else:
+          if self.state == "STAND":
+            active, idle, c = self.stand, self.policy, np.zeros(3)
+          else:
+            active, idle, c = self.policy, self.stand, cmd
+          assert active is not None
+          if policy_tick:
+            applied = active.last_action.copy()
             try:
-              self.target = self.policy.step(st.gyro, grav, q, dq, cmd)
-              action = self.policy.last_action.copy()
+              self.target = active.step(*sensors, c)
+              action = active.last_action.copy()
+              if idle is not None:
+                idle.observe(*sensors, np.zeros(3), applied)
             except FloatingPointError as e:
               self.set_state("PASSIVE", f"FAULT: {e}")
               self.target = q.copy()
-          kp, kd = meta.kp, meta.kd
+          kp, kd = active.meta.kp, active.meta.kd
           if self.state == "PASSIVE":
             kp = np.zeros(len(q))
         skp, skd = self.gains.step(CONTROL_DT)
@@ -676,7 +759,9 @@ class Controller:
 class _Log:
   """500 Hz rows (state, targets, gains) and 50 Hz policy rows, saved as .npz."""
 
-  def __init__(self, log_dir: str, policy: LocomotionPolicy, onnx: str):
+  def __init__(
+    self, log_dir: str, policy: LocomotionPolicy, onnx: str, stand: str | None = None
+  ):
     Path(log_dir).mkdir(parents=True, exist_ok=True)
     self.path = Path(log_dir) / f"h1_{time.strftime('%Y%m%d_%H%M%S')}.npz"
     self.meta = {
@@ -687,6 +772,10 @@ class _Log:
       "action_scale": policy.meta.action_scale,
       "policy_path": np.array(str(onnx)),
       "policy_sha256": np.array(hashlib.sha256(Path(onnx).read_bytes()).hexdigest()),
+      "stand_path": np.array(str(stand or "")),
+      "stand_sha256": np.array(
+        hashlib.sha256(Path(stand).read_bytes()).hexdigest() if stand else ""
+      ),
     }
     self.rows: dict[str, list] = {}
     self.events: list[tuple[float, str, str]] = []
@@ -720,6 +809,9 @@ class _Log:
 def main() -> None:
   p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
   p.add_argument("--policy", required=True, help="walking policy ONNX")
+  p.add_argument(
+    "--stand", help="standing policy ONNX (STAND state); without it the PD holds"
+  )
   p.add_argument("--net", help="network interface to the robot (DDS)")
   p.add_argument(
     "--sim", action="store_true", help="MuJoCo replica instead of the robot"
@@ -754,6 +846,7 @@ def main() -> None:
   )
   a = p.parse_args()
   policy = LocomotionPolicy(a.policy)
+  stand = LocomotionPolicy(a.stand) if a.stand else None
   for n, kp, kd, s in zip(
     policy.meta.joint_names,
     policy.meta.kp,
@@ -767,7 +860,7 @@ def main() -> None:
   else:
     input("Robot on the gantry, feet off the ground, e-stop at hand? Enter to start ")
     robot = Sdk2Robot(a.net)
-  Controller(robot, policy, a).run()
+  Controller(robot, policy, a, stand).run()
 
 
 if __name__ == "__main__":

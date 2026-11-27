@@ -42,6 +42,8 @@ def main() -> None:
     f"log {a.log}",
     f"policy {L['policy_path']} sha256 {str(L['policy_sha256'])[:12]}",
   ]
+  if "stand_path" in L and str(L["stand_path"]):
+    lines.append(f"stand  {L['stand_path']} sha256 {str(L['stand_sha256'])[:12]}")
   lines.append(f"duration {t[-1]:.1f} s, {len(t)} ticks")
   dt = np.diff(t)
   lines.append(
@@ -51,7 +53,8 @@ def main() -> None:
   for ev in L["events"]:
     lines.append(f"  t {float(ev[0]):7.2f} s  -> {ev[1]} {ev[2]}")
   walk = state == "WALK"
-  for label, mask in (("STAND", state == "STAND"), ("WALK", walk)):
+  for label in ("RAMP", "STAND", "WALK"):
+    mask = state == label
     if not mask.any():
       continue
     err = np.degrees(np.abs(target[mask] - q[mask]))

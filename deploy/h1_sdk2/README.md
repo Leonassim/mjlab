@@ -1,8 +1,10 @@
-# H1 walking policy on the robot (unitree_sdk2)
+# H1 policies on the robot (unitree_sdk2)
 
-`h1_deploy.py` runs an exported mjlab policy on the Unitree H1 over DDS
-(`rt/lowstate` in, `rt/lowcmd` out, 500 Hz), with the policy at 50 Hz. The same
-code runs on a local MuJoCo replica (`--sim`) to rehearse the procedure.
+`h1_deploy.py` runs the exported mjlab policies on the Unitree H1 over DDS
+(`rt/lowstate` in, `rt/lowcmd` out, 500 Hz), the policies at 50 Hz: a
+**standing policy** (holds the pose hanging, being lowered and on the floor)
+and a **walking policy** (velocity command). The same code runs on a local
+MuJoCo replica (`--sim`) to rehearse the procedure.
 
 ## Install (robot PC or the laptop on the robot network)
 
@@ -14,98 +16,131 @@ git clone https://github.com/unitreerobotics/unitree_sdk2_python && pip install 
 
 The simulation mode also needs this repository's mjlab environment (`uv run`).
 
-## What the policy needs
+## What the policies need
 
 | | |
 |---|---|
 | IMU | `LowState.imu_state`: quaternion (w, x, y, z, IMU to world) and gyroscope, assumed on the torso link as in Unitree's model. To check on the first run: the logged gravity must read about (0, 0, -1) with the robot upright. |
 | Joints | `motor_state[i].q, dq` for the 19 joints (SDK indices in `SDK_INDEX`) |
-| Output | `motor_cmd[i].q` with the policy's `kp`, `kd` (from the ONNX), `dq = 0`, `tau = 0`; mode 0x0A for hips, knees, torso, 0x01 for ankles and arms |
+| Output | `motor_cmd[i].q` with the active policy's `kp`, `kd` (from the ONNX), `dq = 0`, `tau = 0`; mode 0x0A for hips, knees, torso, 0x01 for ankles and arms |
 
-## Procedure
+## States
 
-1. Robot hanging from the gantry, feet off the ground, e-stop at hand. Unitree's
-   sport mode is released by the script (motion switcher).
-2. `python h1_deploy.py --policy policy.onnx --net <interface>`: starts in
-   **PASSIVE** (damping only).
-3. **Start**: 3 s ramp to the default pose, then **STAND** (Unitree's FixStand
-   gains). Lower the gantry until the feet touch the floor, the gantry still
-   carrying most of the weight.
-4. **A** (sticks released): **WALK**, the policy, as soon as the feet touch:
-   the FixStand ankles are soft and the held robot slowly tips on them (about
-   10 deg in a few seconds in simulation). At the switch the policy corrects the
-   lean with one or two short steps (about 20 cm, well within the gantry slack).
-   Then slacken the gantry gradually; the policy carries the robot.
-5. **L1 held + sticks**: velocity command (left stick forward/sideways, right
-   stick yaw). Start small; the limits are `--max-vx 0.5 --max-vy 0.3
-   --max-wz 0.5` (back 0.3).
-6. To stop: release the sticks (the policy stands still), tension the gantry,
-   then **B** (back to STAND, stiff hold) or **Select** (PASSIVE).
+| State | What runs | Enter with |
+|---|---|---|
+| PASSIVE | damping only (kp 0); start state, and after any fault | Select, from any state |
+| RAMP | 3 s PD ramp from the current pose to the default pose (FixStand gains) | Start, from PASSIVE |
+| STAND | the standing policy (zero command) | automatic at the end of RAMP; B from WALK |
+| WALK | the walking policy (velocity command) | A from STAND, sticks released |
 
-**B (STAND) only with the gantry carrying the robot**: a joint PD hold cannot
-balance the H1 on the floor, whatever the gains. Hips, knees and ankles act as
-springs in series, far softer than the robot's gravity stiffness (m g h, about
-475 N*m/rad): in simulation it tips and falls within ~2 s on the floor with
-FixStand gains, and also with all gains x6, even with the CoM over the soles.
-On the floor the robot is held by the walking policy at zero command (stable
-for 40 s in the rehearsal: ~2 cm drift, torso within 2.2 deg). A standing
-policy, trained to hold the pose hanging, being lowered and on the floor, is in
-training and will replace the PD hold.
-**Select** goes to PASSIVE (damping) from any state.
+Both policies get every observation (the inactive one with the applied action
+and a zero command), so either takes over at once.
+
+Without `--stand`, RAMP holds the pose with the PD after the ramp and B goes
+back to it. That hold is **for the gantry only**: a joint PD cannot balance the
+H1 on the floor, whatever the gains (hips, knees and ankles act as springs in
+series, far softer than the robot's gravity stiffness m g h, about
+475 N*m/rad); in simulation it falls within ~2 s even with all gains x6.
 
 Automatic PASSIVE on: tilt over 35 deg, a joint 0.1 rad beyond its limit, robot
 state older than 50 ms, a non-finite policy output.
 
+## Controls
+
+| Unitree remote | PlayStation pad (`--sim`) | Terminal (Enter after each) | Action |
+|---|---|---|---|
+| Start | Options | `start` (sim) | PASSIVE -> RAMP -> STAND |
+| A | Cross | `walk` (sim) | STAND -> WALK |
+| B | Circle | `stand` (sim) | WALK -> STAND |
+| Select | Share | `passive` | -> PASSIVE |
+| L1 held + left stick | L1 + left stick | `v VX VY WZ` (sim) | forward/back, sideways velocity |
+| L1 held + right stick | L1 + right stick | (same) | yaw rate |
+| | | `stop` (sim) | zero velocity command |
+| | Triangle | `gantry` (sim) | gantry: hanging -> feet on the floor, still held -> released -> hanging |
+| | | `kp GROUP S`, `kd GROUP S` | gain scale (see Gains) |
+| | | `gains`, `help` | print the scales, the commands |
+
+Velocity limits: `--max-vx 0.5 --max-back 0.3 --max-vy 0.3 --max-wz 0.5`. On the
+robot the terminal only takes `passive` and the gain commands.
+
+## Procedure on the robot
+
+1. Robot hanging from the gantry, feet off the ground, e-stop at hand. Unitree's
+   sport mode is released by the script (motion switcher).
+2. `python h1_deploy.py --policy walk.onnx --stand stand.onnx --net <interface>`:
+   starts in PASSIVE.
+3. **Start**: 3 s PD ramp, then STAND (the standing policy), still hanging.
+4. Lower the gantry slowly until the feet carry the robot, then slacken it: the
+   standing policy holds the robot on the floor.
+5. **A**: WALK; **L1 + sticks** to walk, starting small.
+6. Release the sticks (zero command), **B**: back to STAND, standing still.
+7. Tension the gantry and lift, or **Select** (PASSIVE) with the gantry carrying.
+
 ## Gains
 
-For the first tests the gains can be scaled per joint group, in STAND and WALK
-(PASSIVE damping is never scaled). Groups: `all`, `legs`, `hips`, `knees`,
-`ankles`, `torso`, `arms`; scales 0 to 1.5.
+For the first tests the gains can be scaled per joint group (`all`, `legs`,
+`hips`, `knees`, `ankles`, `torso`, `arms`; 0 to 1.5), in RAMP, STAND and WALK
+(PASSIVE damping is never scaled):
 
 ```bash
-python h1_deploy.py --policy policy.onnx --net <interface> --kp-scale 0.01 --kd-scale 0.3
-python h1_deploy.py ... --kp-scale legs=0.3 arms=1     # per group, applied left to right
+python h1_deploy.py ... --kp-scale 0.01 --kd-scale 0.3
+python h1_deploy.py ... --kp-scale legs=0.3 arms=1     # per group, left to right
 ```
 
-While it runs, type in the same terminal (Enter after each line):
+and while it runs, from the terminal: `kp all 0.3`, `kd legs 0.5`, `kp ankles
+1`, `gains`. Every change is ramped over 1 s, printed and logged (`events`).
+`--no-console` disables the terminal.
 
-```
-kp all 0.3        # kp of every joint to 30 % of its nominal value
-kd legs 0.5       # kd of the leg joints to 50 %
-kp ankles 1       # back to nominal
-gains             # print the current scales
-help
-```
-
-Every change is ramped over 1 s, printed and logged (`events` in the log).
-`--no-console` disables the terminal commands.
-
-Reduced gains are for tests with the robot hanging (for example 1 %, 30 %,
-70 %, 100 % with the gantry carrying the robot, checking at each step that
-nothing oscillates or jumps). On the floor use 100 %: in simulation the walking
-policy does not hold the robot below that (at 30 % it sags and falls within
-seconds), and the controller prints a warning when WALK starts with reduced
-gains.
+Reduced gains are for tests **with the gantry carrying the robot** (for example
+1 %, 30 %, 70 %, 100 %, checking at each step that nothing oscillates or jumps).
+On the floor use 100 %: in simulation the policies do not hold the robot with
+reduced gains (at 30-50 % it sags and falls within seconds); the controller
+warns.
 
 ## Logs
 
-Every run writes `logs/h1_<date>.npz` (500 Hz: time, state, q, dq, estimated
-torques, targets, gains, IMU, command, state age; 50 Hz: policy actions; the
-policy file and its sha256; state changes and faults).
+Every run writes `logs/h1_<date>.npz` under `--log-dir` (default `logs/` in the
+current directory): 500 Hz time, state, q, dq, estimated torques, targets, gains,
+IMU, command, state age; 50 Hz actions; both policy files and their sha256;
+state changes, faults and gain changes.
 
 ```bash
-python analyze_log.py logs/h1_<date>.npz
+python analyze_log.py logs/h1_<date>.npz          # -> logs/h1_<date>/
 ```
 
-prints a summary (loop timing, state changes, per-joint torque and tracking) and
-writes plots next to the log.
+prints a summary (loop timing, events, per-state torques and tracking, tilt)
+into `logs/h1_<date>/summary.txt` and writes `legs_q_target.png` and
+`torques_imu_cmd.png` next to it.
 
-## Rehearsal in simulation
+## Rehearsal in simulation (the whole sequence)
+
+From the repository root:
 
 ```bash
-uv run python deploy/h1_sdk2/h1_deploy.py --policy policy.onnx --sim
+uv run python deploy/h1_sdk2/h1_deploy.py --sim \
+  --policy logs/h1_release/walk.onnx --stand logs/h1_release/stand.onnx
 ```
 
-MuJoCo viewer, the robot hanging from a gantry, a PlayStation pad as the remote:
-Options = Start, Cross = A, Circle = B, Share = Select, L1 = L1, Triangle = gantry
-(hanging -> feet on the floor, still held -> released -> hanging).
+A MuJoCo viewer opens with the robot hanging from the gantry. Drive it with a
+PlayStation pad (`--pad /dev/input/js0`) or type in the terminal:
+
+```
+start            # PASSIVE -> 3 s PD ramp -> STAND (standing policy), hanging
+gantry           # lowered: feet on the floor, still held
+gantry           # released: the standing policy holds the robot
+walk             # WALK
+v 0.3 0 0        # walk forward 0.3 m/s (v VX VY WZ)
+v 0 0 0.4        # turn in place 0.4 rad/s
+stop             # zero command
+stand            # back to STAND
+gantry           # raised: hanging again
+kp all 0.3       # gains to 30 % (hanging), then: kp all 1
+passive          # PASSIVE (damping)
+```
+
+Mouse forces as in MuJoCo: double-click a body, Ctrl + right drag. Ctrl+C in the
+terminal stops (damping) and saves the log; then:
+
+```bash
+uv run python deploy/h1_sdk2/analyze_log.py logs/h1_<date>.npz
+```
