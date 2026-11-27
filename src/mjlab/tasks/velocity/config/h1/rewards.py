@@ -64,7 +64,7 @@ class feet_landing_velocity:
     # paying, policies stop starting slow walks and turns from rest.
     self.rest = torch.zeros(env.num_envs, device=env.device)
     self.landings = torch.full((env.num_envs,), 1000, device=env.device)
-    env.start_steps = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)  # ty: ignore[unresolved-attribute]
+    env.start_steps = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)  # ty: ignore[missing-attribute]
 
   def reset(self, env_ids: torch.Tensor | slice | None = None) -> None:
     ids = slice(None) if env_ids is None else env_ids
@@ -101,7 +101,7 @@ class feet_landing_velocity:
     self.landings = torch.where(self.rest > rest_time, 0, self.landings)
     self.landings = self.landings + first_contact.sum(dim=1)
     start = self.landings <= free_start_landings
-    env.start_steps = start  # ty: ignore[unresolved-attribute]
+    env.start_steps = start  # ty: ignore[missing-attribute]
     landing_speed = self.last_air_speed * first_contact.float()
     landing_speed = torch.where(start[:, None], 0.0, landing_speed)
     self.last_air_speed = torch.where(in_air, speed, self.last_air_speed)
@@ -339,3 +339,35 @@ def feet_air_at_rest(
     at_rest.sum().clamp(min=1.0)
   )
   return in_air * at_rest
+
+
+def _unsupported(env: ManagerBasedRlEnv, max_support: float) -> torch.Tensor:
+  """1 where the gantry carries less than `max_support` of the weight (or there
+  is no gantry), else 0."""
+  support = getattr(env, "crane_support", None)
+  if support is None:
+    return torch.ones(env.num_envs, device=env.device)
+  return (support < max_support).float()
+
+
+def feet_air_unsupported(
+  env: ManagerBasedRlEnv, sensor_name: str, max_support: float = 0.3
+) -> torch.Tensor:
+  """Feet off the ground while the robot stands on its own (standing task):
+  hanging from the gantry the feet are off the ground whatever the policy does."""
+  sensor: ContactSensor = env.scene[sensor_name]
+  assert sensor.data.found is not None
+  in_air = (sensor.data.found == 0).float().sum(dim=1)
+  return in_air * _unsupported(env, max_support)
+
+
+def pelvis_vertical_speed_unsupported(
+  env: ManagerBasedRlEnv,
+  asset_cfg: SceneEntityCfg,
+  free_speed: float = 0.0,
+  max_support: float = 0.3,
+) -> torch.Tensor:
+  """pelvis_vertical_speed_l2 while the robot stands on its own: the gantry sets
+  the vertical speed while it carries the robot."""
+  cost = pelvis_vertical_speed_l2(env, asset_cfg, free_speed)
+  return cost * _unsupported(env, max_support)

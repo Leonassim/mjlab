@@ -503,3 +503,119 @@ def unitree_h1_flat_finetune_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg
       raise ValueError(f"unhandled curriculum {name}")
     del cfg.curriculum[name]
   return cfg
+
+
+def unitree_h1_stand_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+  """Standing task: hold the walking policy's standing pose, wherever the robot
+  is: hanging from the gantry, being lowered onto the floor or raised off it,
+  standing on its own, pushed.
+
+  Same observations and actions as the walking policy (the command is always
+  zero), resumed from a walking policy: the standing pose is the one the
+  walking policy holds at rest, so switching between both on the floor at zero
+  command is seamless. A joint PD alone cannot hold the H1 upright on the floor
+  (the series compliance of hips, knees and ankles is far below the robot's
+  gravity stiffness m g h); this policy balances like the walking one.
+  """
+  cfg = unitree_h1_flat_finetune_env_cfg(play=play)
+  for name in list(cfg.curriculum):
+    del cfg.curriculum[name]
+  # The pose held hard.
+  cfg.rewards["leg_rest_posture"].weight = -10.0
+  cfg.rewards["arm_posture"].weight = -10.0
+  cfg.rewards["torso_posture"].weight = -15.0
+  cfg.episode_length_s = 25.0
+
+  twist_cmd = cfg.commands["twist"]
+  assert isinstance(twist_cmd, TurnVelocityCommandCfg)
+  twist_cmd.ranges.lin_vel_x = (0.0, 0.0)
+  twist_cmd.ranges.lin_vel_y = (0.0, 0.0)
+  twist_cmd.ranges.ang_vel_z = (0.0, 0.0)
+  twist_cmd.rel_standing_envs = 1.0
+  twist_cmd.rel_turn_envs = 0.0
+  twist_cmd.rel_heading_envs = 0.0
+
+  # The gantry (events.gantry_rope). Rope 1 m, stretch 5-19 cm under the full
+  # weight (k 2.7e3-1.1e4 N/m for the 51.7 kg H1), harness 0.35-0.6 m above the
+  # torso origin (shoulders). The force is updated at 50 Hz (event step).
+  cfg.events["gantry"] = EventTermCfg(
+    mode="step",
+    func=h1_events.gantry_rope,
+    params={
+      "asset_cfg": SceneEntityCfg("robot", body_names=("torso_link",)),
+      "robot_mass": 51.7,
+      "rope_length": 1.0,
+      "stiffness_range": (2.7e3, 1.1e4),
+      "damping_ratio_range": (0.1, 0.5),
+      "attach_offset_range": (0.35, 0.6),
+      "hook_xy_range": (-0.1, 0.1),
+      "p_ground": 0.15,
+      "p_hang": 0.2,
+      "p_relift": 0.4,
+      "lift_range": (0.0, 0.2),
+      "hold_air_s": (0.5, 6.0),
+      "speed_range": (0.03, 0.2),
+      "final_support_range": (-0.5, 0.8),
+      "hold_ground_s": (1.0, 6.0),
+    },
+  )
+  # Disturbances, hanging and standing, with calm windows between them (so the
+  # policy also learns to be still): velocity kicks every 4-10 s and force bumps
+  # on the pelvis (up to 80 N per axis for 0.05-0.4 s) 2-8 s apart.
+  if "push_robot" in cfg.events:
+    cfg.events["push_robot"].interval_range_s = (4.0, 10.0)
+  cfg.events["bumps"] = EventTermCfg(
+    mode="step",
+    func=envs_mdp.apply_body_impulse,
+    params={
+      "asset_cfg": SceneEntityCfg("robot", body_names=("pelvis",)),
+      "force_range": (-80.0, 80.0),
+      "torque_range": (-16.0, 16.0),
+      "duration_s": (0.05, 0.4),
+      "cooldown_s": (2.0, 8.0),
+    },
+  )
+  # Started anywhere near the pose: on the robot the controller first ramps the
+  # joints to it with the PD; +-0.15 rad covers the ramp's end and the legs
+  # swinging on the rope.
+  cfg.events["reset_robot_joints"].params["position_range"] = (-0.15, 0.15)
+  cfg.events["reset_robot_joints"].params["velocity_range"] = (-0.5, 0.5)
+
+  # Walking terms off.
+  for name in (
+    "air_time",
+    "stuck_under_command",
+    "foot_clearance",
+    "foot_swing_height",
+  ):
+    cfg.rewards[name].weight = 0.0
+  # Feet down and no vertical bounce only when the robot carries itself: on the
+  # rope the gantry decides both.
+  cfg.rewards["feet_air_at_rest"] = RewardTermCfg(
+    func=h1_rewards.feet_air_unsupported,
+    weight=-1.0,
+    params={"sensor_name": "feet_ground_contact", "max_support": 0.3},
+  )
+  cfg.rewards["pelvis_vertical_speed"] = RewardTermCfg(
+    func=h1_rewards.pelvis_vertical_speed_unsupported,
+    weight=-20.0,
+    params={
+      "asset_cfg": SceneEntityCfg("robot"),
+      "free_speed": 0.05,
+      "max_support": 0.3,
+    },
+  )
+  # Stillness: no joint motion beyond what holding the pose takes, and smooth
+  # targets.
+  cfg.rewards["joint_vel"] = RewardTermCfg(
+    func=envs_mdp.joint_vel_l2,
+    weight=-0.05,
+    params={"asset_cfg": SceneEntityCfg("robot", joint_names=(".*",))},
+  )
+  cfg.rewards["arm_vel"].weight = -0.5
+  cfg.rewards["action_rate_l2"].weight = -0.5
+  cfg.rewards["action_acc_l2"].weight = -0.1
+
+  if play:
+    cfg.events.pop("bumps", None)
+  return cfg

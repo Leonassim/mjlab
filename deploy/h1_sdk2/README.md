@@ -42,12 +42,50 @@ The simulation mode also needs this repository's mjlab environment (`uv run`).
 6. To stop: release the sticks (the policy stands still), tension the gantry,
    then **B** (back to STAND, stiff hold) or **Select** (PASSIVE).
 
-**B (STAND) only with the gantry carrying the robot**: the stiff PD hold does
-not balance the robot on its own (in simulation it falls in ~2 s on the floor).
+**B (STAND) only with the gantry carrying the robot**: a joint PD hold cannot
+balance the H1 on the floor, whatever the gains. Hips, knees and ankles act as
+springs in series, far softer than the robot's gravity stiffness (m g h, about
+475 N*m/rad): in simulation it tips and falls within ~2 s on the floor with
+FixStand gains, and also with all gains x6, even with the CoM over the soles.
+On the floor the robot is held by the walking policy at zero command (stable
+for 40 s in the rehearsal: ~2 cm drift, torso within 2.2 deg). A standing
+policy, trained to hold the pose hanging, being lowered and on the floor, is in
+training and will replace the PD hold.
 **Select** goes to PASSIVE (damping) from any state.
 
 Automatic PASSIVE on: tilt over 35 deg, a joint 0.1 rad beyond its limit, robot
 state older than 50 ms, a non-finite policy output.
+
+## Gains
+
+For the first tests the gains can be scaled per joint group, in STAND and WALK
+(PASSIVE damping is never scaled). Groups: `all`, `legs`, `hips`, `knees`,
+`ankles`, `torso`, `arms`; scales 0 to 1.5.
+
+```bash
+python h1_deploy.py --policy policy.onnx --net <interface> --kp-scale 0.01 --kd-scale 0.3
+python h1_deploy.py ... --kp-scale legs=0.3 arms=1     # per group, applied left to right
+```
+
+While it runs, type in the same terminal (Enter after each line):
+
+```
+kp all 0.3        # kp of every joint to 30 % of its nominal value
+kd legs 0.5       # kd of the leg joints to 50 %
+kp ankles 1       # back to nominal
+gains             # print the current scales
+help
+```
+
+Every change is ramped over 1 s, printed and logged (`events` in the log).
+`--no-console` disables the terminal commands.
+
+Reduced gains are for tests with the robot hanging (for example 1 %, 30 %,
+70 %, 100 % with the gantry carrying the robot, checking at each step that
+nothing oscillates or jumps). On the floor use 100 %: in simulation the walking
+policy does not hold the robot below that (at 30 % it sags and falls within
+seconds), and the controller prints a warning when WALK starts with reduced
+gains.
 
 ## Logs
 

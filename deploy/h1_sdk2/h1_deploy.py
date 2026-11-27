@@ -19,6 +19,11 @@ States (Unitree remote; in simulation the pad buttons in brackets):
   [Triangle]        simulation only: gantry hanging -> feet on the floor (still
                     held) -> released -> hanging
 
+Gains: --kp-scale / --kd-scale GROUP=S (groups: all, legs, hips, knees, ankles,
+torso, arms) scale the gains in STAND and WALK; at run time type in the terminal
+`kp legs 0.3`, `kd all 0.5`, `gains` (print) or `help`. Every change is ramped
+over 1 s and logged. PASSIVE damping is never scaled.
+
 Faults (-> PASSIVE): tilt over 35 deg, a joint 0.1 rad beyond its limit, robot
 state older than 50 ms, a non-finite policy output.
 
@@ -98,6 +103,17 @@ MAX_TILT_DEG = 35.0
 LIMIT_MARGIN = 0.1
 STATE_TIMEOUT = 0.05
 RAMP_S = 3.0
+GAIN_SLEW_S = 1.0  # a gain-scale change is ramped over this time
+
+GAIN_GROUPS = {
+  "all": ".*",
+  "legs": ".*_(hip_.*|knee|ankle)_joint",
+  "hips": ".*_hip_.*_joint",
+  "knees": ".*_knee_joint",
+  "ankles": ".*_ankle_joint",
+  "torso": "torso_joint",
+  "arms": ".*_(shoulder_.*|elbow)_joint",
+}
 
 
 def _lookup(table: dict, name: str):
@@ -107,6 +123,91 @@ def _lookup(table: dict, name: str):
     if re.fullmatch(pat, name):
       return v
   raise KeyError(name)
+
+
+class GainScale:
+  """Per-joint kp and kd scales, set by group from the command line or typed in
+  the terminal while running; the applied scales follow the set ones at
+  1 / GAIN_SLEW_S per second."""
+
+  def __init__(self, names: list[str]):
+    import re
+
+    self.names = names
+    self.groups = {
+      g: np.array([re.fullmatch(p, n) is not None for n in names])
+      for g, p in GAIN_GROUPS.items()
+    }
+    n = len(names)
+    self.goal = {"kp": np.ones(n), "kd": np.ones(n)}
+    self.now = {"kp": np.ones(n), "kd": np.ones(n)}
+    self.lock = threading.Lock()
+    self.changes: list[str] = []
+
+  def set(self, which: str, group: str, value: float, ramp: bool = True) -> str:
+    if which not in ("kp", "kd"):
+      return f"unknown gain {which!r} (kp or kd)"
+    if group not in self.groups:
+      return f"unknown group {group!r} ({', '.join(self.groups)})"
+    if not 0.0 <= value <= 1.5:
+      return "scale must be in [0, 1.5]"
+    with self.lock:
+      self.goal[which][self.groups[group]] = value
+      if not ramp:
+        self.now[which][:] = self.goal[which]
+      self.changes.append(f"{which} {group} {value:g}")
+    return f"{which} {group} -> {value:g} (ramped over {GAIN_SLEW_S:g} s)"
+
+  def parse(self, specs: list[str], which: str) -> None:
+    for spec in specs:
+      group, _, v = spec.rpartition("=")
+      msg = self.set(which, group or "all", float(v), ramp=False)
+      if "->" not in msg:
+        raise SystemExit(f"--{which}-scale {spec}: {msg}")
+
+  def step(self, dt: float) -> tuple[np.ndarray, np.ndarray]:
+    with self.lock:
+      for k in ("kp", "kd"):
+        d = np.clip(self.goal[k] - self.now[k], -dt / GAIN_SLEW_S, dt / GAIN_SLEW_S)
+        self.now[k] += d
+      return self.now["kp"].copy(), self.now["kd"].copy()
+
+  def table(self) -> str:
+    rows = []
+    for g, mask in self.groups.items():
+      if g == "all":
+        continue
+      kp, kd = self.goal["kp"][mask], self.goal["kd"][mask]
+      if np.ptp(kp) == 0 and np.ptp(kd) == 0:
+        rows.append(f"  {g:7s} kp x{kp[0]:.2f}  kd x{kd[0]:.2f}")
+      else:
+        rows.append(
+          f"  {g:7s} kp x{kp.min():.2f}-{kp.max():.2f}  kd x{kd.min():.2f}-{kd.max():.2f}"
+        )
+    return "\n".join(rows)
+
+  def console(self) -> None:
+    """Read `kp|kd GROUP SCALE`, `gains`, `help` lines from stdin (a thread)."""
+    import sys
+
+    help_ = (
+      "commands: kp GROUP SCALE | kd GROUP SCALE | gains | help; groups: "
+      + ", ".join(self.groups)
+    )
+    print(help_)
+    for line in sys.stdin:
+      w = line.split()
+      if not w:
+        continue
+      if w[0] == "gains":
+        print(self.table())
+      elif w[0] in ("kp", "kd") and len(w) == 3:
+        try:
+          print(self.set(w[0], w[1], float(w[2])))
+        except ValueError:
+          print(help_)
+      else:
+        print(help_)
 
 
 @dataclass
@@ -424,6 +525,12 @@ class Controller:
     self.last_action = np.zeros(len(self.names))
     self.prev_remote = Remote()
     self.log = _Log(args.log_dir, policy, args.policy)
+    self.gains = GainScale(self.names)
+    self.gains.parse(getattr(args, "kp_scale", None) or [], "kp")
+    self.gains.parse(getattr(args, "kd_scale", None) or [], "kd")
+    print("gain scales:\n" + self.gains.table())
+    if getattr(args, "console", False):
+      threading.Thread(target=self.gains.console, daemon=True).start()
 
   def to_policy(self, x: np.ndarray) -> np.ndarray:
     return x[self.sdk]
@@ -487,6 +594,11 @@ class Controller:
           else:
             self.last_action = np.zeros(len(self.names))
             self.set_state("WALK")
+            if (self.gains.goal["kp"] < 1).any() or (self.gains.goal["kd"] < 1).any():
+              print(
+                "WARNING: reduced gains in WALK: the policy does not balance the robot "
+                "on the floor below 100 % (tests hanging only)\n" + self.gains.table()
+              )
         elif self.state == "WALK" and pressed("B"):
           self.ramp_from = self.target.copy()
           self.set_state("STAND")
@@ -515,6 +627,13 @@ class Controller:
           kp, kd = meta.kp, meta.kd
           if self.state == "PASSIVE":
             kp = np.zeros(len(q))
+        skp, skd = self.gains.step(CONTROL_DT)
+        with self.gains.lock:
+          for change in self.gains.changes:
+            self.log.event(self.state, f"gains {change}")
+          self.gains.changes.clear()
+        if self.state != "PASSIVE":
+          kp, kd = kp * skp, kd * skd
         self.robot.write(
           self.to_sdk(self.target), self.to_sdk(kp), self.to_sdk(kd), self.mode
         )
@@ -619,6 +738,20 @@ def main() -> None:
   p.add_argument("--max-back", type=float, default=0.3)
   p.add_argument("--max-vy", type=float, default=0.3)
   p.add_argument("--max-wz", type=float, default=0.5)
+  p.add_argument(
+    "--kp-scale",
+    nargs="+",
+    default=[],
+    metavar="[GROUP=]S",
+    help=f"scale kp in STAND and WALK, e.g. 0.01 or legs=0.3 arms=1 (groups: {', '.join(GAIN_GROUPS)})",
+  )
+  p.add_argument("--kd-scale", nargs="+", default=[], metavar="[GROUP=]S")
+  p.add_argument(
+    "--no-console",
+    dest="console",
+    action="store_false",
+    help="do not read gain commands from the terminal",
+  )
   a = p.parse_args()
   policy = LocomotionPolicy(a.policy)
   for n, kp, kd, s in zip(
