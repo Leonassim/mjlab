@@ -284,12 +284,28 @@ class Sdk2Robot:
     msc = MotionSwitcherClient()
     msc.SetTimeout(5.0)
     msc.Init()
-    _, result = msc.CheckMode()
-    while result["name"]:
-      print(f"releasing mode {result['name']}")
+
+    def mode() -> str:
+      code, result = msc.CheckMode()
+      if code != 0 or result is None:
+        raise SystemExit(
+          f"no answer from the robot motion switcher (code {code}): network "
+          "(laptop address on 192.168.123.x, only one address on the interface), "
+          "or robot still booting? Nothing was sent to the motors."
+        )
+      return result["name"]
+
+    for _ in range(5):
+      name = mode()
+      if not name:
+        break
+      print(f"releasing mode {name}")
       msc.ReleaseMode()
       time.sleep(1)
-      _, result = msc.CheckMode()
+    else:
+      raise SystemExit(
+        f"the robot stays in mode {mode()!r}; nothing was sent to the motors."
+      )
 
   def _on_state(self, msg) -> None:
     ms = msg.motor_state
