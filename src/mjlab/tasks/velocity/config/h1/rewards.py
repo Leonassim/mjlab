@@ -371,3 +371,48 @@ def pelvis_vertical_speed_unsupported(
   the vertical speed while it carries the robot."""
   cost = pelvis_vertical_speed_l2(env, asset_cfg, free_speed)
   return cost * _unsupported(env, max_support)
+
+
+class com_over_feet:
+  """exp(-d^2 / std^2), d the horizontal distance from the whole-body centre of
+  mass to the middle of the two feet, while standing still on both feet (command
+  at or below a threshold, both feet on the ground, the gantry carrying less
+  than `max_support`). Upright is not enough: the torso can be vertical with
+  the centre of mass ahead of the feet, the ankles then near their limit and
+  any lean ends in a step. This rewards staying centred, ankle margin kept."""
+
+  def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRlEnv):
+    asset: Entity = env.scene[cfg.params["asset_cfg"].name]
+    self._site_ids, _ = asset.find_sites(cfg.params["site_names"])
+    self._body_ids = asset.indexing.body_ids
+
+  def __call__(
+    self,
+    env: ManagerBasedRlEnv,
+    asset_cfg: SceneEntityCfg,
+    site_names: tuple[str, ...],
+    sensor_name: str,
+    command_name: str,
+    command_threshold: float,
+    std: float,
+    max_support: float = 0.3,
+  ) -> torch.Tensor:
+    asset: Entity = env.scene[asset_cfg.name]
+    mass = env.sim.model.body_mass[:, self._body_ids]  # [B, N], randomized
+    com = (mass.unsqueeze(-1) * asset.data.body_com_pos_w).sum(1) / mass.sum(
+      1, keepdim=True
+    )
+    feet = asset.data.site_pos_w[:, self._site_ids].mean(1)
+    d2 = torch.sum(torch.square(com[:, :2] - feet[:, :2]), dim=1)
+    sensor: ContactSensor = env.scene[sensor_name]
+    assert sensor.data.found is not None
+    both_down = (sensor.data.found > 0).all(dim=1).float()
+    command = env.command_manager.get_command(command_name)
+    assert command is not None
+    total = torch.norm(command[:, :2], dim=1) + torch.abs(command[:, 2])
+    gate = both_down * (total <= command_threshold).float()
+    gate = gate * _unsupported(env, max_support)
+    env.extras["log"]["Metrics/com_feet_dist_at_rest"] = (
+      torch.sqrt(d2) * gate
+    ).sum() / gate.sum().clamp(min=1.0)
+    return torch.exp(-d2 / std**2) * gate

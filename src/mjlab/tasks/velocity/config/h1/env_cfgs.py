@@ -214,14 +214,16 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   push = cfg.events["push_robot"]
   push.interval_range_s = (4.0, 8.0)
   push.params["velocity_range"].pop("z", None)
-  # IMU mounting error: up to 3 deg (gyro and gravity both rotate with it).
+  # IMU mounting error: up to 1.5 deg (gyro and gravity both rotate with it);
+  # the robot logs give about 1 deg. Wider, a tilt of a few degrees means little
+  # to the policy and it lets the robot drift before reacting.
   cfg.events["imu_mounting"] = EventTermCfg(
     mode="startup",
     func=dr.site_quat,
     params={
       "asset_cfg": SceneEntityCfg("robot", site_names=("imu_in_torso",)),
-      "roll_range": (-0.052, 0.052),
-      "pitch_range": (-0.052, 0.052),
+      "roll_range": (-0.026, 0.026),
+      "pitch_range": (-0.026, 0.026),
     },
   )
   # Gear friction, not published: 0 to 1 N*m on every joint.
@@ -520,6 +522,21 @@ def unitree_h1_flat_finetune_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg
   # walking policy's targets (knee about 1.2 deg RMS).
   cfg.rewards["action_rate_l2"].weight *= 3.0
   cfg.rewards["action_acc_l2"].weight *= 3.0
+  # Standing still: the centre of mass over the middle of the feet. The robot
+  # stood with its ankles at 70 % of their limit and drifted forward 1-2 deg/s
+  # before stepping; this rewards recentring early, ankle margin kept.
+  cfg.rewards["com_over_feet"] = RewardTermCfg(
+    func=h1_rewards.com_over_feet,
+    weight=1.0,
+    params={
+      "asset_cfg": SceneEntityCfg("robot"),
+      "site_names": _SITE_NAMES,
+      "sensor_name": "feet_ground_contact",
+      "command_name": "twist",
+      "command_threshold": 0.1,
+      "std": 0.03,
+    },
+  )
   # Torso held upright: the base "upright" kernel (std^2 0.2) is nearly flat
   # below 10 deg (0.96 at 5 deg); this one is 0.89 at 1 deg, 0.34 at 3 deg.
   cfg.rewards["upright_tight"] = RewardTermCfg(
