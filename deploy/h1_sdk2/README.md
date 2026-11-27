@@ -42,10 +42,14 @@ H1 on the floor, whatever the gains (hips, knees and ankles act as springs in
 series, far softer than the robot's gravity stiffness m g h, about
 475 N*m/rad); in simulation it falls within ~2 s even with all gains x6.
 
+On the robot a PlayStation pad plugged into the laptop (`--pad`, default
+`/dev/input/js0`) replaces the Unitree remote when it is there at start, same
+buttons as in simulation; if it disconnects while running, the emergency stop
+triggers. Without a pad the Unitree remote is used.
+
 The emergency stop (Y / Triangle, or `kill`) is software: it does not cut the motor
-power. Keep the robot's hardware e-stop at hand. If the remote disconnects, the
-controller does not notice yet (to check with `--check`: turn the remote off and
-look at the raw bytes).
+power. Keep the robot's hardware e-stop at hand. A Unitree remote that disconnects is
+not detected (only the pad is).
 
 Automatic PASSIVE on: tilt over 35 deg, a joint 0.1 rad beyond its limit, robot
 state older than 50 ms, a non-finite policy output.

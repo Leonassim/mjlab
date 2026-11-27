@@ -247,7 +247,7 @@ class RobotState:
 class Sdk2Robot:
   """The real robot over DDS (unitree_sdk2py)."""
 
-  def __init__(self, net: str | None, control: bool = True):
+  def __init__(self, net: str | None, control: bool = True, pad: str | None = None):
     from unitree_sdk2py.comm.motion_switcher.motion_switcher_client import (
       MotionSwitcherClient,
     )
@@ -260,6 +260,13 @@ class Sdk2Robot:
     from unitree_sdk2py.idl.unitree_go.msg.dds_ import LowCmd_, LowState_
     from unitree_sdk2py.utils.crc import CRC
 
+    # A PlayStation pad on this laptop replaces the Unitree remote when present.
+    self.pad = None
+    if pad and Path(pad).exists():
+      self.pad = _Pad(pad)
+      print(f"PlayStation pad {pad}: used as the remote (Unitree remote ignored)")
+    else:
+      print(f"no pad at {pad}: using the Unitree remote")
     ChannelFactoryInitialize(0, net) if net else ChannelFactoryInitialize(0)
     self.crc = CRC()
     self.cmd = unitree_go_msg_dds__LowCmd_()
@@ -301,7 +308,16 @@ class Sdk2Robot:
 
   def read(self) -> RobotState | None:
     with self.lock:
-      return self.state
+      st = self.state
+    if st is not None and self.pad is not None:
+      from dataclasses import replace
+
+      st = replace(st, remote=self.pad.remote())
+    return st
+
+  @property
+  def pad_lost(self) -> bool:
+    return self.pad is not None and self.pad.lost
 
   def write(self, q, kp, kd, mode) -> None:
     for i in range(NUM_MOTORS):
@@ -407,6 +423,10 @@ class SimRobot:
     self._r1 = remote.R1
     return RobotState(time.monotonic(), q, dq, tau, quat, gyro, remote)
 
+  @property
+  def pad_lost(self) -> bool:
+    return self.pad.lost
+
   def cycle_gantry(self) -> None:
     """Hanging -> feet on the floor, still held -> released -> hanging."""
     stages = {
@@ -465,6 +485,7 @@ class _Pad:
   def __init__(self, device: str):
     self.axes = [0.0] * 8
     self.btn = [False] * 16
+    self.lost = False  # was open, then disconnected (unplugged, Bluetooth lost)
     try:
       import os
 
@@ -481,6 +502,15 @@ class _Pad:
         ev = os.read(self.fd, 8)
       except BlockingIOError:
         break
+      except OSError:  # ENODEV: the pad is gone
+        self.lost = True
+        os.close(self.fd)
+        self.fd = None
+        return Remote()
+      if len(ev) < 8:
+        self.lost = True
+        self.fd = None
+        return Remote()
       _, value, kind, num = struct.unpack("IhBB", ev)
       kind &= 0x7F
       if kind == 2 and num < 8:
@@ -672,6 +702,9 @@ class Controller:
         r = self._merge_virtual(st.remote)
         pressed = lambda b: getattr(r, b) and not getattr(self.prev_remote, b)  # noqa: E731, B023
         cmd = self.command(r)
+        if getattr(self.robot, "pad_lost", False):
+          self.emergency_stop(q, "pad disconnected")
+          return
         if r.Y or self.kill:
           self.emergency_stop(q, "Y / Triangle" if r.Y else "terminal kill")
           return
@@ -920,6 +953,8 @@ def check(robot: Sdk2Robot, policy: LocomotionPolicy) -> None:
     r = st.remote
     pressed = [k for k in ("L1", "L2", "R1", "R2", "A", "B", "X", "Y", "start", "select")
                if getattr(r, k)]  # fmt: skip
+    if robot.pad_lost:
+      print("  PAD DISCONNECTED")
     raw = getattr(robot, "remote_raw", b"")
     print(f"  remote raw {raw[:24].hex(' ')}  (turn the remote off: does it change?)")
     print(
@@ -986,11 +1021,11 @@ def main() -> None:
   if a.sim:
     robot = SimRobot(a.xml, policy.meta.joint_names, not a.no_viewer, a.pad)
   elif a.check:
-    check(Sdk2Robot(a.net, control=False), policy)
+    check(Sdk2Robot(a.net, control=False, pad=a.pad), policy)
     return
   else:
     input("Robot on the gantry, feet off the ground, e-stop at hand? Enter to start ")
-    robot = Sdk2Robot(a.net)
+    robot = Sdk2Robot(a.net, pad=a.pad)
   Controller(robot, policy, a, stand).run()
 
 
