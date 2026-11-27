@@ -121,7 +121,9 @@ uv run python deploy/h1_sdk2/h1_deploy.py --sim \
   --policy logs/h1_release/walk.onnx --stand logs/h1_release/stand.onnx
 ```
 
-A MuJoCo viewer opens with the robot hanging from the gantry. Drive it with a
+A MuJoCo viewer opens with the robot hanging from the gantry. The replica uses
+MuJoCo's noslip solver: without it the soft contacts let the soles creep apart
+by millimetres per second while standing, which a real sole does not do. Drive it with a
 PlayStation pad (`--pad /dev/input/js0`) or type in the terminal:
 
 ```

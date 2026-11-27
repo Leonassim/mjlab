@@ -218,9 +218,15 @@ class Conditions:
   latency_ms: float = 10.0
   friction: float = 0.8
   contact_timeconst: float = 0.02  # MuJoCo solref[0]; 0.005 = stiff floor
+  # MuJoCo's soft contacts creep: a sole pushed sideways at 10 % of its load
+  # slides millimetres per second although friction holds it (0.6-0.8). Over
+  # a minute of standing that reads as centimetres of foot slip that a real
+  # sole does not do. noslip_iterations > 0 removes the creep (stillness).
+  noslip: int = 0
 
   def label(self) -> str:
-    return f"lat{self.latency_ms:g}ms_mu{self.friction:g}_tc{self.contact_timeconst:g}"
+    s = f"lat{self.latency_ms:g}ms_mu{self.friction:g}_tc{self.contact_timeconst:g}"
+    return s + ("_noslip" if self.noslip else "")
 
 
 class Robot:
@@ -240,6 +246,7 @@ class Robot:
     floor.conaffinity = 1
     floor.priority = 2  # the floor sets friction and stiffness of sole contacts
     spec.option.timestep = PHYS_DT
+    spec.option.noslip_iterations = cond.noslip
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     for n in joint_names:
       spec.add_actuator(
@@ -467,15 +474,16 @@ SCENARIOS.update(
 )
 
 SUITES = {
-  "still": [
-    ("stand_60", {}),
-    ("stand_60", {"latency_ms": 20.0, "friction": 0.4}),
-    ("stand_60", {"contact_timeconst": 0.005}),
-    ("crane_lower_60", {}),
-    ("crane_hang", {}),
-    ("crane_partial_push", {}),
-    ("crane_relift", {}),
-    ("push_stand", {}),
+  "still": [  # the floor without contact creep (see Conditions.noslip)
+    ("stand_60", {"noslip": 10}),
+    ("stand_60", {"latency_ms": 20.0, "friction": 0.4, "noslip": 10}),
+    ("stand_60", {"contact_timeconst": 0.005, "noslip": 10}),
+    ("stand_60", {}),  # soft floor with creep: slip expected, steps still 0
+    ("crane_lower_60", {"noslip": 10}),
+    ("crane_hang", {"noslip": 10}),
+    ("crane_partial_push", {"noslip": 10}),
+    ("crane_relift", {"noslip": 10}),
+    ("push_stand", {"noslip": 10}),
   ],
   "quick": [
     ("stand", {}),
@@ -968,6 +976,7 @@ def main() -> None:
   p.add_argument("--latency-ms", type=float)
   p.add_argument("--friction", type=float)
   p.add_argument("--contact-timeconst", type=float)
+  p.add_argument("--noslip", type=int, help="MuJoCo noslip iterations")
   p.add_argument("--viewer", action="store_true")
   p.add_argument("--out", help="JSON report path")
   p.add_argument("--walk", help="walking policy ONNX for crane_to_walk")
@@ -982,6 +991,7 @@ def main() -> None:
       ("latency_ms", a.latency_ms),
       ("friction", a.friction),
       ("contact_timeconst", a.contact_timeconst),
+      ("noslip", a.noslip),
     )
     if v is not None
   }

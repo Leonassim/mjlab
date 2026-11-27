@@ -336,6 +336,9 @@ class SimRobot:
     for act in list(spec.actuators):
       spec.delete(act)
     spec.option.timestep = 0.001
+    # Without it MuJoCo's soft contacts let the soles creep apart while
+    # standing (mm/s at 10 % side load), which a real sole does not do.
+    spec.option.noslip_iterations = 10
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     floor = spec.worldbody.add_geom(type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05])
     floor.priority = 2
