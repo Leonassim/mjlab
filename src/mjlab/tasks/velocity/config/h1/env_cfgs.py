@@ -142,7 +142,8 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 
   cfg.viewer.body_name = "torso_link"
 
-  # Walking first, faster commands after 5000 iterations.
+  # Walking first, faster commands after 5000 iterations; the robot runs at
+  # most 0.5 m/s forward, 0.3 m/s back and sideways, 0.5 rad/s.
   twist_cmd = cfg.commands["twist"]
   assert isinstance(twist_cmd, UniformVelocityCommandCfg)
   twist_cmd.viz.z_offset = 1.2
@@ -151,7 +152,7 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   twist_cmd.ranges.ang_vel_z = (-0.5, 0.5)
   cfg.curriculum["command_vel"].params["velocity_stages"] = [
     {"step": 0, "lin_vel_x": (-0.5, 0.8), "ang_vel_z": (-0.5, 0.5)},
-    {"step": 5000 * _IT, "lin_vel_x": (-0.8, 1.2), "ang_vel_z": (-0.7, 0.7)},
+    {"step": 5000 * _IT, "lin_vel_x": (-0.6, 1.0), "ang_vel_z": (-0.6, 0.6)},
   ]
 
   cfg.events["foot_friction"].params["asset_cfg"].geom_names = _FOOT_GEOMS
@@ -327,8 +328,8 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     weight=-0.02,
     params={"asset_cfg": SceneEntityCfg("robot", joint_names=arm_joints)},
   )
-  # Standing practice (20% zero commands) and turning in place (30%).
-  twist_cmd.rel_standing_envs = 0.2
+  # Standing practice (30% zero commands) and turning in place (30%).
+  twist_cmd.rel_standing_envs = 0.3
   cfg.commands["twist"] = TurnVelocityCommandCfg.from_base(
     twist_cmd, rel_turn_envs=0.3, turn_max_rate=0.5
   )
@@ -343,14 +344,18 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   ang.params["command_threshold"] = 0.1
   for name in (
     "angular_momentum",
-    "action_rate_l2",
-    "action_acc_l2",
     "foot_clearance",
     "foot_swing_height",
     "arm_vel",
   ):
     w = cfg.rewards[name].weight
     _ramp(cfg, name, [(0, 0.0), (1500, 0.5 * w), (3000, w)])
+  # Smoother targets once the gait is established: the robot runs showed a
+  # 6-12 Hz oscillation of the walking policy's targets (knee about 1.2 deg
+  # RMS); 3x the usual weights at the end.
+  for name in ("action_rate_l2", "action_acc_l2"):
+    w = cfg.rewards[name].weight
+    _ramp(cfg, name, [(0, 0.0), (1500, 0.5 * w), (3000, w), (6000, 3.0 * w)])
 
   # Stand still at zero or tiny commands.
   cfg.rewards["feet_air_at_rest"] = RewardTermCfg(
@@ -362,6 +367,44 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       "command_threshold": 0.1,
     },
   )
+  # Balance at rest. On the robot the policy stood with the centre of mass
+  # ahead of the feet (ankles at 70 % of their limit), let the torso lean and
+  # drift slowly forward at zero command, then stepped or fell. Rewarded while
+  # standing on both feet: the centre of mass over the middle of the feet, the
+  # centre of mass not moving, and the torso upright within a degree (the base
+  # "upright" kernel, std^2 0.2, is nearly flat below 10 deg: 0.96 at 5 deg;
+  # this one is 0.89 at 1 deg, 0.34 at 3 deg). From 2000 iterations, when the
+  # robot can stand.
+  rest_gate = {
+    "sensor_name": feet_ground_cfg.name,
+    "command_name": "twist",
+    "command_threshold": 0.1,
+  }
+  cfg.rewards["com_over_feet"] = RewardTermCfg(
+    func=h1_rewards.com_over_feet,
+    weight=0.0,
+    params={
+      "asset_cfg": SceneEntityCfg("robot"),
+      "site_names": _SITE_NAMES,
+      "std": 0.03,
+      **rest_gate,
+    },
+  )
+  cfg.rewards["com_still_at_rest"] = RewardTermCfg(
+    func=h1_rewards.com_still_at_rest,
+    weight=0.0,
+    params={"asset_cfg": SceneEntityCfg("robot"), "std": 0.03, **rest_gate},
+  )
+  cfg.rewards["upright_tight"] = RewardTermCfg(
+    func=mdp.upright,
+    weight=0.0,
+    params={
+      "std": 0.05,
+      "asset_cfg": SceneEntityCfg("robot", body_names=("torso_link",)),
+    },
+  )
+  for name in ("com_over_feet", "com_still_at_rest", "upright_tight"):
+    _ramp(cfg, name, [(0, 0.0), (2000, 0.5), (4000, 1.0)])
   # Soft touchdowns: free up to 0.1 m/s, quadratic to 0.5 m/s, then linear; the
   # first 2 touchdowns after standing still are free (slow starts).
   cfg.rewards["landing_speed"] = RewardTermCfg(
@@ -492,8 +535,8 @@ def unitree_h1_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   if play:
     twist_cmd = cfg.commands["twist"]
     assert isinstance(twist_cmd, UniformVelocityCommandCfg)
-    twist_cmd.ranges.lin_vel_x = (-0.8, 1.2)
-    twist_cmd.ranges.ang_vel_z = (-0.7, 0.7)
+    twist_cmd.ranges.lin_vel_x = (-0.6, 1.0)
+    twist_cmd.ranges.ang_vel_z = (-0.6, 0.6)
 
   return cfg
 
@@ -518,35 +561,6 @@ def unitree_h1_flat_finetune_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg
     else:
       raise ValueError(f"unhandled curriculum {name}")
     del cfg.curriculum[name]
-  # Smoother targets: the robot runs showed a 6-12 Hz oscillation of the
-  # walking policy's targets (knee about 1.2 deg RMS).
-  cfg.rewards["action_rate_l2"].weight *= 3.0
-  cfg.rewards["action_acc_l2"].weight *= 3.0
-  # Standing still: the centre of mass over the middle of the feet. The robot
-  # stood with its ankles at 70 % of their limit and drifted forward 1-2 deg/s
-  # before stepping; this rewards recentring early, ankle margin kept.
-  cfg.rewards["com_over_feet"] = RewardTermCfg(
-    func=h1_rewards.com_over_feet,
-    weight=1.0,
-    params={
-      "asset_cfg": SceneEntityCfg("robot"),
-      "site_names": _SITE_NAMES,
-      "sensor_name": "feet_ground_contact",
-      "command_name": "twist",
-      "command_threshold": 0.1,
-      "std": 0.03,
-    },
-  )
-  # Torso held upright: the base "upright" kernel (std^2 0.2) is nearly flat
-  # below 10 deg (0.96 at 5 deg); this one is 0.89 at 1 deg, 0.34 at 3 deg.
-  cfg.rewards["upright_tight"] = RewardTermCfg(
-    func=mdp.upright,
-    weight=1.0,
-    params={
-      "std": 0.05,
-      "asset_cfg": SceneEntityCfg("robot", body_names=("torso_link",)),
-    },
-  )
   return cfg
 
 

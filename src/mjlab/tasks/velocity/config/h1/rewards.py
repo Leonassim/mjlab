@@ -416,3 +416,43 @@ class com_over_feet:
       torch.sqrt(d2) * gate
     ).sum() / gate.sum().clamp(min=1.0)
     return torch.exp(-d2 / std**2) * gate
+
+
+class com_still_at_rest:
+  """exp(-v^2 / std^2), v the horizontal speed of the whole-body centre of mass,
+  while standing still on both feet (same gate as com_over_feet). The velocity
+  tracking kernel is flat for slow drifts (std^2 0.1: 0.996 at 2 cm/s), so a
+  slow lean or a creeping forward drift at zero command costs nothing there;
+  this kernel is 0.64 at 2 cm/s."""
+
+  def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRlEnv):
+    del cfg, env
+
+  def __call__(
+    self,
+    env: ManagerBasedRlEnv,
+    asset_cfg: SceneEntityCfg,
+    sensor_name: str,
+    command_name: str,
+    command_threshold: float,
+    std: float,
+    max_support: float = 0.3,
+  ) -> torch.Tensor:
+    asset: Entity = env.scene[asset_cfg.name]
+    mass = env.sim.model.body_mass[:, asset.indexing.body_ids]
+    vel = (mass.unsqueeze(-1) * asset.data.body_com_lin_vel_w).sum(1) / mass.sum(
+      1, keepdim=True
+    )
+    v2 = torch.sum(torch.square(vel[:, :2]), dim=1)
+    sensor: ContactSensor = env.scene[sensor_name]
+    assert sensor.data.found is not None
+    both_down = (sensor.data.found > 0).all(dim=1).float()
+    command = env.command_manager.get_command(command_name)
+    assert command is not None
+    total = torch.norm(command[:, :2], dim=1) + torch.abs(command[:, 2])
+    gate = both_down * (total <= command_threshold).float()
+    gate = gate * _unsupported(env, max_support)
+    env.extras["log"]["Metrics/com_speed_at_rest"] = (
+      torch.sqrt(v2) * gate
+    ).sum() / gate.sum().clamp(min=1.0)
+    return torch.exp(-v2 / std**2) * gate
