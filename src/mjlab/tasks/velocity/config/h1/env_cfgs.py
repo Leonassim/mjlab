@@ -177,50 +177,38 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       "ranges": (0.7, 1.4),
     },
   )
-  cfg.events["link_inertia"] = EventTermCfg(
-    mode="startup",
-    func=dr.pseudo_inertia,
-    params={
-      "asset_cfg": SceneEntityCfg("robot", body_names=("torso_link",)),
-      "alpha_range": (-0.025, 0.025),
-      "d_range": (-0.05, 0.05),
-    },
-  )
-  # Link masses of the 2025-12 unitree_ros URDF (59.3 kg; the robot weighs
-  # about 59 kg), +-5 %, on this model (Unitree's MuJoCo H1, 51.7 kg, same
-  # CoMs): per link, mass and inertia scaled together (pseudo-inertia alpha,
-  # scale e^(2 alpha)); the torso as before (17.8 kg in both). pseudo_inertia
-  # starts from the default model: one event per body.
-  for name, bodies, ratio in (
-    ("mass_pelvis", ("pelvis",), 5.983 / 5.390),
-    ("mass_hip_yaw", (".*_hip_yaw_link",), 2.965 / 2.244),
-    ("mass_hip_roll", (".*_hip_roll_link",), 2.715 / 2.232),
-    ("mass_hip_pitch", (".*_hip_pitch_link",), 4.953 / 4.152),
-    ("mass_knee", (".*_knee_link",), 2.824 / 1.721),
-    ("mass_ankle", (".*_ankle_link",), 0.725 / 0.552),
-    ("mass_shoulder_pitch", (".*_shoulder_pitch_link",), 1.142 / 1.033),
-    ("mass_shoulder_roll", (".*_shoulder_roll_link",), 0.852 / 0.793),
-    ("mass_shoulder_yaw", (".*_shoulder_yaw_link",), 0.862 / 0.839),
-    ("mass_elbow", (".*_elbow_.*",), 0.745 / 0.669),
+  # Link masses between two references for the real robot, +-5 %: the
+  # 2025-12 unitree_ros URDF (59.3 kg) and a lab URDF matching the robot's
+  # total mass (62.6 kg: pelvis 10.0, torso 21.5, hip pitch 5.5, ankle 0.474,
+  # elbow 0.723 kg, the rest as this model). This model is Unitree's MuJoCo H1
+  # (51.7 kg), same CoMs in all three. Per link, mass and inertia scaled
+  # together (pseudo-inertia alpha, scale e^(2 alpha)); ratios to this model.
+  # pseudo_inertia starts from the default model: one event per body.
+  for name, bodies, ratios in (
+    ("mass_pelvis", ("pelvis",), (5.983 / 5.390, 10.0 / 5.390)),
+    ("mass_torso", ("torso_link",), (1.0, 21.5 / 17.789)),
+    ("mass_hip_yaw", (".*_hip_yaw_link",), (1.0, 2.965 / 2.244)),
+    ("mass_hip_roll", (".*_hip_roll_link",), (1.0, 2.715 / 2.232)),
+    ("mass_hip_pitch", (".*_hip_pitch_link",), (4.953 / 4.152, 5.5 / 4.152)),
+    ("mass_knee", (".*_knee_link",), (1.0, 2.824 / 1.721)),
+    ("mass_ankle", (".*_ankle_link",), (0.474 / 0.552, 0.725 / 0.552)),
+    ("mass_shoulder_pitch", (".*_shoulder_pitch_link",), (1.0, 1.142 / 1.033)),
+    ("mass_shoulder_roll", (".*_shoulder_roll_link",), (1.0, 0.852 / 0.793)),
+    ("mass_shoulder_yaw", (".*_shoulder_yaw_link",), (1.0, 0.862 / 0.839)),
+    ("mass_elbow", (".*_elbow_.*",), (0.723 / 0.669, 0.745 / 0.669)),
   ):
     cfg.events[name] = EventTermCfg(
       mode="startup",
       func=dr.pseudo_inertia,
       params={
         "asset_cfg": SceneEntityCfg("robot", body_names=bodies),
-        "alpha_range": (0.5 * math.log(0.95 * ratio), 0.5 * math.log(1.05 * ratio)),
+        "alpha_range": (
+          0.5 * math.log(0.95 * ratios[0]),
+          0.5 * math.log(1.05 * ratios[1]),
+        ),
         "d_range": (-0.05, 0.05),
       },
     )
-  cfg.events["effort_limits"] = EventTermCfg(
-    mode="startup",
-    func=dr.effort_limits,
-    params={
-      "asset_cfg": SceneEntityCfg("robot", actuator_names=[".*"]),
-      "effort_limit_range": (0.9, 1.1),
-      "operation": "scale",
-    },
-  )
   # Pushes every 4-8 s, horizontal and rotational only (vertical kicks every
   # second reward a stiff, bouncing stance).
   push = cfg.events["push_robot"]
@@ -576,14 +564,14 @@ def unitree_h1_stand_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   twist_cmd.rel_heading_envs = 0.0
 
   # The gantry (events.gantry_rope). Rope 1 m, stretch 5-19 cm under the full
-  # weight (k 2.7e3-1.1e4 N/m for the H1, about 59 kg), harness 0.35-0.6 m above the
+  # weight (k 2.7e3-1.1e4 N/m for the H1, about 59-63 kg), harness 0.35-0.6 m above the
   # torso origin (shoulders). The force is updated at 50 Hz (event step).
   cfg.events["gantry"] = EventTermCfg(
     mode="step",
     func=h1_events.gantry_rope,
     params={
       "asset_cfg": SceneEntityCfg("robot", body_names=("torso_link",)),
-      "robot_mass": 59.3,
+      "robot_mass": 61.0,
       "rope_length": 1.0,
       "stiffness_range": (2.7e3, 1.1e4),
       "damping_ratio_range": (0.1, 0.5),
