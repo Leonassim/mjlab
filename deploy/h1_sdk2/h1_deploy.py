@@ -295,6 +295,7 @@ class Sdk2Robot:
     )
     with self.lock:
       self.state = s
+      self.remote_raw = bytes(msg.wireless_remote)
 
   def read(self) -> RobotState | None:
     with self.lock:
@@ -915,6 +916,8 @@ def check(robot: Sdk2Robot, policy: LocomotionPolicy) -> None:
     r = st.remote
     pressed = [k for k in ("L1", "L2", "R1", "R2", "A", "B", "X", "Y", "start", "select")
                if getattr(r, k)]  # fmt: skip
+    raw = getattr(robot, "remote_raw", b"")
+    print(f"  remote raw {raw[:24].hex(' ')}  (turn the remote off: does it change?)")
     print(
       f"  remote sticks lx {r.lx:+.2f} ly {r.ly:+.2f} rx {r.rx:+.2f} ry {r.ry:+.2f}  "
       f"buttons {pressed}"
