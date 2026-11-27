@@ -74,11 +74,12 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   cfg.sim.nconmax = 70
 
   robot_cfg = get_h1_robot_cfg()
-  # Command latency 0-20 ms (policy -> DDS -> motor drivers), resampled every
-  # policy step.
+  # Command latency 10-35 ms (policy -> DDS -> motor drivers), resampled every
+  # policy step. On the robot the joints follow their targets 12-16 ms later
+  # than in the 10 ms deploy replica.
   assert robot_cfg.articulation is not None
   robot_cfg.articulation.actuators = tuple(
-    replace(a, delay_min_lag=0, delay_max_lag=4, delay_update_period=4)
+    replace(a, delay_min_lag=2, delay_max_lag=7, delay_update_period=4)
     for a in robot_cfg.articulation.actuators
   )
   cfg.scene.entities = {"robot": robot_cfg}
@@ -156,10 +157,11 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   cfg.events["foot_friction"].params["asset_cfg"].geom_names = _FOOT_GEOMS
   cfg.events["base_com"].params["asset_cfg"].body_names = ("torso_link",)
   # The real H1 stands as if its centre of mass were 7-8 cm further forward
-  # than the model's (first robot run: ankles at their limit, on the toes):
-  # torso CoM -3 to +10 cm forward.
+  # than the model's (robot runs: ankles pushing the toes down when standing,
+  # and a forward drift at zero command that the model reproduces at +8 cm):
+  # torso CoM +4 to +10 cm forward.
   cfg.events["base_com"].params["ranges"] = {
-    0: (-0.03, 0.10),
+    0: (0.04, 0.10),
     1: (-0.025, 0.025),
     2: (-0.03, 0.03),
   }
@@ -510,6 +512,20 @@ def unitree_h1_flat_finetune_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg
     else:
       raise ValueError(f"unhandled curriculum {name}")
     del cfg.curriculum[name]
+  # Smoother targets: the robot runs showed a 6-12 Hz oscillation of the
+  # walking policy's targets (knee about 1.2 deg RMS).
+  cfg.rewards["action_rate_l2"].weight *= 3.0
+  cfg.rewards["action_acc_l2"].weight *= 3.0
+  # Torso held upright: the base "upright" kernel (std^2 0.2) is nearly flat
+  # below 10 deg (0.96 at 5 deg); this one is 0.89 at 1 deg, 0.34 at 3 deg.
+  cfg.rewards["upright_tight"] = RewardTermCfg(
+    func=mdp.upright,
+    weight=1.0,
+    params={
+      "std": 0.05,
+      "asset_cfg": SceneEntityCfg("robot", body_names=("torso_link",)),
+    },
+  )
   return cfg
 
 
