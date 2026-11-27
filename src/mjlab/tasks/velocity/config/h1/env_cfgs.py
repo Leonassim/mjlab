@@ -181,11 +181,30 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     mode="startup",
     func=dr.pseudo_inertia,
     params={
-      "asset_cfg": SceneEntityCfg("robot", body_names=(".*",)),
+      "asset_cfg": SceneEntityCfg("robot", body_names=("torso_link",)),
       "alpha_range": (-0.025, 0.025),
       "d_range": (-0.05, 0.05),
     },
   )
+  # Link masses between this model (Unitree's MuJoCo H1, 51.7 kg) and the
+  # 2025-12 unitree_ros URDF (59.3 kg, same CoMs): per link, mass and inertia
+  # scaled together (pseudo-inertia alpha, scale e^(2 alpha)); the torso as
+  # before. pseudo_inertia starts from the default model: one event per body.
+  for name, bodies, top in (
+    ("mass_pelvis_arms", ("pelvis", ".*_shoulder_.*", ".*_elbow_.*"), 1.12),
+    ("mass_hips_ankles", (".*_hip_.*", ".*_ankle_link"), 1.33),
+    ("mass_knees", (".*_knee_link",), 1.65),
+  ):
+    cfg.events[name] = EventTermCfg(
+      mode="startup",
+      func=dr.pseudo_inertia,
+      params={
+        "asset_cfg": SceneEntityCfg("robot", body_names=bodies),
+        "alpha_range": (-0.025, 0.5 * math.log(top)),
+        "d_range": (-0.05, 0.05),
+      },
+    )
+
   cfg.events["pd_gains"] = EventTermCfg(
     mode="startup",
     func=dr.pd_gains,
