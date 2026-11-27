@@ -223,9 +223,12 @@ class Conditions:
   # a minute of standing that reads as centimetres of foot slip that a real
   # sole does not do. noslip_iterations > 0 removes the creep (stillness).
   noslip: int = 0
+  # Torso centre of mass shifted forward [m] (the real H1 stands as if ~7 cm).
+  com_dx: float = 0.0
 
   def label(self) -> str:
     s = f"lat{self.latency_ms:g}ms_mu{self.friction:g}_tc{self.contact_timeconst:g}"
+    s += f"_com{100 * self.com_dx:+g}cm" if self.com_dx else ""
     return s + ("_noslip" if self.noslip else "")
 
 
@@ -253,6 +256,7 @@ class Robot:
         name=n, target=n, trntype=mujoco.mjtTrn.mjTRN_JOINT, gainprm=[1] + [0] * 9
       )
     self.m = spec.compile()
+    self.m.body_ipos[self.m.body("torso_link").id, 0] += cond.com_dx
     self.spec = spec
     self.d = mujoco.MjData(self.m)
     m = self.m
@@ -484,6 +488,16 @@ SUITES = {
     ("crane_partial_push", {"noslip": 10}),
     ("crane_relift", {"noslip": 10}),
     ("push_stand", {"noslip": 10}),
+  ],
+  "com": [  # centre of mass forward, as the real robot
+    ("stand_60", {"noslip": 10, "com_dx": 0.06}),
+    ("stand_60", {"noslip": 10, "com_dx": 0.09}),
+    ("crane_lower_60", {"noslip": 10, "com_dx": 0.08}),
+    ("push_stand", {"noslip": 10, "com_dx": 0.08}),
+    ("walk_0.3", {"com_dx": 0.08}),
+    ("walk_0.6", {"com_dx": 0.08}),
+    ("turn", {"com_dx": 0.08}),
+    ("push_walk", {"com_dx": 0.08}),
   ],
   "quick": [
     ("stand", {}),
