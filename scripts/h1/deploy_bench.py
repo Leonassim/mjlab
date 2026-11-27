@@ -94,7 +94,7 @@ MOTORS = (
 CRANE_K = 1.0e4  # N/m
 CRANE_ZETA = 0.3
 CRANE_REST = 1.0  # m
-CRANE_ATTACH = 0.15  # m above the torso_link origin
+CRANE_ATTACH = 0.45  # m above the torso_link origin (shoulder harness)
 
 
 ##
@@ -391,7 +391,7 @@ SCENARIOS = {
   ),
 }
 
-_SLACK = -0.2  # m: the rope slack once the robot stands (stretch at full weight 0.093)
+_SLACK = -0.2  # m: the rope slack once the robot stands (stretch at full weight 0.051)
 
 SCENARIOS.update(
   {
