@@ -58,9 +58,9 @@ state older than 50 ms, a non-finite policy output.
 
 | Unitree remote | PlayStation pad (`--sim`) | Terminal (Enter after each) | Action |
 |---|---|---|---|
-| **X** | Square | | policies on / off: PASSIVE -> RAMP -> STAND, or any state -> PASSIVE (damping) |
+| **X** | **Cross** | | policies on / off: PASSIVE -> RAMP -> STAND, or any state -> PASSIVE (damping) |
 | Start | Options | `start` (sim) | PASSIVE -> RAMP -> STAND |
-| A | Cross | `walk` (sim) | STAND -> WALK |
+| A | Square | `walk` (sim) | STAND -> WALK |
 | B | Circle | `stand` (sim) | WALK -> STAND |
 | Select | Share | `passive` | -> PASSIVE |
 | **Y** | **Triangle** | `kill` | **EMERGENCY STOP**: every motor off (mode 0, kp = kd = 0, no torque), the robot goes limp, the controller exits; relaunch to restart |

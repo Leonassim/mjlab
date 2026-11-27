@@ -14,10 +14,10 @@ commands in quotes):
   STAND     the standing policy (--stand), at 50 Hz: holds the pose hanging,
             being lowered and on the floor
   WALK      the walking policy at 50 Hz
-  X [Square]                policies on / off: PASSIVE -> RAMP -> STAND, or
+  X [Cross]                 policies on / off: PASSIVE -> RAMP -> STAND, or
                             any state -> PASSIVE (damping)
   Start [Options] "start"   PASSIVE -> RAMP -> STAND
-  A [Cross] "walk"          STAND -> WALK (sticks released)
+  A [Square] "walk"         STAND -> WALK (sticks released)
   B [Circle] "stand"        WALK -> STAND
   Select [Share] "passive"  -> PASSIVE (any state)
   Y [Triangle] "kill"       EMERGENCY STOP: every motor off (mode 0, kp = kd =
@@ -520,7 +520,8 @@ class _Pad:
     a, b = self.axes, self.btn
     return Remote(
       lx=a[0], ly=-a[1], rx=a[3], ry=-a[4],
-      A=b[0], B=b[1], Y=b[2], X=b[3], L1=b[4], R1=b[5], L2=b[6], R2=b[7],
+      # Cross = X (policies on/off), Square = A (walk), Circle = B, Triangle = Y
+      X=b[0], B=b[1], Y=b[2], A=b[3], L1=b[4], R1=b[5], L2=b[6], R2=b[7],
       select=b[8], start=b[9],
     )  # fmt: skip
 
