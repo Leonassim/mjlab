@@ -42,6 +42,7 @@ from mjlab.tasks.velocity.config.h1 import rewards as h1_rewards
 from mjlab.tasks.velocity.config.h1.commands import TurnVelocityCommandCfg
 from mjlab.tasks.velocity.mdp import UniformVelocityCommandCfg
 from mjlab.tasks.velocity.velocity_env_cfg import make_velocity_env_cfg
+from mjlab.utils.noise import UniformNoiseCfg as Unoise
 
 _SITE_NAMES = ("left_foot", "right_foot")
 _FOOT_BODIES = ("left_ankle_link", "right_ankle_link")
@@ -135,6 +136,20 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     func=envs_mdp.projected_gravity_from_sensor,
     params={"sensor_name": "robot/imu_upvector"},
   )
+
+  # Sensor noise close to the robot's (hanging still, 50 Hz samples: gyro std
+  # 0.6 deg/s, gravity from the IMU filter 0.01-0.05 deg, joint velocities
+  # 0.01-0.04 rad/s), with margin. The default (gyro +-0.2 rad/s, std 6.6 deg/s;
+  # gravity +-0.05, std 1.7 deg; joint velocities +-1.5 rad/s) buries a slow
+  # lean of 1-2 deg/s: the policy only reacted once the tilt was large.
+  for name, half_width in (
+    ("base_ang_vel", 0.05),
+    ("projected_gravity", 0.015),
+    ("joint_vel", 0.3),
+  ):
+    actor_terms[name] = replace(
+      actor_terms[name], noise=Unoise(n_min=-half_width, n_max=half_width)
+    )
 
   joint_pos_action = cfg.actions["joint_pos"]
   assert isinstance(joint_pos_action, JointPositionActionCfg)
