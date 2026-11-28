@@ -213,16 +213,36 @@ def _keyframe_pos(joint_names: list[str]) -> np.ndarray:
 ##
 
 
-# Lab URDF link masses [kg] that differ from Unitree's MuJoCo H1.
-LAB_MASSES = {
-  "pelvis": 10.0,
-  "torso_link": 21.5,
-  "left_hip_pitch_link": 5.5,
-  "right_hip_pitch_link": 5.5,
-  "left_ankle_link": 0.474,
-  "right_ankle_link": 0.474,
-  "left_elbow_link_ball_hand": 0.723,
-  "right_elbow_link_ball_hand": 0.723,
+# Link masses [kg] that differ from Unitree's MuJoCo H1 (51.7 kg, this model):
+# Unitree's 2025-12 unitree_ros URDF (59.3 kg) and the lab URDF (62.6 kg, the
+# robot's weighed mass). Same link CoMs in all three; inertias scaled with the
+# masses.
+_LEGS = ("hip_yaw", "hip_roll", "hip_pitch", "knee", "ankle")
+_ARMS = ("shoulder_pitch", "shoulder_roll", "shoulder_yaw", "elbow")
+_SIDE = {"elbow": "elbow_link_ball_hand"}
+MASSES = {
+  "model": {},
+  "unitree2025": {
+    "pelvis": 5.983,
+    **{
+      f"{s}_{_SIDE.get(p, p + '_link')}": v
+      for s in ("left", "right")
+      for p, v in zip(
+        _LEGS + _ARMS,
+        (2.965, 2.715, 4.953, 2.824, 0.725, 1.142, 0.852, 0.862, 0.745),
+        strict=True,
+      )
+    },
+  },
+  "lab": {
+    "pelvis": 10.0,
+    "torso_link": 21.5,
+    **{
+      f"{s}_{_SIDE.get(p, p + '_link')}": v
+      for s in ("left", "right")
+      for p, v in (("hip_pitch", 5.5), ("ankle", 0.474), ("elbow", 0.723))
+    },
+  },
 }
 
 
@@ -238,14 +258,13 @@ class Conditions:
   noslip: int = 0
   # Torso centre of mass shifted forward [m] (the real H1 stands as if ~7 cm).
   com_dx: float = 0.0
-  # Link masses of the lab URDF (62.6 kg, the robot's weighed mass) instead of
-  # Unitree's MuJoCo model (51.7 kg); inertias scaled with the masses.
-  lab_mass: bool = False
+  # Link masses (MASSES): Unitree's 2025-12 URDF by default.
+  masses: str = "unitree2025"
 
   def label(self) -> str:
     s = f"lat{self.latency_ms:g}ms_mu{self.friction:g}_tc{self.contact_timeconst:g}"
     s += f"_com{100 * self.com_dx:+g}cm" if self.com_dx else ""
-    s += "_labmass" if self.lab_mass else ""
+    s += f"_m-{self.masses}" if self.masses != "unitree2025" else ""
     return s + ("_noslip" if self.noslip else "")
 
 
@@ -276,8 +295,8 @@ class Robot:
     self.m.body_ipos[self.m.body("torso_link").id, 0] += cond.com_dx
     self.spec = spec
     self.d = mujoco.MjData(self.m)
-    if cond.lab_mass:
-      for body, mass in LAB_MASSES.items():
+    if cond.masses != "model":
+      for body, mass in MASSES[cond.masses].items():
         b = self.m.body(body).id
         self.m.body_inertia[b] *= mass / self.m.body_mass[b]
         self.m.body_mass[b] = mass
@@ -1015,7 +1034,9 @@ def main() -> None:
   p.add_argument("--contact-timeconst", type=float)
   p.add_argument("--noslip", type=int, help="MuJoCo noslip iterations")
   p.add_argument(
-    "--lab-mass", action="store_true", help="link masses of the lab URDF (62.6 kg)"
+    "--masses",
+    choices=list(MASSES),
+    help="link masses: unitree2025 (59.3 kg, default), lab (62.6 kg), model (51.7 kg)",
   )
   p.add_argument("--viewer", action="store_true")
   p.add_argument("--out", help="JSON report path")
@@ -1032,7 +1053,7 @@ def main() -> None:
       ("friction", a.friction),
       ("contact_timeconst", a.contact_timeconst),
       ("noslip", a.noslip),
-      ("lab_mass", a.lab_mass or None),
+      ("masses", a.masses),
     )
     if v is not None
   }
