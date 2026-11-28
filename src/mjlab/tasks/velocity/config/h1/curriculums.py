@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypedDict
+import copy
+from typing import TYPE_CHECKING, Any, TypedDict
 
 import torch
 
@@ -77,3 +78,60 @@ class reward_weight_after_resume:
       if counter - self.start >= stage["step"]:
         term.weight = stage["weight"]
     return torch.tensor([term.weight])
+
+
+def _lerp(easy: Any, full: Any, s: float) -> Any:
+  """Interpolate numbers nested in dicts, tuples and lists."""
+  if isinstance(full, dict):
+    return {k: _lerp(easy[k], v, s) for k, v in full.items()}
+  if isinstance(full, (tuple, list)):
+    return type(full)(_lerp(e, f, s) for e, f in zip(easy, full, strict=True))
+  return easy + s * (full - easy)
+
+
+class dr_scale:
+  """Fade the robot-specific randomization in once a gait exists.
+
+  Before `start` (in env steps) the listed event parameters take their `easy`
+  values and the actuator command latency `easy_lag` (in physics steps); from
+  `end`, the values in the configs (the robot's); linear in between. The events
+  must be in reset mode, so each episode draws from the current ranges. All of
+  it from the start (torso CoM 4-10 cm forward, links up to 66 kg, 35 ms of
+  latency, encoder errors up to 4 deg) kept the policy from finding a gait: it
+  shuffled, feet 2 mm high, and fell more and more after 2000 iterations.
+  """
+
+  def __init__(self, cfg, env: ManagerBasedRlEnv):
+    self.full: dict[str, dict[str, Any]] = {}
+    for name, easy in cfg.params["easy"].items():
+      event_cfg = env.event_manager.get_term_cfg(name)
+      assert event_cfg.mode == "reset", f"{name} must be a reset event"
+      self.full[name] = {k: copy.deepcopy(event_cfg.params[k]) for k in easy}
+    # Actuator groups share a buffer: one entry per buffer.
+    buffers = {}
+    for act in env.scene[cfg.params["entity_name"]]._actuators:
+      if act._delay_buffer is not None:
+        buffers[id(act._delay_buffer)] = act._delay_buffer
+    self.buffers = list(buffers.values())
+    self.full_lags = [(b.min_lag, b.max_lag) for b in self.buffers]
+
+  def __call__(
+    self,
+    env: ManagerBasedRlEnv,
+    env_ids: torch.Tensor,
+    entity_name: str,
+    easy: dict[str, dict[str, Any]],
+    easy_lag: tuple[int, int],
+    start: int,
+    end: int,
+  ) -> torch.Tensor:
+    del env_ids, entity_name
+    s = min(max((env.common_step_counter - start) / (end - start), 0.0), 1.0)
+    for name, params in easy.items():
+      event_cfg = env.event_manager.get_term_cfg(name)
+      for key, value in params.items():
+        event_cfg.params[key] = _lerp(value, self.full[name][key], s)
+    for buf, (lo, hi) in zip(self.buffers, self.full_lags, strict=True):
+      buf.min_lag = round(easy_lag[0] + s * (lo - easy_lag[0]))
+      buf.max_lag = round(easy_lag[1] + s * (hi - easy_lag[1]))
+    return torch.tensor([s])

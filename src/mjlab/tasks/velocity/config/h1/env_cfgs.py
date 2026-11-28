@@ -456,7 +456,7 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     },
   )
   for name in ("com_over_feet", "com_still_at_rest", "upright_tight"):
-    _ramp(cfg, name, [(0, 0.0), (2000, 0.5), (4000, 1.0)])
+    _ramp(cfg, name, [(0, 0.0), (3000, 0.5), (5000, 1.0)])
   # Soft touchdowns: free up to 0.1 m/s, quadratic to 0.5 m/s, then linear; the
   # first 2 touchdowns after standing still are free (slow starts).
   cfg.rewards["landing_speed"] = RewardTermCfg(
@@ -540,6 +540,33 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       ],
     },
   )
+  # The robot's own randomization once a gait exists (3000-6000 iterations);
+  # before, the ranges of the run that learned to walk (h1_r2): torso CoM
+  # +-2.5 cm, link masses of this model +-5 %, encoder errors 0.86 deg, latency
+  # 0-20 ms.
+  easy_mass = (0.5 * math.log(0.95), 0.5 * math.log(1.05))
+  easy = {
+    "base_com": {"ranges": {0: (-0.025, 0.025), 1: (-0.025, 0.025), 2: (-0.03, 0.03)}},
+    "encoder_bias_hip_roll": {"bias_range": (-0.015, 0.015)},
+    "encoder_bias_legs": {"bias_range": (-0.015, 0.015)},
+    **{
+      name: {"alpha_range": easy_mass}
+      for name in cfg.events
+      if name.startswith("mass_")
+    },
+  }
+  for name in easy:
+    cfg.events[name].mode = "reset"
+  cfg.curriculum["dr_scale"] = CurriculumTermCfg(
+    func=h1_curriculums.dr_scale,
+    params={
+      "entity_name": "robot",
+      "easy": easy,
+      "easy_lag": (0, 4),
+      "start": 3000 * _IT,
+      "end": 6000 * _IT,
+    },
+  )
 
   if play:
     cfg.episode_length_s = int(1e9)
@@ -610,6 +637,8 @@ def unitree_h1_flat_finetune_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg
           setattr(twist_cmd.ranges, key, last[key])
     elif name == "push_scale":
       assert params["stages"][-1]["scale"] == 1.0
+    elif name == "dr_scale":
+      pass  # the events keep the robot's ranges of their configs
     else:
       raise ValueError(f"unhandled curriculum {name}")
     del cfg.curriculum[name]
