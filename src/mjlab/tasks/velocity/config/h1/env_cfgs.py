@@ -227,6 +227,39 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       "pitch_range": (-0.026, 0.026),
     },
   )
+  # Encoder calibration errors. Standing still on a flat floor, the robot
+  # reads its hip rolls 2-4 deg off the pose in mirror (left negative, right
+  # positive) while the policy targets the pose and the PD pushes 9-15 N*m
+  # without moving them, and its soles 2-3 deg toes down from the leg pitch
+  # chain: up to 4 deg on the hip rolls, 2 deg on the other leg joints, the
+  # default 0.86 deg elsewhere. One event per group (the bias is set, not added).
+  cfg.events["encoder_bias"].params["asset_cfg"] = SceneEntityCfg(
+    "robot", joint_names=(".*_shoulder_.*", ".*_elbow_.*", "torso_joint")
+  )
+  cfg.events["encoder_bias_hip_roll"] = EventTermCfg(
+    mode="startup",
+    func=dr.encoder_bias,
+    params={
+      "asset_cfg": SceneEntityCfg("robot", joint_names=(".*_hip_roll_joint",)),
+      "bias_range": (-0.07, 0.07),
+    },
+  )
+  cfg.events["encoder_bias_legs"] = EventTermCfg(
+    mode="startup",
+    func=dr.encoder_bias,
+    params={
+      "asset_cfg": SceneEntityCfg(
+        "robot",
+        joint_names=(
+          ".*_hip_yaw_joint",
+          ".*_hip_pitch_joint",
+          ".*_knee_joint",
+          ".*_ankle_joint",
+        ),
+      ),
+      "bias_range": (-0.035, 0.035),
+    },
+  )
   # Gear friction, not published: 0 to 1 N*m on every joint.
   cfg.events["joint_friction"] = EventTermCfg(
     mode="startup",
