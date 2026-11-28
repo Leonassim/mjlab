@@ -213,6 +213,19 @@ def _keyframe_pos(joint_names: list[str]) -> np.ndarray:
 ##
 
 
+# Lab URDF link masses [kg] that differ from Unitree's MuJoCo H1.
+LAB_MASSES = {
+  "pelvis": 10.0,
+  "torso_link": 21.5,
+  "left_hip_pitch_link": 5.5,
+  "right_hip_pitch_link": 5.5,
+  "left_ankle_link": 0.474,
+  "right_ankle_link": 0.474,
+  "left_elbow_link_ball_hand": 0.723,
+  "right_elbow_link_ball_hand": 0.723,
+}
+
+
 @dataclass
 class Conditions:
   latency_ms: float = 10.0
@@ -225,10 +238,14 @@ class Conditions:
   noslip: int = 0
   # Torso centre of mass shifted forward [m] (the real H1 stands as if ~7 cm).
   com_dx: float = 0.0
+  # Link masses of the lab URDF (62.6 kg, the robot's weighed mass) instead of
+  # Unitree's MuJoCo model (51.7 kg); inertias scaled with the masses.
+  lab_mass: bool = False
 
   def label(self) -> str:
     s = f"lat{self.latency_ms:g}ms_mu{self.friction:g}_tc{self.contact_timeconst:g}"
     s += f"_com{100 * self.com_dx:+g}cm" if self.com_dx else ""
+    s += "_labmass" if self.lab_mass else ""
     return s + ("_noslip" if self.noslip else "")
 
 
@@ -259,6 +276,12 @@ class Robot:
     self.m.body_ipos[self.m.body("torso_link").id, 0] += cond.com_dx
     self.spec = spec
     self.d = mujoco.MjData(self.m)
+    if cond.lab_mass:
+      for body, mass in LAB_MASSES.items():
+        b = self.m.body(body).id
+        self.m.body_inertia[b] *= mass / self.m.body_mass[b]
+        self.m.body_mass[b] = mass
+      mujoco.mj_setConst(self.m, self.d)
     m = self.m
     self.names = joint_names
     jid = [m.joint(n).id for n in joint_names]
@@ -991,6 +1014,9 @@ def main() -> None:
   p.add_argument("--friction", type=float)
   p.add_argument("--contact-timeconst", type=float)
   p.add_argument("--noslip", type=int, help="MuJoCo noslip iterations")
+  p.add_argument(
+    "--lab-mass", action="store_true", help="link masses of the lab URDF (62.6 kg)"
+  )
   p.add_argument("--viewer", action="store_true")
   p.add_argument("--out", help="JSON report path")
   p.add_argument("--walk", help="walking policy ONNX for crane_to_walk")
@@ -1006,6 +1032,7 @@ def main() -> None:
       ("friction", a.friction),
       ("contact_timeconst", a.contact_timeconst),
       ("noslip", a.noslip),
+      ("lab_mass", a.lab_mass or None),
     )
     if v is not None
   }
