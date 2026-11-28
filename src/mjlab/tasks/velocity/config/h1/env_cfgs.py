@@ -226,6 +226,9 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
         "d_range": (-0.05, 0.05),
       },
     )
+  # pseudo_inertia rewrites the CoM from the default model: the torso CoM shift
+  # must come after the torso mass (it was lost since the per-link masses).
+  cfg.events["base_com"] = cfg.events.pop("base_com")
   # Pushes every 4-8 s, horizontal and rotational only (vertical kicks every
   # second reward a stiff, bouncing stance).
   push = cfg.events["push_robot"]
