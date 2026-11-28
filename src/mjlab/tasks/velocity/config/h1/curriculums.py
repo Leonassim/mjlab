@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import copy
+import math
 from typing import TYPE_CHECKING, Any, TypedDict
 
 import torch
+from mujoco_warp import SetConstGroup
+
+from mjlab.managers.event_manager import recompute_groups
 
 if TYPE_CHECKING:
   from mjlab.envs import ManagerBasedRlEnv
@@ -92,20 +96,25 @@ def _lerp(easy: Any, full: Any, s: float) -> Any:
 class dr_scale:
   """Fade the robot-specific randomization in once a gait exists.
 
-  Before `start` (in env steps) the listed event parameters take their `easy`
-  values and the actuator command latency `easy_lag` (in physics steps); from
-  `end`, the values in the configs (the robot's); linear in between. The events
-  must be in reset mode, so each episode draws from the current ranges. All of
-  it from the start (torso CoM 4-10 cm forward, links up to 66 kg, 35 ms of
-  latency, encoder errors up to 4 deg) kept the policy from finding a gait: it
-  shuffled, feet 2 mm high, and fell more and more after 2000 iterations.
+  Before `start` (in env steps) the listed startup events take their `easy`
+  parameters and the actuator command latency `easy_lag` (in physics steps);
+  from `end`, the values in the configs (the robot's); in between, `levels`
+  equal steps, each redrawn for every env at once (redrawn at every reset, the
+  masses tripled the iteration time). All of it from the start (links up to
+  66 kg, 35 ms of latency, encoder errors up to 4 deg) kept the policy from
+  finding a gait: it shuffled, feet 2 mm high, falling more after 2000
+  iterations.
   """
 
   def __init__(self, cfg, env: ManagerBasedRlEnv):
+    # In the event manager's order: the torso CoM shift after the torso mass.
+    self.order = [
+      n for n in env.event_manager.active_terms["startup"] if n in cfg.params["easy"]
+    ]
     self.full: dict[str, dict[str, Any]] = {}
     for name, easy in cfg.params["easy"].items():
       event_cfg = env.event_manager.get_term_cfg(name)
-      assert event_cfg.mode == "reset", f"{name} must be a reset event"
+      assert event_cfg.mode == "startup", f"{name} must be a startup event"
       self.full[name] = {k: copy.deepcopy(event_cfg.params[k]) for k in easy}
     # Actuator groups share a buffer: one entry per buffer.
     buffers = {}
@@ -114,6 +123,7 @@ class dr_scale:
         buffers[id(act._delay_buffer)] = act._delay_buffer
     self.buffers = list(buffers.values())
     self.full_lags = [(b.min_lag, b.max_lag) for b in self.buffers]
+    self.level: float | None = None
 
   def __call__(
     self,
@@ -124,14 +134,24 @@ class dr_scale:
     easy_lag: tuple[int, int],
     start: int,
     end: int,
+    levels: int,
   ) -> torch.Tensor:
     del env_ids, entity_name
     s = min(max((env.common_step_counter - start) / (end - start), 0.0), 1.0)
-    for name, params in easy.items():
-      event_cfg = env.event_manager.get_term_cfg(name)
-      for key, value in params.items():
-        event_cfg.params[key] = _lerp(value, self.full[name][key], s)
-    for buf, (lo, hi) in zip(self.buffers, self.full_lags, strict=True):
-      buf.min_lag = round(easy_lag[0] + s * (lo - easy_lag[0]))
-      buf.max_lag = round(easy_lag[1] + s * (hi - easy_lag[1]))
-    return torch.tensor([s])
+    level = math.floor(s * levels) / levels
+    if level != self.level:
+      self.level = level
+      recompute = SetConstGroup.NONE
+      for name in self.order:
+        event_cfg = env.event_manager.get_term_cfg(name)
+        for key, value in easy[name].items():
+          event_cfg.params[key] = _lerp(value, self.full[name][key], level)
+        event_cfg.func(env, None, **event_cfg.params)
+        if hasattr(event_cfg.func, "model_fields"):
+          recompute |= recompute_groups(event_cfg.func.model_fields, env.sim.mj_model)
+      if recompute:
+        env.sim.recompute_constants(recompute)
+      for buf, (lo, hi) in zip(self.buffers, self.full_lags, strict=True):
+        buf.min_lag = round(easy_lag[0] + level * (lo - easy_lag[0]))
+        buf.max_lag = round(easy_lag[1] + level * (hi - easy_lag[1]))
+    return torch.tensor([level])

@@ -555,8 +555,6 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       if name.startswith("mass_")
     },
   }
-  for name in easy:
-    cfg.events[name].mode = "reset"
   cfg.curriculum["dr_scale"] = CurriculumTermCfg(
     func=h1_curriculums.dr_scale,
     params={
@@ -565,6 +563,7 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       "easy_lag": (0, 4),
       "start": 3000 * _IT,
       "end": 6000 * _IT,
+      "levels": 12,
     },
   )
 
