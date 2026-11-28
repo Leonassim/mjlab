@@ -126,12 +126,12 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     cfg.scene.terrain.terrain_generator.curriculum = True
 
   # Actor: what the robot measures. No base linear velocity (critic only); the
-  # gravity in the torso IMU frame, like the gyroscope; 50 policy steps of
-  # history (1 s) per term, oldest first. Without a velocity measurement, 200 ms
-  # was too short to see a slow drift of a few cm/s at zero command on the robot.
+  # gravity in the torso IMU frame, like the gyroscope; 10 policy steps of
+  # history (200 ms) per term, oldest first. 1 s (50 steps, 3300 inputs) did not
+  # learn to walk from scratch: still shuffling with 6x more falls at 5600 iterations.
   del cfg.observations["actor"].terms["base_lin_vel"]
   actor_terms = cfg.observations["actor"].terms
-  cfg.observations["actor"].history_length = 50
+  cfg.observations["actor"].history_length = 10
   actor_terms["projected_gravity"] = replace(
     actor_terms["projected_gravity"],
     func=envs_mdp.projected_gravity_from_sensor,
