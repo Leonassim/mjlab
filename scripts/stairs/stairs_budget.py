@@ -49,9 +49,27 @@ qdm = torch.zeros(N, len(robot.joint_names))
 qd4 = torch.zeros(N, len(robot.joint_names))
 alive = torch.ones(N, dtype=torch.bool)
 n = 0
+import collections, math
+kn = [i for i, nm in enumerate(robot.joint_names) if "KNEE" in nm]
+st = u._stairs
+ring = collections.deque(maxlen=int(0.9 / dt))
+traces = []
+falls = []  # (t, travel, gravity_b x, y, foot-to-foot height) just before each first fall
 for k in range(int(T / dt)):
+  g_prev = robot.data.projected_gravity_b[:, :2].cpu().clone()
+  d_prev = (robot.data.root_link_pos_w[:, :2].cpu() - x0).norm(dim=-1)
+  fz_prev = robot.data.body_link_pos_w[:, fid, 2].cpu()
+  fp = robot.data.body_link_pos_w[:, fid, 2].cpu() - u.scene.env_origins[:, None, 2].cpu()
+  ring.append((robot.data.projected_gravity_b[:, 0].cpu().clone(), robot.data.joint_pos[:, kn].cpu().clone(),
+               robot.data.qfrc_actuator[:, kn].cpu().clone(), st.load.cpu().clone(), fp,
+               (robot.data.root_link_pos_w[:, 2] - u.scene.env_origins[:, 2]).cpu().clone()))
   with torch.no_grad():
     obs, _, _, _ = env.step(pol(obs))
+  new = alive & u.termination_manager.terminated.cpu()
+  for i in new.nonzero().flatten().tolist():
+    if len(traces) < int(os.environ.get("NSHOW", "6")):
+      traces.append((i, bool(st.climb[i]), [tuple(x[i] for x in ring[-j]) for j in (int(0.8 / dt), int(0.4 / dt), int(0.1 / dt)) if j <= len(ring)]))
+    falls.append((k * dt, float(d_prev[i]), float(g_prev[i, 0]), float(g_prev[i, 1]), float(fz_prev[i].max() - fz_prev[i].min())))
   alive &= ~u.termination_manager.terminated.cpu()
   if k * dt >= 1.0:
     acc += rm.term_rewards.cpu() / dt
@@ -80,3 +98,9 @@ sm = pyr & alive
 if sm.any():
   top = qdm[sm].max(0).values.argsort(descending=True)[:5]
   print("  stairs joint speed: " + ", ".join(f"{robot.joint_names[j]} max {qdm[sm][:, j].max():.1f} p90 {qdm[sm][:, j].quantile(0.9):.1f} >4 {100 * qd4[sm][:, j].mean() / n:.2f}%" for j in top))
+for f in falls:
+  print(f"  fall t {f[0]:4.1f} s travel {100 * f[1]:3.0f} cm gravity_b x {f[2]:+.2f} ({'forward' if f[2] > 0 else 'backward'}) y {f[3]:+.2f} feet dz {100 * f[4]:.1f} cm")
+for i, cl, rows in traces:
+  print(f"  == env {i} {'climb' if cl else 'descend'}: -0.8 / -0.4 / -0.1 s before the fall")
+  for gx, q, tq, ld, fz, z in rows:
+    print(f"     gx {gx:+.2f} z {z:.3f} | knee {math.degrees(q[0]):5.1f} {math.degrees(q[1]):5.1f} tq {tq[0]:+5.0f} {tq[1]:+5.0f} | load {ld[0]:.2f} {ld[1]:.2f} foot z {fz[0]:.3f} {fz[1]:.3f}")
