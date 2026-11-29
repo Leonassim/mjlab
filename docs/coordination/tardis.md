@@ -419,3 +419,8 @@ descente.
 - 2026-11-29 18:00: relbench (2-4 cm) tSeA 20000 10/12 no-fall, 8/12 platform; tSe 23000 5/12, 4/12; tSeK2 22000 6/12, 4/12. Late tSe degrades in mc_mujoco (17000 12/12, 9/12) while its mjlab level stays at 3.3. Level 5 (4.6 cm, tSe 23000): falls dominate (3-11/32 stairs envs, both directions, mid-staircase). Pre-fall traces (stairs_budget, -0.8 s): single support, stance knee at -104 to -108 N.m (limit 108); stairs_trq only -0.73/s at W -6. Asked rtx4080: stop tSeK2, launch tSeT = tS + RHPS1_STAIRS_W_TRQ=-15 from tSe 17000.
 - 2026-11-29 18:40: relbench tSe 21000 9/12, 7/12; 22000 7/12, 5/12: tSe declines monotonically in mc_mujoco after 17000. Asked rtx4080: stop tSe, launch tSeT7 (tSeT, seed 7, from tSe 17000).
 - 2026-11-30 00:10: torque cost refuted: tSeT 18000 10/6, 19000 9/5, 20000 5/1 (level 3.11 -> 2.66), tSeT7 18000 7/3, 19000 7/4; knee >=105 unchanged ~5 %. Only tSeA holds in mc_mujoco (20000 10/8, 21000 10/7). Asked rtx4080: stop tSeT/tSeT7, launch tSeA from tSe 17000 with seeds 11 and 7 (tSeA17, tSeA17s7).
+
+## 2026-11-30 tSeA benches + level-5 falls (tardis)
+- relbench (no-fall / platform of 12): tSeA 22000 11/7, 23000 12/8; tSeA17 18000 10/6, 19000 12/10 (best so far); tSeA17s7 18000 11/7, 19000 6/6. tSeA holds where tSe fell to 5/4 by 23000.
+- tSeA 23000 at level 5 (stairs_budget, now prints pelvis pitch): pelvis pitch p95 +4.7, max +7 deg, stairs_trunk -0.1/s: the trunk dead zone is not binding, lean is not the lever.
+- 14 falls / 32 stairs envs: 8 backward, starting >= 0.8 s before (pelvis 5-8 deg back, then 13-17 at -0.4 s), knees 30-40 deg, not lunges; knee torques bang between +-108 on both legs, swing leg included.

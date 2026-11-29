@@ -54,6 +54,7 @@ kn = [i for i, nm in enumerate(robot.joint_names) if "KNEE" in nm]
 st = u._stairs
 ring = collections.deque(maxlen=int(0.9 / dt))
 traces = []
+gxs = []
 falls = []  # (t, travel, gravity_b x, y, foot-to-foot height) just before each first fall
 for k in range(int(T / dt)):
   g_prev = robot.data.projected_gravity_b[:, :2].cpu().clone()
@@ -80,6 +81,7 @@ for k in range(int(T / dt)):
     qd = robot.data.joint_vel.cpu().abs()
     qdm = torch.maximum(qdm, qd)
     qd4 += (qd > 4.0).float()
+    gxs.append(robot.data.projected_gravity_b[:, 0].cpu().clone())
     n += 1
 acc, vx = acc / n, vx / n
 pyr = u._stairs.pyr.cpu().bool()
@@ -98,6 +100,12 @@ sm = pyr & alive
 if sm.any():
   top = qdm[sm].max(0).values.argsort(descending=True)[:5]
   print("  stairs joint speed: " + ", ".join(f"{robot.joint_names[j]} max {qdm[sm][:, j].max():.1f} p90 {qdm[sm][:, j].quantile(0.9):.1f} >4 {100 * qd4[sm][:, j].mean() / n:.2f}%" for j in top))
+ti = names.index("stairs_trunk") if "stairs_trunk" in names else None
+if ti is not None:
+  G = torch.stack(gxs, 1)  # N x steps, + = pelvis pitched forward
+  print("  pelvis pitch deg (+fwd) p50/p95/max: " + " | ".join(
+    f"{g} {M[g][ti]:+.2f}/s " + "/".join(f"{math.degrees(math.asin(float(v))):+.1f}" for v in (G[m].quantile(0.5), G[m].quantile(0.95), G[m].max()))
+    for g, m in groups.items() if m.any()))
 for f in falls:
   print(f"  fall t {f[0]:4.1f} s travel {100 * f[1]:3.0f} cm gravity_b x {f[2]:+.2f} ({'forward' if f[2] > 0 else 'backward'}) y {f[3]:+.2f} feet dz {100 * f[4]:.1f} cm")
 for i, cl, rows in traces:
