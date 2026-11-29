@@ -218,6 +218,8 @@ CLEAR_FWD = _env("CLEAR_FWD", "0") == "1"  # swing_clearance only for a foot mov
 # rl15 dived off steps at 0.6-1.6 m/s under an overspeed cost on a 1 s average; and the climb needs some lean.
 VINST = float(_env("VINST", "0.35"))  # m/s, instantaneous pelvis speed allowed
 TRUNK_DEAD = math.radians(float(_env("TRUNK_DEAD", "0")))  # tilt allowed for free
+# tardis 2026-11-30: tSeA leans <= 7 deg and tips backward at 5 cm; the static step-up needs 20-35 deg at 18 cm.
+TRUNK_FWD = math.radians(float(_env("TRUNK_FWD", "0")))  # extra forward pitch free on climbing stairs envs only
 FALL_S0 = float(_env("FALL_S0", "1"))  # fall cost fraction at launch, ramped to 1 with the regularizers
 FCLEAR_RAMP = _env("FCLEAR_RAMP", "0") == "1"
 _TRQ_LIM = {"KNEE": 108.0, "ANKLE_P": 65.0, "ANKLE_R": 45.0, "CROTCH_P": 140.0, "CROTCH_R": 100.0, "CROTCH_Y": 35.0}
@@ -587,6 +589,8 @@ class _State:
     den = end - start
     frac = ((s - start) / torch.where(den.abs() > 1e-6, den, torch.ones_like(den))).clamp(0.0, 1.0)
     self.progress = torch.where(self.pyr, torch.maximum(self.progress, frac), self.progress)
+    # From one tread before the first riser to the last tread: where TRUNK_FWD applies.
+    self.on_st = self.pyr & ((s - start) * torch.sign(den) > -self.tread) & (frac < 1.0)
     if STAIR_PAUSE_P > 0:
       ep = env.episode_length_buf
       trig = ~torch.isnan(self.sp_trig) & (self.sign * (s - self.sp_trig) > 0) & (ep >= self.cmd_on) & ~self.arrived
@@ -981,6 +985,14 @@ def stairs_trunk(env) -> torch.Tensor:
     env._st_chest = list(robot.body_names).index("CHEST_P_LINK")
   q = robot.data.body_link_quat_w
   t2 = torch.stack([_tilt2(robot.data.root_link_quat_w), _tilt2(q[:, env._st_chest])], -1)
+  if TRUNK_FWD > 0:
+    st = env._stairs
+    up = (getattr(st, "on_st", st.pyr).bool() & st.climb.bool())[:, None]
+    qs = torch.stack([robot.data.root_link_quat_w, q[:, env._st_chest]], 1)
+    w, x, y, z = qs.unbind(-1)
+    gx, gy = 2 * (w * y - x * z), 2 * (y * z + w * x)  # gravity in body frame, gx > 0 = pitched forward
+    gx = torch.where(up, gx - gx.clamp(0, math.sin(TRUNK_FWD)), gx)
+    t2 = gx ** 2 + gy ** 2
   if TRUNK_DEAD > 0:
     t2 = torch.sin(torch.relu(torch.asin(t2.clamp(0, 1).sqrt()) - TRUNK_DEAD)) ** 2
   return t2.sum(-1) * _land_ramp(env)

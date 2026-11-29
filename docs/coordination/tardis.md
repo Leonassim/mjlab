@@ -424,3 +424,5 @@ descente.
 - relbench (no-fall / platform of 12): tSeA 22000 11/7, 23000 12/8; tSeA17 18000 10/6, 19000 12/10 (best so far); tSeA17s7 18000 11/7, 19000 6/6. tSeA holds where tSe fell to 5/4 by 23000.
 - tSeA 23000 at level 5 (stairs_budget, now prints pelvis pitch): pelvis pitch p95 +4.7, max +7 deg, stairs_trunk -0.1/s: the trunk dead zone is not binding, lean is not the lever.
 - 14 falls / 32 stairs envs: 8 backward, starting >= 0.8 s before (pelvis 5-8 deg back, then 13-17 at -0.4 s), knees 30-40 deg, not lunges; knee torques bang between +-108 on both legs, swing leg included.
+- tSeA (tardis) 24000: 12/12, 12/12 at 2-4 cm (best); 5/6/8 cm: 3/12, 0/12 -> mc_mujoco ceiling 4-5 cm. tSeA17 20000 7/7, tSeA17s7 20000 11/7.
+- tSeAL = tSeA + RHPS1_STAIRS_TRUNK_FWD=15 (stairs.py: extra forward pitch free from one tread before the first riser to the top, climbing envs only). From checkpoints/rhps1/tSeA_24000. Proposed for rtx4080 in place of tSeA17s7.
