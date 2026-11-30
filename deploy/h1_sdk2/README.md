@@ -16,6 +16,28 @@ git clone https://github.com/unitreerobotics/unitree_sdk2_python && pip install 
 
 The simulation mode also needs this repository's mjlab environment (`uv run`).
 
+## Policy files
+
+| File | Policy | Use |
+|---|---|---|
+| `walk.onnx` | r5 model_19999 | walking, and standing on the floor at zero command |
+| `stand.onnx` | s6 model_22998 | hanging and being lowered only |
+| `walk_f3.onnx`, `walk_f2.onnx`, `walk_f1.onnx` | f3, f2, f1 | previous walking policies (f3 ran on the robot on 2026-11-27) |
+| `stand_s1.onnx` | s1 model_20000 | previous standing policy |
+
+r5 and s6 are the first ones trained with the torso's forward CoM shift actually
+applied (+4 to +10 cm, lost in earlier trainings), the masses from Unitree's
+2025-12 model up to the weighed one, and 10-35 ms latency. On the deployment
+bench:
+- r5 at zero command stays still (1 cm drift in 60 s, no stepping, torso 0.5 deg;
+  f3: 31 cm, stepping) and survives a push. Its touchdowns with the CoM shift
+  are about twice as soft as f3's.
+- s6 is the calmest hanging and being lowered (touchdown 0.09 m/s), but it
+  **falls when pushed on the floor** (no recovery step).
+
+So s6 hangs and lowers the robot, and r5 takes over (A) before the gantry is
+slackened.
+
 ## What the policies need
 
 | | |
@@ -86,11 +108,14 @@ robot the terminal only takes `passive` and the gain commands.
 2. `python h1_deploy.py --policy walk.onnx --stand stand.onnx --net <interface>`:
    starts in PASSIVE.
 3. **Start**: 3 s PD ramp, then STAND (the standing policy), still hanging.
-4. Lower the gantry slowly until the feet carry the robot, then slacken it: the
-   standing policy holds the robot on the floor.
-5. **A**: WALK; **L1 + sticks** to walk, starting small.
-6. Release the sticks (zero command), **B**: back to STAND, standing still.
-7. Tension the gantry and lift, or **Select** (PASSIVE) with the gantry carrying.
+4. Lower the gantry slowly until the feet carry the robot, gantry still slightly
+   tensioned.
+5. **A**: WALK at zero command (sticks released): the walking policy stands
+   still. Then slacken the gantry: it holds the robot on the floor.
+6. **L1 + sticks** to walk, starting small. Released sticks: it stands still,
+   stay in WALK on the floor.
+7. Tension the gantry again, **B** (STAND) if wanted, and lift, or **Select**
+   (PASSIVE) with the gantry carrying.
 
 ## Gains
 
