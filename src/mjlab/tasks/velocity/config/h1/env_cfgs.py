@@ -668,6 +668,13 @@ def unitree_h1_stand_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   cfg.rewards["leg_rest_posture"].weight = -10.0
   cfg.rewards["arm_posture"].weight = -10.0
   cfg.rewards["torso_posture"].weight = -15.0
+  # Left/right symmetric pose (s6 held its arms 10-14 deg and its legs 5 deg
+  # asymmetric): -10, 0.1 rad of asymmetry on one pair costs 0.1 per second.
+  cfg.rewards["mirror_asymmetry"] = RewardTermCfg(
+    func=h1_rewards.mirror_asymmetry_l2,
+    weight=-10.0,
+    params={"asset_cfg": SceneEntityCfg("robot")},
+  )
   cfg.episode_length_s = 25.0
 
   twist_cmd = cfg.commands["twist"]

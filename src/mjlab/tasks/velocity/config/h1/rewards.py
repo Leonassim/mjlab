@@ -456,3 +456,32 @@ class com_still_at_rest:
       torch.sqrt(v2) * gate
     ).sum() / gate.sum().clamp(min=1.0)
     return torch.exp(-v2 / std**2) * gate
+
+
+class mirror_asymmetry_l2:
+  """Squared left/right asymmetry of the joint positions: sum over the mirrored
+  pairs of (q_left - sign * q_right)^2, sign -1 for the roll and yaw joints
+  (mirrored axes), +1 for the pitch joints. The posture terms pull each joint to
+  the default pose but are nearly flat for a few degrees off; s6 stood with
+  both arms rolled 6 deg to the same side (10-14 deg asymmetry) and one foot
+  5 deg ahead, on the robot as in the replica."""
+
+  def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRlEnv):
+    asset: Entity = env.scene[cfg.params["asset_cfg"].name]
+    names = asset.joint_names
+    left, right, sign = [], [], []
+    for i, n in enumerate(names):
+      if not n.startswith("left_"):
+        continue
+      left.append(i)
+      right.append(names.index("right_" + n[len("left_") :]))
+      sign.append(-1.0 if ("_roll_" in n or "_yaw_" in n) else 1.0)
+    self._left = torch.tensor(left, device=env.device)
+    self._right = torch.tensor(right, device=env.device)
+    self._sign = torch.tensor(sign, device=env.device)
+
+  def __call__(self, env: ManagerBasedRlEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
+    asset: Entity = env.scene[asset_cfg.name]
+    q = asset.data.joint_pos
+    diff = q[:, self._left] - self._sign * q[:, self._right]
+    return torch.sum(torch.square(diff), dim=1)
