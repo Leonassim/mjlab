@@ -283,9 +283,9 @@ class CylinderDrive:
 
     v, F = solve(D, f0)
     sat = F.abs() > fmax
-    if bool(sat.any()):
-      # Saturated motors become force sources at their current limit.
-      v, F = solve(torch.where(sat, 0.0, D), torch.where(sat, torch.sign(F) * fmax, f0))
+    # Saturated motors become force sources at their current limit. Unconditional: with no
+    # saturation the second solve returns the first, and bool(sat.any()) synced the GPU every substep.
+    v, F = solve(torch.where(sat, 0.0, D), torch.where(sat, torch.sign(F) * fmax, f0))
     Jv = torch.einsum("epci,epi->epc", J, v)
     ev = self.kp * (e0 - dt * Jv) - Jv
     # Anti-windup: hold the integral while saturated and pushing further.

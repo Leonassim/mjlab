@@ -285,6 +285,17 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
   def initialize(self, mj_model, model, data, device: str) -> None:
     super().initialize(mj_model, model, data, device)
     shape = (data.nworld, len(self._target_names))
+    # Per-target parameters read by the hot path: the cfg scalars here, per-target
+    # tensors once several actuators are fused (mjlab.actuator.fd_fusion).
+    self._p_vtl = self.cfg.velocity_target_limit
+    self._p_vf_alpha = float(self.cfg.velocity_target_filter_alpha)
+    self._p_lag_hz = self.cfg.lowlevel_lag_hz
+    self._p_lag_rng = self.cfg.lowlevel_lag_scale_range
+    self._p_sk_rng = self.cfg.series_stiffness_range
+    self._p_sc_rng = self.cfg.series_damping_ratio
+    self._p_dg_rng = self.cfg.drive_gain_scale_range
+    self._p_vd_di = self.cfg.velocity_damper_di
+    self._p_vd_ds = self.cfg.velocity_damper_ds
 
     if self.cfg.velocity_damper_di > 0.0:
       # Read position limits from the standard MuJoCo model (jnt_range shape: (njnt, 2)).
@@ -391,7 +402,9 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
     assert self._initialized is not None
 
     uninitialized = ~self._initialized
-    if torch.any(uninitialized):
+    # Unconditional (tardis 2026-11-30): every update below is masked, so it is a no-op
+    # where false, and torch.any() cost a GPU->CPU sync per actuator per substep.
+    if True:
       self._last_position_target = torch.where(
         uninitialized, cmd.position_target, self._last_position_target
       )
@@ -450,19 +463,15 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
       torch.abs(filtered_position_target - self._last_position_target)
       > self.cfg.target_change_epsilon
     )
-    if torch.any(changed):
+    if True:  # masked by `changed` below; unconditional for the same reason
       safe_dt = torch.clamp(self._elapsed_since_target_update, min=1e-6)
       estimated_velocity = (
         filtered_position_target - self._last_position_target
       ) / safe_dt
-      if self.cfg.velocity_target_limit is not None:
-        estimated_velocity = torch.clamp(
-          estimated_velocity,
-          -self.cfg.velocity_target_limit,
-          self.cfg.velocity_target_limit,
-        )
-      alpha = float(self.cfg.velocity_target_filter_alpha)
-      if alpha > 0.0:
+      if self._p_vtl is not None:
+        estimated_velocity = torch.clamp(estimated_velocity, -self._p_vtl, self._p_vtl)
+      alpha = self._p_vf_alpha
+      if self.cfg.velocity_target_filter_alpha > 0.0:
         estimated_velocity = (
           alpha * self._desired_velocity_target + (1.0 - alpha) * estimated_velocity
         )
@@ -515,7 +524,7 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
       self._lag_q = torch.where(uninitialized, pd_pos, self._lag_q)
       self._lag_qd = torch.where(uninitialized, pd_vel, self._lag_qd)
       a = 1.0 - torch.exp(
-        -2.0 * math.pi * self.cfg.lowlevel_lag_hz * self._lag_scale * self._substep_dt
+        -2.0 * math.pi * self._p_lag_hz * self._lag_scale * self._substep_dt
       )
       self._lag_q = self._lag_q + a * (pd_pos - self._lag_q)
       self._lag_qd = self._lag_qd + a * (pd_vel - self._lag_qd)
@@ -656,18 +665,19 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
 
   def _sample_drive_scale(self, env_ids: torch.Tensor | slice) -> None:
     assert self._drive_scale is not None
-    lo, hi = self.cfg.drive_gain_scale_range
+    lo, hi = self._p_dg_rng
     n = self._drive_scale[env_ids].shape
     self._drive_scale[env_ids] = lo + (hi - lo) * torch.rand(n, device=self._drive_scale.device)
 
   def _sample_series_k(self, env_ids: torch.Tensor | slice) -> None:
-    assert self._series_k is not None and self.cfg.series_stiffness_range is not None
-    lo, hi = self.cfg.series_stiffness_range
+    assert self._series_k is not None and self._p_sk_rng is not None
+    lo, hi = self._p_sk_rng
     n = self._series_k[env_ids].shape
     u = torch.rand(n, device=self._series_k.device)
-    self._series_k[env_ids] = torch.exp(math.log(lo) + (math.log(hi) - math.log(lo)) * u)
+    log = torch.log if isinstance(lo, torch.Tensor) else math.log
+    self._series_k[env_ids] = torch.exp(log(lo) + (log(hi) - log(lo)) * u)
     assert self._series_c is not None
-    clo, chi = self.cfg.series_damping_ratio
+    clo, chi = self._p_sc_rng
     self._series_c[env_ids] = clo + (chi - clo) * torch.rand(n, device=self._series_c.device)
 
   def _apply_torque_feasibility(
@@ -725,8 +735,8 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
     if p <= 0.0 or self._q_lower is None or self._q_upper is None:
       return q_target
 
-    di = p * self.cfg.velocity_damper_di
-    ds = p * self.cfg.velocity_damper_ds
+    di = p * self._p_vd_di
+    ds = p * self._p_vd_ds
 
     q_lo = self._q_lower  # (n_targets,)
     q_hi = self._q_upper
@@ -801,6 +811,6 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
 
   def _sample_lag_scale(self, env_ids: torch.Tensor | slice) -> None:
     assert self._lag_scale is not None
-    lo, hi = self.cfg.lowlevel_lag_scale_range
+    lo, hi = self._p_lag_rng
     n = self._lag_scale[env_ids].shape
     self._lag_scale[env_ids] = lo + (hi - lo) * torch.rand(n, device=self._lag_scale.device)

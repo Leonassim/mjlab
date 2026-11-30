@@ -715,6 +715,13 @@ class Entity:
     fused_actuator_group.initialize(nworld, device)
     self._fused_actuator_group = fused_actuator_group
     self._custom_actuators = custom_actuators
+    from mjlab.actuator import fd_fusion
+
+    if fd_fusion.enabled():  # RHPS1_FUSE_ACT=1: one stateful PD actuator per structure
+      self._actuators, self._custom_actuators = fd_fusion.fuse_entity_actuators(
+        self._actuators, self._custom_actuators, nworld, device)
+    if fd_fusion.compile_enabled():
+      fd_fusion.compile_computes(self._custom_actuators)
 
     # Root state.
     default_root_state = self._build_default_root_state(nworld, device)
