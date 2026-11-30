@@ -954,7 +954,8 @@ def stairs_cadence(env) -> torch.Tensor:
     # Paid only if the step set a 1 cm progress record: rl23 earned it stepping in place.
     adv = (env.episode_length_buf - st.last_gain).float() * env.step_dt < st.land_gap
     if STRIDE_MIN > 0:
-      adv = adv & (st.stride >= STRIDE_MIN)  # 2-7 cm shuffles toward a riser earned it too
+      # 2-7 cm shuffles toward a riser earned it too; flat sequences track their command instead (stairs_otrack)
+      adv = adv & ((st.stride >= STRIDE_MIN) | st.oseq)
     if SWING_MAX > 0:
       # The gap must be spent in double support: rl25 held one leg up 2 s for it.
       adv = adv & (st.swing_land <= SWING_MAX).all(-1)
