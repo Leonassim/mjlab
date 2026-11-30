@@ -437,3 +437,6 @@ descente.
   knee >= 97 % limit 1.5 / 3.0 / 3.9 / 4.0 % of walk; loaded sole pitch p95 0.9 / 2.1 / 2.3 / 3.3 deg. On flat the teacher = gimpW7; stair landings are the gap.
 - Slot 22 runs policy_step_size *policy_step_size = 0.005 (its own rl48b ONNX is 200 Hz); relbench forces 0.02. Any 50 Hz teacher installed there needs 0.02.
 - Two bench loops ran concurrently this morning (my error): tSeA_25000 re-queued, tSeA17_22000 (8/7) not trusted.
+- Léo 2026-11-30: ONE teacher that climbs and descends forward AND moves in vy / yaw on flat (manoeuvre to the stairs); more trunk margin OK if it helps; stairs milestone 5-6 cm then 10.
+- tSeO (tardis, run 2026-11-30_12-26-12) = tSeA.env + OSEQ_FWD_STEPS=0 (omni flat sequences), from tSeA 24000 with the dead vy/wz normaliser channels (actor 112,113..125, critic 620,621) copied from gimpW7 13500, fixed lr 1e-4 (MJLAB_RESUME_LR + schedule fixed), level file copied from tSeA. tSeA stopped at 25250 (control history kept).
+- rl_controller: runaway_disarm_ratio (per joint, x URDF velocity limit), 0.8 on slots 22/23; built and installed on tardis 12:28.
