@@ -138,15 +138,16 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     params={"sensor_name": "robot/imu_upvector"},
   )
 
-  # Sensor noise close to the robot's (hanging still, 50 Hz samples: gyro std
-  # 0.6 deg/s, gravity from the IMU filter 0.01-0.05 deg, joint velocities
-  # 0.01-0.04 rad/s), with margin. The default (gyro +-0.2 rad/s, std 6.6 deg/s;
-  # gravity +-0.05, std 1.7 deg; joint velocities +-1.5 rad/s) buries a slow
-  # lean of 1-2 deg/s: the policy only reacted once the tilt was large.
+  # Sensor noise. Gravity close to the robot's (IMU filter 0.01-0.05 deg, with
+  # margin): the default (+-0.05, std 1.7 deg) buries a slow lean of 1-2 deg/s.
+  # Joint velocities keep the default +-1.5 rad/s and the gyro half of it
+  # (+-0.1 rad/s): trained at the robot's levels (+-0.3, +-0.05), r5 and s6
+  # used joint velocities 5x and the gyro 2x more than f3 and s1, and on the
+  # robot their targets jittered with 14-16 Hz joint vibration at rest.
   for name, half_width in (
-    ("base_ang_vel", 0.05),
+    ("base_ang_vel", 0.1),
     ("projected_gravity", 0.015),
-    ("joint_vel", 0.3),
+    ("joint_vel", 1.5),
   ):
     actor_terms[name] = replace(
       actor_terms[name], noise=Unoise(n_min=-half_width, n_max=half_width)
@@ -176,9 +177,12 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   # The real H1 stands as if its centre of mass were 7-8 cm further forward
   # than the model's (robot runs: ankles pushing the toes down when standing,
   # and a forward drift at zero command that the model reproduces at +8 cm):
-  # torso CoM +4 to +10 cm forward.
+  # torso CoM +4 to +10 cm forward. But r5, trained so, walked forward at 12 %
+  # of the command on the robot (backward 97 %), as in the replica with the
+  # CoM 6-8 cm further back, while f3 showed the opposite: -4 to +10 cm, so
+  # the policy adapts to either.
   cfg.events["base_com"].params["ranges"] = {
-    0: (0.04, 0.10),
+    0: (-0.04, 0.10),
     1: (-0.025, 0.025),
     2: (-0.03, 0.03),
   }
