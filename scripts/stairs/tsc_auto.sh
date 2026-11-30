@@ -4,7 +4,7 @@
 # (the tS -> tSe step, done by hand before). Writes the current run dir to $RUNS/tSc.rundir for the bench loop.
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"; cd "$REPO"
 free=0
-while [ $free -lt 45 ]; do  # 45 min: H1 is followed by an H1 standing run
+while [ $free -lt ${FREE_MIN:-45} ]; do  # 45 min default: H1 is followed by an H1 standing run
   if [ -z "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader)" ]; then free=$((free + 1)); else free=0; fi
   sleep 60
 done
