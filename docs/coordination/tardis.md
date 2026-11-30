@@ -443,3 +443,4 @@ descente.
 - Fused actuators live (b9c5c20f4): tardis tSeO2 13.0 -> 8.3 s/it at 3584 envs; rtx4080 tSeAL 8.2 -> 3.7, tSeAF 7.9 -> 4.5 s/it (two runs per GPU).
 - tSeO2 (tardis, from tSeO model_24250) = tSeO + fused + upright/joint_vel/capture_point/static_balance off (tSeO2.env).
 - Physics dt matters (RHPS1_PHYS_DT, studies only): tSeA 24000 at level 3, 24 envs, 10 s: 0/24 falls at 2.5 ms vs 4/24 (all on stairs) at 1 ms = mc_mujoco's step. Zero-action standing: pelvis 0.44 m at 1 ms, 0.67 at 2.5 ms, 0.85 (still) at 5 ms: the drive plant is not dt-converged. Do not raise dt; gate at 1 ms too.
+- tSeA 24000 in mc_mujoco 2-4 cm: knee as plain PD (MC_MUJOCO_RHPS1_DRIVE_ROT=NONE) 12/12, 12/12 (knee model irrelevant here); chest CoM -3.7 cm (total -1.2, the real offset) 7/12, 7/12. No recipe trained with RHPS1_COM_X_RANGE since November. tSeAC.env = tSeA + COM_X_RANGE -0.049,-0.025; bench loop adds a CoM -1.2 line per checkpoint.
