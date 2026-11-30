@@ -20,23 +20,37 @@ The simulation mode also needs this repository's mjlab environment (`uv run`).
 
 | File | Policy | Use |
 |---|---|---|
-| `walk.onnx` | r5 model_19999 | walking, and standing on the floor at zero command |
-| `stand.onnx` | s6 model_22998 | hanging and being lowered only |
-| `walk_f3.onnx`, `walk_f2.onnx`, `walk_f1.onnx` | f3, f2, f1 | previous walking policies (f3 ran on the robot on 2026-11-27) |
-| `stand_s1.onnx` | s1 model_20000 | previous standing policy |
+| `walk.onnx` | f6 model_22998 | walking, and standing on the floor at zero command |
+| `stand.onnx` | s7 model_26997 | hanging and being lowered (see below for the floor) |
+| `walk_r5.onnx`, `stand_s6.onnx` | r5, s6 | ran on the robot on 2026-11-30 |
+| `walk_f3.onnx`, `walk_f2.onnx`, `walk_f1.onnx` | f3, f2, f1 | older walking policies (f3 ran on the robot on 2026-11-27) |
+| `stand_s1.onnx` | s1 model_20000 | older standing policy |
 
-r5 and s6 are the first ones trained with the torso's forward CoM shift actually
-applied (+4 to +10 cm, lost in earlier trainings), the masses from Unitree's
-2025-12 model up to the weighed one, and 10-35 ms latency. On the deployment
-bench:
-- r5 at zero command stays still (1 cm drift in 60 s, no stepping, torso 0.5 deg;
-  f3: 31 cm, stepping) and survives a push. Its touchdowns with the CoM shift
-  are about twice as soft as f3's.
-- s6 is the calmest hanging and being lowered (touchdown 0.09 m/s), but it
-  **falls when pushed on the floor** (no recovery step).
+f6 (walking: r6 from scratch, then a 3000-iteration finetune) and s7 (standing,
+from f6) address what the robot showed with r5 and s6 on 2026-11-30:
+- **Tremor at rest**: r5 and s6 had been trained with much less sensor noise and
+  reacted about 5x more strongly to joint velocity noise (14-16 Hz joint vibration,
+  0.6 Hz sway). The noise is back to the earlier level.
+- **Forward walking (12 % of the command with r5)**: the torso centre of mass,
+  estimated from the ankle torques of the robot standing still, is 3 to 8 cm
+  **behind** the model (mean 5.5 cm), not 4 to 10 cm ahead as assumed for r5.
+  f6 and s7 are trained with -9 to -2 cm. On the bench with -5.5 cm, f6 follows
+  0.8-0.85 of the forward command (the bench reproduces r5's 12 % with -6 to -8 cm).
+- **Asymmetric arms and legs of s6** (10 deg between the elbows, 8 deg hip yaw):
+  s7 is trained with a left/right mirror penalty; largest difference 4 deg (elbow).
 
-So s6 hangs and lowers the robot, and r5 takes over (A) before the gantry is
-slackened.
+On the bench, with the centre of mass 5.5 cm behind:
+- f6: no falls, turns in place (1.1 of the command), survives a push standing at
+  59.3 and 62.6 kg. At zero command it stands still (0.6 cm in 60 s) but **leans on
+  the right ankle** (57 % of peak torque for most of the minute, left 29 %).
+- s7: still on the floor for 60 s (0.6 cm, tilt 1 deg, both ankles about 30 %),
+  hangs and lowers softly, survives the push at 59.3 and 62.6 kg. With the centre of
+  mass where the model puts it (0 cm), it falls on the push: it depends on the
+  real centre of mass being behind.
+
+So: s7 hangs and lowers the robot, f6 takes over (A) before the gantry is slackened,
+as before. If the robot is to stand still on the floor for long, B (s7) with the
+gantry slightly tensioned is gentler on the right ankle than f6 at zero command.
 
 ## What the policies need
 
