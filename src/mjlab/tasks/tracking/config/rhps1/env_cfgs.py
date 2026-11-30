@@ -1384,6 +1384,29 @@ def rhps1_flat_tracking_env_cfg(
   # Actuator latency, uniform in [0, max] ms, drawn per episode and per actuator
   # group, held 20 s. The real robot lags the target by 30-35 ms more than the
   # posture filter models; without it slot 4 oscillated on its first inference.
+  # RHPS1_VEL_LIMITS=robot: the speeds of the URDF mc_rtc loads on the robot (catkin rhps1_description), braked
+  # like the deployment QP (CBF, velPercent 0.95), in place of 8-10 rad/s. Knee 10 vs 5.98: the stairs teacher
+  # reached 6.5 rad/s in training and the QP cut it at 5.7 in mc_mujoco (tardis 2026-11-30). Default off.
+  if os.environ.get("RHPS1_VEL_LIMITS", "") == "robot":
+    _vu = {"CROTCH_Y": 7.9, "CROTCH_R": 8.79, "CROTCH_P": 6.11, "KNEE_P": 5.98, "ANKLE_R": 11.1, "ANKLE_P": 6.53,
+           "SHOULDER_P": 6.28, "SHOULDER_R": 7.54, "SHOULDER_Y": 7.53, "ELBOW_P": 6.28, "ELBOW_Y": 8.38,
+           "WRIST_R": 8.37, "WRIST_Y": 8.37}
+    _vu = {f"{_s}_{_j}": _v for _s in "LR" for _j, _v in _vu.items()} | {
+      "CHEST_Y": 7.85, "CHEST_P": 7.85, "HEAD_Y": 17.7, "HEAD_P": 17.7}
+    for _act in cfg.scene.entities["robot"].articulation.actuators:
+      _act.velocity_limits = dict(_vu)
+      _act.velocity_damper_vel_percent = 0.95
+  # RHPS1_LEG_TERRAIN="KNEE_P,ANKLE_R": these links' hulls also collide with the terrain (bit 1), as in mc_mujoco
+  # and on the robot; their self-collision (bit 2) is unchanged. They then touch the other foot's pads too. Only the
+  # pairs that happen on stairs (Léo 2026-11-30): a shin on a nosing, not the head or the arms. Default off.
+  _legt = [_x for _x in os.environ.get("RHPS1_LEG_TERRAIN", "").split(",") if _x]
+  if _legt:
+    import dataclasses as _dc
+
+    _rob = cfg.scene.entities["robot"]
+    _expr = rf"^rhps1_collision_[LR]_({'|'.join(_legt)})_LINK$"
+    _rob.collisions = tuple(_dc.replace(_c, conaffinity={_expr: 3, **_c.conaffinity})
+                            if isinstance(_c.conaffinity, dict) else _c for _c in _rob.collisions)
   _delay_ms = float(os.environ.get("RHPS1_ACTION_DELAY_MS", "0"))
   if _delay_ms > 0:
     _lag = int(round(_delay_ms / 1000.0 / cfg.sim.mujoco.timestep))
