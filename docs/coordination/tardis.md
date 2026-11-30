@@ -432,3 +432,8 @@ descente.
 - Static step-up feasibility, knee 107, worst |tau|/limit, pelvis AND chest pitch capped (stair_feas.py + PELVIS_MAX_DEG): <=7 deg 6/10/14/18 cm 0.50/0.64/0.77/0.90 (lead knee 78, ankle P -55 at 18 cm); <=20 deg 0.37/0.50/0.63/0.75 (knee 69, ankle -40). Dynamics add 10-20 %: 18 cm needs ~20 deg lean; neutral trunk caps out ~10-12 cm.
 - tSeA 24000 level 4 deterministic: 27 of 58 reward terms < 0.05/s; leg action means stay inside +-10 (bound_frac comes from wrists/head/arms).
 - Deploy traps for any stairs slot: runaway_disarm_vel is 16 (off) on slots 22/23 while the teacher knee peaks 5-6.5 rad/s (set ~8); actor normaliser vel_cmd vy/wz std 0 (forward-only teacher): any lateral/yaw command reads x100.
+- Deployment-quality audit (scripts/stairs/q_audit.py <log> <label>, mc_mujoco, vx 0.15, one run each), slot 18 flat / gimpW7 13500 flat / tSeA 24000 flat / tSeA 24000 stairs 4 cm:
+  leg target step p99 1.9 / 1.8 / 2.0 / 2.5 deg per 20 ms; joint accel rms 32 / 40 / 38 / 43; landing peak Fz/BW p90 1.45 / 1.47 / 1.48 / 2.00 (max 1.55 / 1.49 / 1.49 / 2.34);
+  knee >= 97 % limit 1.5 / 3.0 / 3.9 / 4.0 % of walk; loaded sole pitch p95 0.9 / 2.1 / 2.3 / 3.3 deg. On flat the teacher = gimpW7; stair landings are the gap.
+- Slot 22 runs policy_step_size *policy_step_size = 0.005 (its own rl48b ONNX is 200 Hz); relbench forces 0.02. Any 50 Hz teacher installed there needs 0.02.
+- Two bench loops ran concurrently this morning (my error): tSeA_25000 re-queued, tSeA17_22000 (8/7) not trusted.
