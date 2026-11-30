@@ -20,8 +20,8 @@ while [ "$IT" -le "$STOP" ]; do
        .venv/bin/python scripts/tools/export_onnx.py "$RUN" "model_$IT.pt" "$D/policy.onnx" 2>&1 | grep -E "wrote|Error"
      echo "$TAG $IT (run $RUN), recipe $ENVF. $(tail -1 "$OUT" | cut -d: -f2-)" > "$D/README.md"
      if [ -s "$D/policy.onnx" ]; then
-       git pull -q --rebase origin main; git add "$D" && git commit -qm "Checkpoints: $TAG $IT with ONNX (stairs bench)" && git push -q origin main
-       echo "LVL ${TAG}_$IT: ONNX pushed $(git log --oneline -1)" >> "$OUT"
+       ( flock 9; git pull -q --rebase origin main; git add "$D" && git commit -qm "Checkpoints: $TAG $IT with ONNX (stairs bench)" && git push -q origin main
+         echo "LVL ${TAG}_$IT: ONNX pushed $(git log --oneline -1)" >> "$OUT" ) 9>logs/stairs_runs/git.lock
      else echo "LVL ${TAG}_$IT: ONNX export FAILED" >> "$OUT"; fi)
   fi
   IT=$((IT + 500))
