@@ -426,3 +426,9 @@ descente.
 - 14 falls / 32 stairs envs: 8 backward, starting >= 0.8 s before (pelvis 5-8 deg back, then 13-17 at -0.4 s), knees 30-40 deg, not lunges; knee torques bang between +-108 on both legs, swing leg included.
 - tSeA (tardis) 24000: 12/12, 12/12 at 2-4 cm (best); 5/6/8 cm: 3/12, 0/12 -> mc_mujoco ceiling 4-5 cm. tSeA17 20000 7/7, tSeA17s7 20000 11/7.
 - tSeAL = tSeA + RHPS1_STAIRS_TRUNK_FWD=15 (stairs.py: extra forward pitch free from one tread before the first riser to the top, climbing envs only). From checkpoints/rhps1/tSeA_24000. Proposed for rtx4080 in place of tSeA17s7.
+
+## 2026-11-30 strategy review (tardis), facts for both machines
+- Adaptive LR floor: every entropy-0 stairs resume since s50e sits at 1e-5..2e-5 (s50e, vis*, tSe a/b, tSeA, tSeA17, tSeAL), vs tS from scratch 1.1e-4 and the gimp lineage at fixed 3e-4. Test: tSeAF (rtx4080, run 2026-11-30_11-30-31) = tSeA 24000 + schedule fixed 1e-4, control = tardis tSeA. With schedule fixed, KL_LOG records nothing (rsl_rl calls the KL only under adaptive).
+- Static step-up feasibility, knee 107, worst |tau|/limit, pelvis AND chest pitch capped (stair_feas.py + PELVIS_MAX_DEG): <=7 deg 6/10/14/18 cm 0.50/0.64/0.77/0.90 (lead knee 78, ankle P -55 at 18 cm); <=20 deg 0.37/0.50/0.63/0.75 (knee 69, ankle -40). Dynamics add 10-20 %: 18 cm needs ~20 deg lean; neutral trunk caps out ~10-12 cm.
+- tSeA 24000 level 4 deterministic: 27 of 58 reward terms < 0.05/s; leg action means stay inside +-10 (bound_frac comes from wrists/head/arms).
+- Deploy traps for any stairs slot: runaway_disarm_vel is 16 (off) on slots 22/23 while the teacher knee peaks 5-6.5 rad/s (set ~8); actor normaliser vel_cmd vy/wz std 0 (forward-only teacher): any lateral/yaw command reads x100.

@@ -55,6 +55,8 @@ st = u._stairs
 ring = collections.deque(maxlen=int(0.9 / dt))
 traces = []
 gxs = []
+ab10 = torch.zeros(N, len(robot.joint_names))  # action units, policy order
+ab12 = torch.zeros(N, len(robot.joint_names))
 falls = []  # (t, travel, gravity_b x, y, foot-to-foot height) just before each first fall
 for k in range(int(T / dt)):
   g_prev = robot.data.projected_gravity_b[:, :2].cpu().clone()
@@ -65,7 +67,12 @@ for k in range(int(T / dt)):
                robot.data.qfrc_actuator[:, kn].cpu().clone(), st.load.cpu().clone(), fp,
                (robot.data.root_link_pos_w[:, 2] - u.scene.env_origins[:, 2]).cpu().clone()))
   with torch.no_grad():
-    obs, _, _, _ = env.step(pol(obs))
+    act = pol(obs)
+    obs, _, _, _ = env.step(act)
+  if k * dt >= 1.0:
+    a = act.abs().cpu()
+    ab10 += (a > 10).float()
+    ab12 += (a > 12).float()
   new = alive & u.termination_manager.terminated.cpu()
   for i in new.nonzero().flatten().tolist():
     if len(traces) < int(os.environ.get("NSHOW", "6")):
@@ -92,7 +99,9 @@ print(f"{lab} level {LV}: " + ", ".join(f"{g} {int(m.sum())}" for g, m in groups
 M = {g: acc[m].mean(0) if m.any() else torch.full((len(names),), float("nan")) for g, m in groups.items()}
 order = np.argsort(-np.abs((M["stairs climb"] - M["stairs stall"]).nan_to_num().numpy()))
 print(f"  {'term':28s} " + " ".join(f"{g:>13s}" for g in groups) + "   climb-stall  (per s)")
-for i in order[:18]:
+if os.environ.get("ALL") == "1":
+  order = np.argsort(-np.nan_to_num(torch.stack(list(M.values())).abs().nan_to_num().max(0).values.numpy()))
+for i in (order if os.environ.get("ALL") == "1" else order[:18]):
   print(f"  {names[i]:28s} " + " ".join(f"{M[g][i]:+13.2f}" for g in groups) + f"   {M['stairs climb'][i] - M['stairs stall'][i]:+9.2f}")
 print("  " + " | ".join(f"{g}: travel {100 * dmax[m].mean():.0f} cm, max foot-to-foot height {100 * zmax[m].mean():.1f} cm" for g, m in groups.items() if m.any()))
 print("  total".ljust(31) + " ".join(f"{M[g].sum():+13.2f}" for g in groups))
@@ -106,6 +115,10 @@ if ti is not None:
   print("  pelvis pitch deg (+fwd) p50/p95/max: " + " | ".join(
     f"{g} {M[g][ti]:+.2f}/s " + "/".join(f"{math.degrees(math.asin(float(v))):+.1f}" for v in (G[m].quantile(0.5), G[m].quantile(0.95), G[m].max()))
     for g, m in groups.items() if m.any()))
+an = u.action_manager.get_term("joint_pos")._joint_names if hasattr(u.action_manager.get_term("joint_pos"), "_joint_names") else robot.joint_names
+f10, f12 = ab10[sm].mean(0) / n, ab12[sm].mean(0) / n
+top = f10.argsort(descending=True)[:10]
+print(f"  action means past 10 / 12 units (stairs envs, all dims {100 * f10.mean():.0f} / {100 * f12.mean():.0f} %): " + ", ".join(f"{an[j]} {100 * f10[j]:.0f}/{100 * f12[j]:.0f}" for j in top))
 for f in falls:
   print(f"  fall t {f[0]:4.1f} s travel {100 * f[1]:3.0f} cm gravity_b x {f[2]:+.2f} ({'forward' if f[2] > 0 else 'backward'}) y {f[3]:+.2f} feet dz {100 * f[4]:.1f} cm")
 for i, cl, rows in traces:
