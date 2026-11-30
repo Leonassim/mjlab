@@ -174,15 +174,16 @@ def unitree_h1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 
   cfg.events["foot_friction"].params["asset_cfg"].geom_names = _FOOT_GEOMS
   cfg.events["base_com"].params["asset_cfg"].body_names = ("torso_link",)
-  # The real H1 stands as if its centre of mass were 7-8 cm further forward
-  # than the model's (robot runs: ankles pushing the toes down when standing,
-  # and a forward drift at zero command that the model reproduces at +8 cm):
-  # torso CoM +4 to +10 cm forward. But r5, trained so, walked forward at 12 %
-  # of the command on the robot (backward 97 %), as in the replica with the
-  # CoM 6-8 cm further back, while f3 showed the opposite: -4 to +10 cm, so
-  # the policy adapts to either.
+  # Torso CoM x from the robot runs of 2026-11-30 (r5, s6, f3 standing still
+  # on the floor, 10 windows): the ankle pitch torques balance the gravity
+  # moment of everything above the ankles, fitted with the 2025-12 masses and
+  # with the lab masses alike: -3 to -8 cm, mean -5.5 cm (the method gives
+  # -0.1 cm on the replica, truth 0). The CoM is behind the model's, not ahead:
+  # r5, trained at +4 to +10 cm, barely walked forward on the robot (12 % of
+  # the command, backward 97 %), as the replica does at -6 to -8 cm. Range
+  # -9 to -2 cm.
   cfg.events["base_com"].params["ranges"] = {
-    0: (-0.04, 0.10),
+    0: (-0.09, -0.02),
     1: (-0.025, 0.025),
     2: (-0.03, 0.03),
   }
