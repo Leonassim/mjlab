@@ -11,7 +11,8 @@ done
 newest() { ls -td logs/rsl_rl/rhps1_tracking/20*/ | head -1 | xargs basename; }
 STAIRS_ENV=$S/tSc.env bash $S/train_s50.sh tSc; sleep 120; D=$(newest); echo $D > $RUNS/tSc.rundir
 until [ -f logs/rsl_rl/rhps1_tracking/$D/model_3000.pt ]; do sleep 120; done; sleep 60
-P=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader | head -1); kill -TERM $P
+P=$(for q in $(nvidia-smi --query-compute-apps=pid --format=csv,noheader); do [ "$(readlink /proc/$q/cwd)" = "$PWD" ] && echo $q; done | head -1)  # ours only, never H1
+[ -n "$P" ] && kill -TERM $P
 while kill -0 $P 2>/dev/null; do sleep 5; done
 cp $RUNS/tSc_lvl.pt $RUNS/tSc2_lvl.pt 2>/dev/null
 MJLAB_RESUME_LR=1e-4 EXTRA_ARGS="--agent.algorithm.schedule fixed --agent.algorithm.learning-rate 1e-4" ENT_COEF=0 \
