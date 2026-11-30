@@ -440,3 +440,6 @@ descente.
 - Léo 2026-11-30: ONE teacher that climbs and descends forward AND moves in vy / yaw on flat (manoeuvre to the stairs); more trunk margin OK if it helps; stairs milestone 5-6 cm then 10.
 - tSeO (tardis, run 2026-11-30_12-26-12) = tSeA.env + OSEQ_FWD_STEPS=0 (omni flat sequences), from tSeA 24000 with the dead vy/wz normaliser channels (actor 112,113..125, critic 620,621) copied from gimpW7 13500, fixed lr 1e-4 (MJLAB_RESUME_LR + schedule fixed), level file copied from tSeA. tSeA stopped at 25250 (control history kept).
 - rl_controller: runaway_disarm_ratio (per joint, x URDF velocity limit), 0.8 on slots 22/23; built and installed on tardis 12:28.
+- Fused actuators live (b9c5c20f4): tardis tSeO2 13.0 -> 8.3 s/it at 3584 envs; rtx4080 tSeAL 8.2 -> 3.7, tSeAF 7.9 -> 4.5 s/it (two runs per GPU).
+- tSeO2 (tardis, from tSeO model_24250) = tSeO + fused + upright/joint_vel/capture_point/static_balance off (tSeO2.env).
+- Physics dt matters (RHPS1_PHYS_DT, studies only): tSeA 24000 at level 3, 24 envs, 10 s: 0/24 falls at 2.5 ms vs 4/24 (all on stairs) at 1 ms = mc_mujoco's step. Zero-action standing: pelvis 0.44 m at 1 ms, 0.67 at 2.5 ms, 0.85 (still) at 5 ms: the drive plant is not dt-converged. Do not raise dt; gate at 1 ms too.
