@@ -55,6 +55,7 @@ st = u._stairs
 ring = collections.deque(maxlen=int(0.9 / dt))
 traces = []
 gxs = []
+OVH = {True: [], False: []}  # sole past its edge at landings, cm, by st.climb
 ab10 = torch.zeros(N, len(robot.joint_names))  # action units, policy order
 ab12 = torch.zeros(N, len(robot.joint_names))
 falls = []  # (t, travel, gravity_b x, y, foot-to-foot height) just before each first fall
@@ -89,6 +90,10 @@ for k in range(int(T / dt)):
     qdm = torch.maximum(qdm, qd)
     qd4 += (qd > 4.0).float()
     gxs.append(robot.data.projected_gravity_b[:, 0].cpu().clone())
+    from mjlab.tasks.tracking.config.rhps1.stairs import sole_overhang
+    ov = sole_overhang(u).cpu(); la = st.land.cpu() & alive[:, None] & st.pyr.cpu()[:, None]
+    for i, f in la.nonzero().tolist():
+      OVH[bool(st.climb[i])].append(100 * float(ov[i, f]))
     n += 1
 acc, vx = acc / n, vx / n
 pyr = u._stairs.pyr.cpu().bool()
@@ -119,6 +124,9 @@ an = u.action_manager.get_term("joint_pos")._joint_names if hasattr(u.action_man
 f10, f12 = ab10[sm].mean(0) / n, ab12[sm].mean(0) / n
 top = f10.argsort(descending=True)[:10]
 print(f"  action means past 10 / 12 units (stairs envs, all dims {100 * f10.mean():.0f} / {100 * f12.mean():.0f} %): " + ", ".join(f"{an[j]} {100 * f10[j]:.0f}/{100 * f12[j]:.0f}" for j in top))
+for c, v in OVH.items():
+  if v:
+    a = np.array(v); print(f"  {'climb' if c else 'descend'} landings {len(a)}: sole past edge median {np.median(a):.1f} cm, p90 {np.quantile(a, .9):.1f}, > 3 cm {100 * (a > 3).mean():.0f} %")
 for f in falls:
   print(f"  fall t {f[0]:4.1f} s travel {100 * f[1]:3.0f} cm gravity_b x {f[2]:+.2f} ({'forward' if f[2] > 0 else 'backward'}) y {f[3]:+.2f} feet dz {100 * f[4]:.1f} cm")
 for i, cl, rows in traces:

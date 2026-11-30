@@ -191,6 +191,10 @@ OSEQ_WIN = float(_env("OSEQ_WIN", "0"))  # s, >0: tracked velocity = net pelvis 
 OSEQ_STANCE_TOL = float(_env("OSEQ_STANCE_TOL", "0"))  # m, >0: stance free band while a vy command is on (tardis:
 # one 0.08 m/s side step opens the width ~20 cm, ~32/s of stairs_stance against an OTRACK ceiling of 8/s)  # tracking kernel width, in units of the per-axis target speed
 OMNI_R = float(_env("OMNI_R", "0.4"))  # m per rad of turn in the progress ratchet (VCAP 0.12 -> 0.3 rad/s)
+# Léo 2026-11-30 (mc_mujoco tSeA 24000): 8 steps of 2-7 cm before the first riser, the cadence pay only asked
+# for a 1 cm record per step; descents put 10-18 cm of the 23.5 cm sole past the nosing.
+STRIDE_MIN = float(_env("STRIDE_MIN", "0"))  # m of new progress record a step must add to earn stairs_cadence
+OVERHANG_FREE = float(_env("OVERHANG_FREE", "0.03"))  # m of sole past its level's edge allowed (stairs_overhang)
 STALL_S = float(_env("STALL_S", "3.0"))  # s without 1 cm of new progress before the stall cost
 STALL_DESC_X = float(_env("STALL_DESC_X", "1"))
 VMAX = float(_env("VMAX", "0.25"))  # m/s, smoothed; faster costs
@@ -358,6 +362,8 @@ class _State:
     self.com_vel = torch.zeros(n, 3, device=dev)
     self.v_ema = torch.zeros(n, 2, device=dev)  # (forward, lateral) in the facing frame
     self.best = torch.zeros(n, device=dev)  # closest approach to the goal this episode, m
+    self.best_land = torch.zeros(n, device=dev)  # best at the previous landing (STRIDE_MIN)
+    self.stride = torch.zeros(n, device=dev)  # progress record added since the previous landing, at a landing
     self.gain = torch.zeros(n, device=dev)  # its decrease over the last step
     self.mark = torch.zeros(n, device=dev)
     self.last_gain = torch.zeros(n, dtype=torch.long, device=dev)
@@ -669,6 +675,9 @@ class _State:
     best = torch.where(on, torch.minimum(self.best, rem), self.best)
     self.gain = torch.where(fr, torch.zeros_like(rem), self.best - best)
     self.best = torch.where(fr, rem, best)
+    if STRIDE_MIN > 0:
+      self.stride = torch.where(anyl, self.best_land - self.best, torch.zeros_like(self.stride))
+      self.best_land = torch.where(fr | anyl, self.best, self.best_land)
     if VCAP > 0:
       c = torch.where(fr, torch.zeros_like(rem), (self.credit + VCAP * env.step_dt * on).clamp(max=BUCKET))
       self.gain = torch.minimum(self.gain, c)
@@ -944,6 +953,8 @@ def stairs_cadence(env) -> torch.Tensor:
     on = ~st.arrived & ~st.paused & (env.episode_length_buf >= st.cmd_on)
     # Paid only if the step set a 1 cm progress record: rl23 earned it stepping in place.
     adv = (env.episode_length_buf - st.last_gain).float() * env.step_dt < st.land_gap
+    if STRIDE_MIN > 0:
+      adv = adv & (st.stride >= STRIDE_MIN)  # 2-7 cm shuffles toward a riser earned it too
     if SWING_MAX > 0:
       # The gap must be spent in double support: rl25 held one leg up 2 s for it.
       adv = adv & (st.swing_land <= SWING_MAX).all(-1)
@@ -1606,6 +1617,46 @@ def stairs_double_support(env) -> torch.Tensor:
   return _stairs_only((both & (env.episode_length_buf >= st.hold_end)).float(), env)
 
 
+def _rotate(q: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
+  """Rotate v (..., 3) by unit quaternions q (..., 4), wxyz."""
+  w, u = q[..., :1], q[..., 1:]
+  t = 2.0 * torch.cross(u, v, dim=-1)
+  return v + w * t + torch.cross(u, t, dim=-1)
+
+
+_SOLE_PTS = ((-0.1025, 0.0, -0.10), (0.1325, 0.0, -0.10))  # heel, toe of the contact pads, ankle-pitch frame
+
+
+def sole_overhang(env) -> torch.Tensor:
+  """(n, 2) m of each sole past the outer edge of the level it stands on, along the stairs axis (0 off stair tiles).
+  The level is the one under the sole's innermost point (1 cm tolerance for a toe against a riser); the pyramid's
+  far side is mirrored."""
+  st = env._stairs
+  rob = env.scene["robot"]
+  p = rob.data.body_link_pos_w[:, st.foot_ids]  # (n, 2, 3)
+  q = rob.data.body_link_quat_w[:, st.foot_ids]
+  pts = torch.tensor(_SOLE_PTS, device=p.device)  # (2, 3)
+  w = _rotate(q[:, :, None].expand(-1, -1, 2, -1), pts.expand(*p.shape[:2], 2, 3)) + p[:, :, None]
+  s = ((w[..., :2] - st.center[:, None, None]) * st.u[:, None, None]).sum(-1)  # (n, 2, 2)
+  side = torch.sign(((p[..., :2] - st.center[:, None]) * st.u[:, None]).sum(-1))
+  side = torch.where(side == 0, torch.ones_like(side), side)
+  s = s * side[..., None]
+  smin, smax = s.min(-1).values, s.max(-1).values
+  tread = st.tread[:, None]
+  k = torch.ceil((smin - PLATFORM / 2 - 0.01) / tread).clamp(min=0)
+  edge = torch.where(k >= st.nsteps[:, None], torch.full_like(smin, float("inf")), PLATFORM / 2 + k * tread)
+  return torch.relu(smax - edge) * st.pyr.float()[:, None]
+
+
+def stairs_overhang(env) -> torch.Tensor:
+  """W_OVERHANG (< 0): loaded sole past its level's edge (sole_overhang) beyond OVERHANG_FREE, per 5 cm, linear,
+  per foot. tSeA 24000 descended with 10-18 cm of its 23.5 cm sole past the nosing (mc_mujoco, Léo 2026-11-30);
+  stairs_foothold is free up to half the sole."""
+  over = torch.relu(sole_overhang(env) - OVERHANG_FREE) / 0.05
+  loaded = (env._stairs.load > 0.1 * BW).float()
+  return _stairs_only((over * loaded).sum(-1), env)
+
+
 def stairs_foothold(env) -> torch.Tensor:
   """Loaded foot with more than half its sole over the void (cf. arXiv 2603.07928):
   0 up to one ray row out (heel or toe overhang is fine), 1 from 4 of 6 rays out."""
@@ -2056,6 +2107,8 @@ def apply(cfg, play: bool = False) -> None:
     cfg.rewards["stairs_swing_clearance"] = RewardTermCfg(func=stairs_swing_clearance, weight=w("CLEAR", "0"))
   if w("FOOTHOLD", "0") != 0:
     cfg.rewards["stairs_foothold"] = RewardTermCfg(func=stairs_foothold, weight=w("FOOTHOLD", "0"))
+  if w("OVERHANG", "0") != 0:
+    cfg.rewards["stairs_overhang"] = RewardTermCfg(func=stairs_overhang, weight=w("OVERHANG", "0"))
   if w("DS", "0") != 0:
     cfg.rewards["stairs_double_support"] = RewardTermCfg(func=stairs_double_support, weight=w("DS", "0"))
   if w("TEACHER", "0") != 0:
