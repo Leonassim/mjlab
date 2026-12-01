@@ -121,9 +121,10 @@ BLOCKS_TERRAINS_CFG = TerrainGeneratorCfg(
   num_cols=16,
   curriculum=True,
   sub_terrains={
-    "flat": BoxFlatTerrainCfg(proportion=0.15),
-    "blocks": BoxBlocksTerrainCfg(proportion=0.4),
+    # Env 0 (the one filmed for wandb) gets the first terrain: blocks, not flat.
     "tilted_blocks": BoxBlocksTerrainCfg(proportion=0.45, tilt_max_deg=18.0),
+    "blocks": BoxBlocksTerrainCfg(proportion=0.4),
+    "flat": BoxFlatTerrainCfg(proportion=0.15),
   },
   add_lights=True,
 )
