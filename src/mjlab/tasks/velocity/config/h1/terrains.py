@@ -37,12 +37,12 @@ class BoxBlocksTerrainCfg(SubTerrainCfg):
   middle stays free.
   """
 
-  num_boxes: int = 50
+  num_boxes: int = 140
   box_size_range: tuple[float, float] = (0.3, 0.6)
   height_range: tuple[float, float] = (0.03, 0.18)
   tilt_max_deg: float = 0.0
   max_top: float = 0.2
-  platform_width: float = 1.2
+  platform_width: float = 0.6
   border_width: float = 0.25
 
   def function(
@@ -82,7 +82,9 @@ class BoxBlocksTerrainCfg(SubTerrainCfg):
       r = 0.5 * np.hypot(sx, sy)
       x = rng.uniform(self.border_width + r, self.size[0] - self.border_width - r)
       y = rng.uniform(self.border_width + r, self.size[1] - self.border_width - r)
-      if lo - r <= x <= hi + r and lo - r <= y <= hi + r:
+      # Only the spawn footprint stays free: the robot reaches a block within
+      # its first steps (with 1.2 m + the box diagonal free, it hardly ever did).
+      if lo - r / 2 <= x <= hi + r / 2 and lo - r / 2 <= y <= hi + r / 2:
         continue
       yaw = rng.uniform(0.0, 2 * np.pi)
       tilt = rng.uniform(0.0, max_tilt) if max_tilt > 0 else 0.0

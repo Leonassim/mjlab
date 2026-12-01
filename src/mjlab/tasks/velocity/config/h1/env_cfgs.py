@@ -677,6 +677,10 @@ def unitree_h1_blind_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       cfg.terminations[name] = rough.terminations[name]
   if "terrain_levels" in rough.curriculum:
     cfg.curriculum["terrain_levels"] = rough.curriculum["terrain_levels"]
+  # Spawn within the 0.6 m free square at the tile centre (not +-0.5 m, which
+  # would put the feet on or against a block).
+  cfg.events["reset_base"].params["pose_range"]["x"] = (-0.1, 0.1)
+  cfg.events["reset_base"].params["pose_range"]["y"] = (-0.1, 0.1)
   return cfg
 
 
