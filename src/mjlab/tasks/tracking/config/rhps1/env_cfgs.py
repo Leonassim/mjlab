@@ -1380,6 +1380,12 @@ def rhps1_flat_tracking_env_cfg(
   # and the policy learned to terminate early (run 2026-09-17_23-01-05). The
   # base -0.1 keeps ideal BWC tracking at ~-0.005/step with the x10 scale.
   cfg.rewards["action_rate_l2"].weight = float(os.environ.get("RHPS1_ACTION_RATE_W", "-0.1"))
+  # RHPS1_ACTION_ACC_W: a(t) - 2a(t-1) + a(t-2). The deployed teacher's targets alternate every policy step in swing
+  # (25 Hz, 1.2 deg at the hip, mc_mujoco 2026-11-30) and shake the leg at 4-9 Hz; this term weighs that 4x more
+  # than action_rate per unit and leaves smooth motion almost free. Default off.
+  if float(os.environ.get("RHPS1_ACTION_ACC_W", "0")) != 0.0:
+    from mjlab.envs.mdp.rewards import action_acc_l2
+    cfg.rewards["action_acc_l2"] = RewardTermCfg(func=action_acc_l2, weight=float(os.environ["RHPS1_ACTION_ACC_W"]))
 
   # Actuator latency, uniform in [0, max] ms, drawn per episode and per actuator
   # group, held 20 s. The real robot lags the target by 30-35 ms more than the
