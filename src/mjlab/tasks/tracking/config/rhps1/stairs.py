@@ -1910,6 +1910,44 @@ class _ShiftedGridCfg(GridPatternCfg):
     return o, d
 
 
+# Map uncertainty (Leo 2026-12-01: tSeAC put its toes against the riser, the teacher read an exact map). Actor only,
+# per episode: the whole map shifted SCAN_DX m in x/y, rotated SCAN_DYAW deg, raised SCAN_DZ m, ramped in over
+# SCAN_UNC_RAMP env steps from this launch. The critic keeps the exact scan.
+SCAN_DX = float(_env("SCAN_DX", "0"))
+SCAN_DYAW = math.radians(float(_env("SCAN_DYAW", "0")))
+SCAN_DZ = float(_env("SCAN_DZ", "0"))
+SCAN_UNC_RAMP = int(_env("SCAN_UNC_RAMP", "0"))
+
+
+def uncertain_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
+  h = envs_mdp.height_scan(env, sensor_name, offset)
+  n, dev = h.shape[0], h.device
+  nx = len(torch.arange(-SCAN_SIZE[0] / 2, SCAN_SIZE[0] / 2 + SCAN_RES * 0.5, SCAN_RES))
+  ny = h.shape[1] // nx
+  st = getattr(env, "_scan_unc", None)
+  if st is None:
+    st = env._scan_unc = {"p": torch.zeros(n, 4, device=dev), "c0": env.common_step_counter}
+    ys, xs = torch.meshgrid(torch.linspace(-1, 1, ny, device=dev), torch.linspace(-1, 1, nx, device=dev), indexing="ij")
+    st["xy"] = torch.stack((xs * (nx - 1) * SCAN_RES / 2, ys * (ny - 1) * SCAN_RES / 2), -1)  # (ny, nx, 2) m
+    st["half"] = torch.tensor([(nx - 1) * SCAN_RES / 2, (ny - 1) * SCAN_RES / 2], device=dev)
+  r = 1.0 if SCAN_UNC_RAMP <= 0 else min(1.0, (env.common_step_counter - st["c0"]) / SCAN_UNC_RAMP)
+  new = env.episode_length_buf == 0
+  if new.any():
+    k = int(new.sum())
+    u = torch.rand(k, 4, device=dev) * 2 - 1
+    st["p"][new] = u * torch.tensor([SCAN_DX, SCAN_DX, SCAN_DYAW, SCAN_DZ], device=dev) * r
+  p = st["p"]
+  c, s_ = torch.cos(p[:, 2]), torch.sin(p[:, 2])
+  x, y = st["xy"][..., 0][None], st["xy"][..., 1][None]
+  # The map a robot offset by p would read: sample the true map at R(yaw) * cell + (dx, dy).
+  sx = c[:, None, None] * x - s_[:, None, None] * y + p[:, 0, None, None]
+  sy = s_[:, None, None] * x + c[:, None, None] * y + p[:, 1, None, None]
+  grid = torch.stack((sx / st["half"][0], sy / st["half"][1]), -1)
+  img = torch.nn.functional.grid_sample(h.view(n, 1, ny, nx), grid, mode="bilinear", padding_mode="border",
+                                        align_corners=True)
+  return img.view(n, -1) + p[:, 3:4]
+
+
 def scan_mirror_perm() -> list[int]:
   nx = len(torch.arange(-SCAN_SIZE[0] / 2, SCAN_SIZE[0] / 2 + SCAN_RES * 0.5, SCAN_RES))
   ny = len(torch.arange(-SCAN_SIZE[1] / 2, SCAN_SIZE[1] / 2 + SCAN_RES * 0.5, SCAN_RES))
@@ -2129,6 +2167,8 @@ def apply(cfg, play: bool = False) -> None:
               clip=(-1.0, 1.0))
   cfg.observations["actor"].terms["height_scan"] = ObservationTermCfg(
     **scan, noise=None if play or SCAN_NOISE == 0 else Unoise(n_min=-SCAN_NOISE, n_max=SCAN_NOISE))
+  if not play and (SCAN_DX or SCAN_DYAW or SCAN_DZ):
+    cfg.observations["actor"].terms["height_scan"].func = uncertain_scan
   from mjlab.tasks.tracking.config.rhps1 import vision_map
 
   if vision_map.VIS:
