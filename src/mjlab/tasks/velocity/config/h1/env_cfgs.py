@@ -661,7 +661,8 @@ def unitree_h1_blind_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   cfg = unitree_h1_flat_finetune_env_cfg(play=play)
   rough = unitree_h1_rough_env_cfg(play=play)
   cfg.sim.njmax = rough.sim.njmax
-  cfg.sim.mujoco.ccd_iterations = rough.sim.mujoco.ccd_iterations
+  # ccd_iterations stays at Flat's 50: the rough task's 500 sizes the convex
+  # collision buffers to 3.4 GB at 4096 envs. Blocks are boxes, 50 is enough.
   cfg.sim.contact_sensor_maxmatch = rough.sim.contact_sensor_maxmatch
   cfg.sim.nconmax = rough.sim.nconmax
   assert cfg.scene.terrain is not None
