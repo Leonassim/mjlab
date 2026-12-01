@@ -1,3 +1,9 @@
+from mjlab.asset_zoo.robots.goldenlungs.goldenlungs_constants import (
+  GOLDENLUNGS_ACTION_SCALE as GOLDENLUNGS_ACTION_SCALE,
+)
+from mjlab.asset_zoo.robots.goldenlungs.goldenlungs_constants import (
+  get_goldenlungs_robot_cfg as get_goldenlungs_robot_cfg,
+)
 from mjlab.asset_zoo.robots.i2rt_yam.yam_constants import (
   YAM_ACTION_SCALE as YAM_ACTION_SCALE,
 )
