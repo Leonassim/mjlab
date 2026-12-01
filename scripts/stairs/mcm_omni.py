@@ -41,8 +41,12 @@ chg = np.where(np.abs(np.diff(vc, axis=0)).sum(1) > 1e-6)[0] + 1
 bounds = [on[0]] + [c for c in chg if c > on[0]] + [len(t)]
 res = []
 for a, b in zip(bounds[:-1], bounds[1:]):
-  b = min(b, end)
   c = vc[a]
+  if a >= end:
+    break
+  if b > end:  # cut by the fall: no ratio
+    res.append(f"fell during {'vx vy wz'.split()[int(np.argmax(np.abs(c)))]}{'+' if c[np.argmax(np.abs(c))] > 0 else '-'}")
+    break
   if b - a < int(1.5 / dt):
     continue
   if np.abs(c).sum() < 1e-6:  # stop
