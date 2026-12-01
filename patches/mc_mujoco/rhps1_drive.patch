@@ -1,0 +1,150 @@
+diff --git a/src/mj_sim.cpp b/src/mj_sim.cpp
+index d23ea97..1fd2bc4 100644
+--- a/src/mj_sim.cpp
++++ b/src/mj_sim.cpp
+@@ -373,6 +373,26 @@ void MjRobot::initialize(mjModel * model, const mc_rbdyn::Robot & robot)
+     init_sensor_id("accelerometer sensor", "body sensor", bs.name(), "accelerometer", mjSENS_ACCELEROMETER,
+                    mc_bs_to_mj_accelerometer_id);
+   }
++  if(Rhps1Drive::enabled())
++  {
++    auto drive = std::make_shared<Rhps1Drive>();
++    if(drive->init(model, mj_jnt_ids))
++    {
++      rhps1_drive = drive;
++      mc_rtc::log::info("[mc_mujoco] {}: RHPS1 drive model on hip/ankle cylinders and hip yaw", name);
++    }
++  }
++  // The real RHPS1 stands with its CoM ~1.8 cm behind the model's (sole sensors, 2026-11-01).
++  if(const char * cx = std::getenv("MC_MUJOCO_RHPS1_CHEST_COM_X"))
++  {
++    int b = mj_name2id(model, mjOBJ_BODY, prefixed("CHEST_P_LINK").c_str());
++    if(b >= 0)
++    {
++      model->body_ipos[3 * b] += std::atof(cx) - chest_com_x;
++      chest_com_x = std::atof(cx);
++      mc_rtc::log::info("[mc_mujoco] {}: CHEST_P_LINK CoM x shifted by {:+.3f} m", name, chest_com_x);
++    }
++  }
+   reset(robot);
+ }
+ 
+@@ -437,6 +457,10 @@ void MjRobot::reset(const mc_rbdyn::Robot & robot)
+     }
+   }
+   mj_ctrl = std::vector<double>(mj_prev_ctrl_q.size(), 0.0);
++  if(rhps1_drive)
++  {
++    rhps1_drive->fresh = true;
++  }
+   mj_next_ctrl_q = mj_prev_ctrl_q;
+   mj_next_ctrl_alpha = mj_prev_ctrl_alpha;
+   mj_next_ctrl_jointTorque = mj_prev_ctrl_jointTorque;
+@@ -698,6 +722,24 @@ void MjRobot::updateSensors(mc_control::MCGlobalController * gc, mjModel * model
+     encoders[mj_jnt_to_rjo[i]] = data->qpos[model->jnt_qposadr[mj_jnt_ids[i]]];
+     alphas[mj_jnt_to_rjo[i]] = data->qvel[model->jnt_dofadr[mj_jnt_ids[i]]];
+   }
++  if(rhps1_drive)
++  {
++    // The encoders sit on the motor side.
++    for(const auto & p : rhps1_drive->pairs)
++    {
++      for(int k = 0; k < 2; ++k)
++      {
++        auto rjo = mj_jnt_to_rjo[p.idx[k]];
++        encoders[rjo] = p.qm[k];
++        alphas[rjo] = p.v[k];
++      }
++    }
++    for(const auto & sp : rhps1_drive->springs)
++    {
++      encoders[mj_jnt_to_rjo[sp.idx]] = sp.qm;
++      alphas[mj_jnt_to_rjo[sp.idx]] = sp.v;
++    }
++  }
+   for(size_t i = 0; i < mj_mot_ids.size(); ++i)
+   {
+     if(mj_jnt_to_rjo[i] == -1)
+@@ -800,6 +842,30 @@ void MjRobot::sendControl(const mjModel & model,
+                           size_t frameskip_,
+                           bool torque_control)
+ {
++  std::vector<double> drive_tau;
++  if(rhps1_drive && !torque_control)
++  {
++    size_t n = mj_ctrl.size();
++    std::vector<double> q(n, 0.0), qd(n, 0.0), q_ref(n, 0.0), qd_ref(n, 0.0);
++    for(size_t i = 0; i < n; ++i)
++    {
++      q[i] = data.qpos[model.jnt_qposadr[mj_jnt_ids[i]]];
++      qd[i] = data.qvel[model.jnt_dofadr[mj_jnt_ids[i]]];
++      q_ref[i] = mj_prev_ctrl_q[i] + (interp_idx + 1) * (mj_next_ctrl_q[i] - mj_prev_ctrl_q[i]) / frameskip_;
++      qd_ref[i] = mj_prev_ctrl_alpha[i] + (interp_idx + 1) * (mj_next_ctrl_alpha[i] - mj_prev_ctrl_alpha[i]) / frameskip_;
++    }
++    rhps1_drive->step(q, qd, q_ref, qd_ref, model.opt.timestep);
++    drive_tau.assign(n, std::nan(""));
++    for(const auto & p : rhps1_drive->pairs)
++    {
++      drive_tau[p.idx[0]] = p.tau[0];
++      drive_tau[p.idx[1]] = p.tau[1];
++    }
++    for(const auto & sp : rhps1_drive->springs)
++    {
++      drive_tau[sp.idx] = sp.tau;
++    }
++  }
+   for(size_t i = 0; i < mj_ctrl.size(); ++i)
+   {
+     auto mot_id = mj_mot_ids[i];
+@@ -825,6 +891,10 @@ void MjRobot::sendControl(const mjModel & model,
+       {
+         mj_ctrl[i] = torque_ref;
+       }
++      else if(!drive_tau.empty() && !std::isnan(drive_tau[i]))
++      {
++        mj_ctrl[i] = drive_tau[i];
++      }
+       else
+       {
+         mj_ctrl[i] = PD(rjo_id, q_ref, encoders[rjo_id], alpha_ref, alphas[rjo_id]);
+@@ -966,6 +1036,17 @@ bool MjSimImpl::stepSimulation()
+ 
+ void MjSimImpl::updateScene()
+ {
++  // Sans visualisation il n'y a ni camera ni scene : mjv_defaultCamera et
++  // mjv_makeScene sont dans le bloc `if(config.with_visualization)` de
++  // l'initialisation (l.281). render() teste bien ce drapeau, pas celui-ci --
++  // d'ou "Pre-allocated visual geom buffer is full" puis l'erreur fatale
++  // "mjv_cameraFrame: unknown camera type" des le premier pas en mode
++  // --without-visualization.
++  if(!config.with_visualization)
++  {
++    return;
++  }
++
+   // update scene and render
+   std::lock_guard<std::mutex> lock(rendering_mutex_);
+   mjv_updateScene(model, data, &options, &pert, &camera, mjCAT_ALL, &scene);
+diff --git a/src/mj_sim_impl.h b/src/mj_sim_impl.h
+index 6e6d2d0..441688b 100644
+--- a/src/mj_sim_impl.h
++++ b/src/mj_sim_impl.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include "mj_sim.h"
++#include "rhps1_drive.h"
+ 
+ #include "MujocoClient.h"
+ 
+@@ -104,6 +105,10 @@ struct MjRobot
+   std::vector<double> kp = {};
+   /** Derivative gains for low-level PD control (used in PD loop) */
+   std::vector<double> kd = {};
++  /** RHPS1 drive model (MC_MUJOCO_RHPS1_DRIVE=1), replaces the PD on the joints it owns */
++  std::shared_ptr<Rhps1Drive> rhps1_drive;
++  /** CHEST_P_LINK CoM x shift applied so far (MC_MUJOCO_RHPS1_CHEST_COM_X); initialize() runs twice */
++  double chest_com_x = 0.0;
+ 
+   /** Names of the motors inside MuJoCo corresponding to the joints in \ref mj_jnt_names the name is empty if the joint
+    * has no motor actuation in MuJoCo */
