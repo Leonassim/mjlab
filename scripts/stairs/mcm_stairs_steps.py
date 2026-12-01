@@ -76,7 +76,7 @@ for f in range(2):
     x0, x1, zl = cand[0]
     over = max(0.0, x0 - xs[0]) + max(0.0, xs[1] - x1)
     phase = "climb" if mid < 1.64 else "descent"
-    rows.append((t[r], f, zl / H if H else 0, phase, 100 * over, 100 * (xs[1] - xs[0]), mid))
+    rows.append((t[r], f, zl / H if H else 0, phase, 100 * over, 100 * (xs[1] - xs[0]), mid, vc[r, 0], x1, toe[0]))
 rows.sort()
 first = next((k for k, r in enumerate(rows) if r[2] > 0.5), len(rows))
 pre = rows[:first]
@@ -90,6 +90,29 @@ for ph in ("climb", "descent"):
   if o:
     print(f"  {ph}: {len(o)} landings on steps, sole past an edge median {np.median(o):.1f} cm, max {max(o):.1f} cm, "
           f"> 3 cm {sum(v > 3 for v in o)}/{len(o)}")
+# in place: a foot's landing gaining < 3 cm along the walk over its previous landing while asked forward
+inpl = {"climb": 0, "platform": 0, "descent": 0}
+last = {}
+for r in rows:
+  f, mid = r[1], r[6]
+  if f in last and r[7] > 1e-3:
+    if mid - last[f] < 0.03:  # the course runs +x all the way (climb, platform, far-side descent)
+      inpl["platform" if abs(r[2] - 3) < 0.5 else ("climb" if mid < 1.64 else "descent")] += 1
+  last[f] = mid
+# riser margin: toe to the next riser for climb landings on levels 0-2 within 30 cm of it
+cl = [100 * (r[8] - r[9]) for r in rows if r[3] == "climb" and r[2] < 2.5 and 0 <= r[8] - r[9] < 0.30]
+cl += [100 * (r[8] - r[9]) for r in rows if r[3] == "climb" and r[2] < 2.5 and r[8] - r[9] < 0]
+# alignment on the platform: pelvis yaw and lateral offset at the last platform landing
+top = [r for r in rows if abs(r[2] - 3) < 0.5]
+if top:
+  i = int(np.searchsorted(t, top[-1][0]))
+  wq, x, y, zz = quat[i]; wq, x, y, zz = wq, -x, -y, -zz
+  yaw = np.degrees(np.arctan2(2 * (wq * zz + x * y), 1 - 2 * (y * y + zz * zz)))
+  al = f"top yaw {yaw:.1f} deg, lateral {100 * pos[i, 1]:.1f} cm"
+else:
+  al = "top -"
+print(f"  extra: in-place {sum(inpl.values())} (climb {inpl['climb']}, platform {inpl['platform']}, descent {inpl['descent']}), "
+      f"riser margin median {np.median(cl) if cl else float('nan'):.1f} min {min(cl) if cl else float('nan'):.1f} cm ({len(cl)}), {al}")
 for r in rows:
   if r[2] > 0.5 or r[3] == "descent":
     print(f"    t {r[0]:5.1f} {'LR'[r[1]]} level {r[2]:.0f} {r[3]:7s} past edge {r[4]:4.1f} cm (sole x {r[6] - r[5] / 200:.2f}..{r[6] + r[5] / 200:.2f})")

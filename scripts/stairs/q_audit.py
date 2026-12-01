@@ -58,6 +58,13 @@ wt = walk.sum() * dt
 # trembling
 k20 = max(1, int(round(0.02 / dt)))
 d20 = np.degrees(np.abs(qt[k20::k20, LEGS] - qt[:-k20:k20, LEGS]))[walk[k20::k20]]
+# alternation: target second difference per policy step, /4 = amplitude of a step-to-step flip, legs in swing
+alt = []
+for f, js in ((0, [j for j in LEGS if j < 8]), (1, [j for j in LEGS if j >= 8])):
+  a = qt[::k20, js]; d2 = np.degrees(np.abs(a[2:] - 2 * a[1:-1] + a[:-2])) / 4
+  sw = (walk & (F[:, f] < 30))[::k20][1:-1]
+  alt.append(d2[sw])
+alt = np.concatenate(alt) if sum(len(a) for a in alt) else np.zeros((1, 6))
 kern = np.ones(4) / 4
 qs = np.stack([np.convolve(q[:, j], kern, mode="same") for j in LEGS], 1)
 qd = np.gradient(qs, t, axis=0)
@@ -97,7 +104,7 @@ pit = np.abs(dtilt[..., 0])[ld]; rol = np.abs(dtilt[..., 1])[ld]
 ext = {nm: (np.degrees(q[walk, i].min()), np.degrees(q[walk, i].max())) for i, nm in enumerate(ROBOT)}
 dr = {nm: np.degrees(np.abs(q[walk, i] - q[(t > ta - 0.5) & (t < ta), i].mean()).max()) for nm, i in (("CHEST_P", 7), ("CHEST_Y", 6), ("HEAD_P", 15), ("HEAD_Y", 14))}
 print(f"{lab}: walk {wt:.1f} s, fall {'%.1f s after arm' % (t[fall[0]] - ta) if len(fall) else 'none'}, travel {np.ptp(pos[walk, 0]):.2f} m")
-print(f"  trembling: leg target step mean {d20.mean():.2f} p99 {np.quantile(d20, .99):.2f} deg/20 ms | joint accel rms {np.sqrt((qdd[walk] ** 2).mean()):.0f} rad/s2 | 4-12 Hz share of leg joint speed {100 * band(4, 12):.0f} %, 12-50 Hz {100 * band(12, 50):.0f} %")
+print(f"  trembling: leg target step mean {d20.mean():.2f} p99 {np.quantile(d20, .99):.2f} deg/20 ms | joint accel rms {np.sqrt((qdd[walk] ** 2).mean()):.0f} rad/s2 | 4-12 Hz share of leg joint speed {100 * band(4, 12):.0f} %, 12-50 Hz {100 * band(12, 50):.0f} % | swing target alternation rms {np.sqrt((alt ** 2).mean()):.2f} p99 {np.quantile(alt, .99):.2f} deg")
 print(f"  landings: {len(pk)}, peak Fz/BW median {np.median(pk):.2f} p90 {np.quantile(pk, .9):.2f} max {pk.max():.2f} | loading rate p90 {np.quantile(rate, .9):.0f} BW/s")
 print("  torque >= 97 % limit (% of walk): " + ", ".join(f"{g} {v:.1f}" for g, v in sorted(sat.items(), key=lambda kv: -kv[1])) + f" | knee +-90 % flips < 0.1 s: {bb / max(wt, 1e-6):.2f}/s")
 print(f"  feet flat while loaded: |pitch| p50 {np.median(pit):.1f} p95 {np.quantile(pit, .95):.1f}, |roll| p50 {np.median(rol):.1f} p95 {np.quantile(rol, .95):.1f} deg (vs pre-arm)")

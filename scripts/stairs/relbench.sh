@@ -6,8 +6,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 [ -s "$1" ] || { echo "RELBENCH $2: no ONNX at $1"; exit 1; }
 export RLQP_BENCH_POLICY_PATH=$1 RLQP_BENCH_POLICY_STEP=${RLQP_BENCH_POLICY_STEP:-0.02}; LOGS=()
 for H in ${HS:-0.04 0.05 0.06}; do for V in ${VSTS:-2.0 3.0 4.0 5.0}; do
-  L=$(VST=$V bash "$S/headless.sh" $H 0.15 25 2>/dev/null | tail -1); LOGS+=("$L")
+  L=$(VST=$V bash "$S/headless.sh" $H 0.15 ${DUR:-25} 2>/dev/null | tail -1); LOGS+=("$L")
 done; done
 cd /tmp && timeout 1800 python3 "$S/relsum.py" "$2" "${LOGS[@]}"
 # ~100 MB per run and nothing else reads them: 298 GB had piled up by 2026-11-17. KEEP_LOGS=1 keeps them.
-[ -n "${KEEP_LOGS:-}" ] || rm -f "${LOGS[@]}"
+[ -n "${KEEP_LOGS:-}" ] && echo "LOGS ${LOGS[*]}" || rm -f "${LOGS[@]}"
