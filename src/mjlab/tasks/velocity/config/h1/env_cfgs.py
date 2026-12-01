@@ -681,6 +681,11 @@ def unitree_h1_blind_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       cfg.terminations[name] = rough.terminations[name]
   if "terrain_levels" in rough.curriculum:
     cfg.curriculum["terrain_levels"] = rough.curriculum["terrain_levels"]
+    # Promote at 60 % of the commanded distance (80 % by default): f6 itself
+    # walks 66-84 % of it on flat tiles, so at 80 % h1_b1 hovered at level 0.5.
+    cfg.curriculum["terrain_levels"].params["promotion_fraction"] = 0.6
+  # Lift the feet: h1_b1 swung them 1.2 cm high (f6 1.9 cm) into 5-18 cm blocks.
+  cfg.rewards["foot_swing_height"].weight *= 4.0
   # Spawn within the 0.6 m free square at the tile centre (not +-0.5 m, which
   # would put the feet on or against a block).
   cfg.events["reset_base"].params["pose_range"]["x"] = (-0.1, 0.1)
