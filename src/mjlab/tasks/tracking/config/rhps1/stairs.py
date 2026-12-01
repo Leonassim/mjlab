@@ -86,6 +86,7 @@ AIR_WIN0 = tuple(float(x) for x in _env("AIR_WIN0", _env("AIR_WIN", "0.05,0.6"))
 AIR_MIN_H = float(_env("AIR_MIN_H", "0"))  # m, >0: stairs_air pays only while the swing sole is this high
 STEP_MIN_H = float(_env("STEP_MIN_H", "0.03"))  # m, sole rise for stairs_step to pay a landing
 STEP_T0 = float(_env("STEP_T0", "0.2"))  # s, swing time below which stairs_step pays nothing
+INPL_D = float(_env("INPL_D", "0.03"))  # m, a landing closer than this to the foot's previous one is in place
 SWINGH_H = float(_env("SWINGH_H", "0.06"))  # m, stairs_swing_h saturates at this sole height
 SWINGH_V = float(_env("SWINGH_V", "0.2"))  # m/s, foot speed for full stairs_swing_h pay
 SWINGK_DEG = float(_env("SWINGK_DEG", "20"))  # deg, stairs_swing_knee saturates at this swing-over-stance flexion
@@ -380,6 +381,8 @@ class _State:
     # Landing speed = fastest descent over the last 50 ms (11 samples at 200 Hz, 3 at 50 Hz).
     self.vz_buf = torch.zeros(n, int(round(0.05 / env.step_dt)) + 1, 2, device=dev)
     self.land = torch.zeros(n, 2, dtype=torch.bool, device=dev)
+    self.fland = torch.zeros(n, 2, 2, device=dev)  # xy of each foot's previous landing
+    self.inpl = torch.zeros(n, 2, dtype=torch.bool, device=dev)  # in-place landing this step
     self.v_land = torch.zeros(n, 2, device=dev)
     self.f_t = torch.ones(n, 2, device=dev)
     self.f_peak = torch.zeros(n, 2, device=dev)
@@ -646,6 +649,9 @@ class _State:
     self.vz_buf = torch.where(fresh[:, :, None], vz[:, None].expand_as(self.vz_buf),
                               torch.cat([self.vz_buf[:, 1:], vz[:, None]], 1))
     self.land = ld & (self.air >= LAND_AIR) & ~fresh
+    fxy = robot.data.body_link_pos_w[:, self.foot_ids, :2]
+    self.inpl = self.land & ((fxy - self.fland).norm(dim=-1) < INPL_D)
+    self.fland = torch.where((self.land | fresh)[..., None], fxy, self.fland)
     self.v_land = (-self.vz_buf.min(1).values).clamp(min=0.0)
     t = torch.where(self.land, torch.zeros_like(self.f_t), (self.f_t + env.step_dt).clamp(max=1.0))
     fpk = fl
@@ -1215,6 +1221,15 @@ def stairs_step(env) -> torch.Tensor:
   ok = st.land & (st.land_h >= STEP_MIN_H) & on
   e = (st.swing_land.clamp(max=1.0) - STEP_T0) * ok
   return _stairs_only(e.sum(-1) / env.step_dt, env)
+
+
+def stairs_inplace(env) -> torch.Tensor:
+  """Per landing within INPL_D of that foot's previous one while asked to translate (Leo 2026-11-30: stepping in
+  place is counterproductive). Turns and stops are free: they need it or cost nothing standing."""
+  st = env._stairs
+  on = ~st.arrived & ~st.paused & (env.episode_length_buf >= st.cmd_on) & (st.omni != 2)
+  on = on & ~(st.oseq & (st.ocmd[:, :2] == 0).all(-1))
+  return _stairs_only((st.inpl & on[:, None]).float().sum(-1) / env.step_dt, env)
 
 
 def stairs_stop(env, std: float) -> torch.Tensor:
@@ -2122,7 +2137,7 @@ def apply(cfg, play: bool = False) -> None:
                  ("TREAD", stairs_tread), ("VINST", stairs_vinst), ("KNEE", stairs_knee_flex),
                  ("SAMETREAD", stairs_same_tread), ("HEADERR", stairs_heading_err), ("ROLL", stairs_roll),
                  ("STOPPOSE", stairs_stop_pose), ("STILLSLIP", stairs_still_slip), ("OTRACK", stairs_otrack), ("HIKE", stairs_hike),
-                 ("STEP", stairs_step), ("OPROG", stairs_oprog), ("SWINGH", stairs_swing_h),
+                 ("STEP", stairs_step), ("INPL", stairs_inplace), ("OPROG", stairs_oprog), ("SWINGH", stairs_swing_h),
                  ("VRATE", stairs_vrate), ("SWINGK", stairs_swing_knee), ("PDRIFT", stairs_posture_drift),
                  ("SOLEYAW", stairs_sole_yaw), ("HEADHOLD", stairs_headhold), ("SOLEFLAT", stairs_sole_flat)):
       if w(k, "0") != 0:
