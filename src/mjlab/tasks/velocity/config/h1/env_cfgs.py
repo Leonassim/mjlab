@@ -649,6 +649,36 @@ def unitree_h1_flat_finetune_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg
   return cfg
 
 
+def unitree_h1_blind_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+  """Blind walking over loose blocks, resumed from a Flat policy (finetune).
+
+  Same observations as Flat for actor and critic (no height scan), so a Flat
+  checkpoint resumes as is. Terrain: blocks of 30-60 cm on flat ground, some
+  tilted, height and count growing with the terrain level (terrains.py).
+  """
+  from .terrains import BLOCKS_TERRAINS_CFG
+
+  cfg = unitree_h1_flat_finetune_env_cfg(play=play)
+  rough = unitree_h1_rough_env_cfg(play=play)
+  cfg.sim.njmax = rough.sim.njmax
+  cfg.sim.mujoco.ccd_iterations = rough.sim.mujoco.ccd_iterations
+  cfg.sim.contact_sensor_maxmatch = rough.sim.contact_sensor_maxmatch
+  cfg.sim.nconmax = rough.sim.nconmax
+  assert cfg.scene.terrain is not None
+  cfg.scene.terrain.terrain_type = "generator"
+  cfg.scene.terrain.terrain_generator = replace(BLOCKS_TERRAINS_CFG)
+  if play:
+    cfg.scene.terrain.terrain_generator = replace(
+      BLOCKS_TERRAINS_CFG, num_rows=5, num_cols=5
+    )
+  for name in ("out_of_terrain_bounds",):
+    if name in rough.terminations:
+      cfg.terminations[name] = rough.terminations[name]
+  if "terrain_levels" in rough.curriculum:
+    cfg.curriculum["terrain_levels"] = rough.curriculum["terrain_levels"]
+  return cfg
+
+
 def unitree_h1_stand_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   """Standing task: hold the walking policy's standing pose, wherever the robot
   is: hanging from the gantry, being lowered onto the floor or raised off it,
