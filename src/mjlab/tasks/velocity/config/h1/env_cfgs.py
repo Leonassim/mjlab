@@ -668,6 +668,10 @@ def unitree_h1_blind_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   assert cfg.scene.terrain is not None
   cfg.scene.terrain.terrain_type = "generator"
   cfg.scene.terrain.terrain_generator = replace(BLOCKS_TERRAINS_CFG)
+  # Everyone starts on the easiest level: started on levels 0-5 (h1_b1 sparse/
+  # dense runs) the policy fell, then learned to barely walk (14-55 % of the
+  # commanded distance even on flat tiles) and never got promoted.
+  cfg.scene.terrain.max_init_terrain_level = 0
   if play:
     cfg.scene.terrain.terrain_generator = replace(
       BLOCKS_TERRAINS_CFG, num_rows=5, num_cols=5

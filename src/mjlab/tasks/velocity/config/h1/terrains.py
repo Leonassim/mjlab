@@ -30,8 +30,8 @@ _BLUE = (0.20, 0.45, 0.95)
 class BoxBlocksTerrainCfg(SubTerrainCfg):
   """Boxes on a flat floor, optionally with a tilted top.
 
-  At difficulty d: num_boxes * (0.4 + 0.6 d) boxes, height drawn in
-  height_range scaled by (0.2 + 0.8 d), tilt up to tilt_max_deg * d about a
+  At difficulty d: num_boxes * (0.2 + 0.8 d) boxes, height drawn in
+  height_range scaled by (0.05 + 0.95 d), tilt up to tilt_max_deg * d about a
   random horizontal axis. A tilted box is sunk so that its top rises from
   about floor level on the low side, like a wedge. The spawn platform in the
   middle stays free.
@@ -74,11 +74,11 @@ class BoxBlocksTerrainCfg(SubTerrainCfg):
 
     lo = self.size[0] / 2 - self.platform_width / 2
     hi = self.size[0] / 2 + self.platform_width / 2
-    n = int(self.num_boxes * (0.4 + 0.6 * difficulty))
+    n = int(self.num_boxes * (0.2 + 0.8 * difficulty))
     max_tilt = np.deg2rad(self.tilt_max_deg * difficulty)
     for _ in range(n):
       sx, sy = rng.uniform(*self.box_size_range, size=2)
-      h = rng.uniform(*self.height_range) * (0.2 + 0.8 * difficulty)
+      h = rng.uniform(*self.height_range) * (0.05 + 0.95 * difficulty)
       r = 0.5 * np.hypot(sx, sy)
       x = rng.uniform(self.border_width + r, self.size[0] - self.border_width - r)
       y = rng.uniform(self.border_width + r, self.size[1] - self.border_width - r)
