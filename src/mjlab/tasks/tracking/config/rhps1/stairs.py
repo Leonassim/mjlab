@@ -171,6 +171,8 @@ PDRIFT_STD = float(_env("PDRIFT_STD", "0.10"))  # rad
 PDRIFT_ALL = _env("PDRIFT_ALL", "0") == "1"  # every joint, not only the legs: velocity actions let the arms drift too (vcurp 1000: shoulder yaw +-40 deg, head -29)
 PDRIFT_FREE_UPPER = float(_env("PDRIFT_FREE_UPPER", str(PDRIFT_FREE)))  # rad, free band for the non-leg joints under PDRIFT_ALL (arms may swing for balance: only free-arm velocity runs learned fast)
 PDRIFT_REF = _env("PDRIFT_REF", "q0")  # "stance": legs pulled to the real robot's standing posture, not q0
+PDRIFT_FREE_H = math.radians(float(_env("PDRIFT_FREE_H", "0")))  # deg per cm of riser added to the legs' free band on
+# stair tiles: a 10 cm descent holds the stance knee 25-30 deg past the stance for ~1 s (desc_feas.py), billed ~-80/s
 # Real RHPS1 standing posture (deg), held by the controller before arming (logs 2026-11-25 / 11-26, 0.2 deg apart;
 # mc_mujoco identical), L/R symmetrised. Slot 18 rests there after walking (BWC's stance); q0 has the knees 6 deg more
 # bent, so a policy resting at q0 sits with the pelvis ~5 deg further back (mc_mujoco IMU -1.8 vs +3.2 to +4.1).
@@ -1326,7 +1328,12 @@ def stairs_posture_drift(env) -> torch.Tensor:
   if free is None:
     leg = torch.tensor([any(k in robot.joint_names[i] for k in ("CROTCH", "KNEE", "ANKLE")) for i in ids.tolist()],
                        device=env.device)
+    env._pd_leg = leg
     free = env._pd_free = torch.where(leg, PDRIFT_FREE, PDRIFT_FREE_UPPER)
+  if PDRIFT_FREE_H > 0:
+    lvl = env.scene.terrain.terrain_levels.float()
+    h_cm = 100 * (H_RANGE[0] + lvl / max(ROWS - 1, 1) * (H_RANGE[1] - H_RANGE[0])) * env._stairs.pyr
+    free = free + (PDRIFT_FREE_H * h_cm)[:, None] * env._pd_leg[None]
   e = torch.relu(d.abs() - free) / PDRIFT_STD
   return (e**2).sum(-1)
 
