@@ -96,6 +96,8 @@ SOLEYAW_RAMP = float(_env("SOLEYAW_RAMP", "12000"))  # env steps, ramp of stairs
 SOLEFLAT_DEAD_R = math.radians(float(_env("SOLEFLAT_DEAD_R", "0.5")))  # free sole roll, rad
 SOLEFLAT_DEAD_P = math.radians(float(_env("SOLEFLAT_DEAD_P", "2.0")))  # free sole pitch (heel strike, toe-off), rad
 SOLEFLAT_STD = math.radians(float(_env("SOLEFLAT_STD", "2.0")))  # rad
+SOLEFLAT_LOAD_ST = float(_env("SOLEFLAT_LOAD_ST", "0.1"))  # BW fraction from which a sole on stair tiles is billed: stairs need
+# the trailing toe pivot (34 deg climbing) and a toe-first lower foot (25 deg descending) while the weight moves over
 CLIMB_FRAC = float(_env("CLIMB_FRAC", "0.5"))  # share of stair spawns that climb
 # MODE_FIXED=1: each env keeps its mode, so climbs and descents each get their own curriculum level
 # (shared, rl40 settled at 5 cm where climbs arrived 44% and descents 12%: descents stopped learning).
@@ -1207,7 +1209,8 @@ def stairs_sole_flat(env) -> torch.Tensor:
   st = env._stairs
   pit, rol = _foot_tilt(env)
   e = (torch.relu(rol.abs() - SOLEFLAT_DEAD_R) / SOLEFLAT_STD) ** 2 + (torch.relu(pit.abs() - SOLEFLAT_DEAD_P) / SOLEFLAT_STD) ** 2
-  return _stairs_only((e * (st.load > 0.1 * BW)).sum(-1), env)
+  thr = torch.where(st.pyr, SOLEFLAT_LOAD_ST, 0.1)[:, None] * BW
+  return _stairs_only((e * (st.load > thr)).sum(-1), env)
 
 
 def stairs_headhold(env) -> torch.Tensor:
