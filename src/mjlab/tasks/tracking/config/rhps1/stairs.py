@@ -240,6 +240,10 @@ SAT_T0 = float(_env("SAT_T0", "0"))  # s, >SAT_T: threshold at launch, ramped do
 # flexion, the angle is not. Allowance: KNEE_FLEX deg + KNEE_FLEX_H deg per cm of riser (static study: 55-80 at 18 cm).
 KNEE_FLEX = math.radians(float(_env("KNEE_FLEX", "40")))
 KNEE_FLEX_H = math.radians(float(_env("KNEE_FLEX_H", "2")))
+# descents: a flat lower foot 2 cm past the riser needs a loaded knee of 47/61/72 deg at 5/10/15 cm (static,
+# scripts/tools/desc_feas.py); 40 + 2/cm left no room, so the policy lunged instead of lowering on the stance knee
+KNEE_FLEX_DESC = math.radians(float(_env("KNEE_FLEX_DESC", _env("KNEE_FLEX", "40"))))
+KNEE_FLEX_H_DESC = math.radians(float(_env("KNEE_FLEX_H_DESC", _env("KNEE_FLEX_H", "2"))))
 SAT_RAMP = int(_env("SAT_RAMP", "0"))
 # 50 Hz: a policy step spans 8 physics steps and the sampled foot load misses 5-15 ms impact peaks. FPEAK_SUB=1
 # keeps the feet sensor's substep history and takes the landing peak over it.
@@ -1074,7 +1078,9 @@ def stairs_knee_flex(env) -> torch.Tensor:
     ids = env._st_knee_ids = [robot.joint_names.index(n) for n in ("L_KNEE_P", "R_KNEE_P")]
   lvl = env.scene.terrain.terrain_levels.float()
   h_cm = 100 * (H_RANGE[0] + lvl / max(ROWS - 1, 1) * (H_RANGE[1] - H_RANGE[0])) * env._stairs.pyr  # flat tiles: no riser
-  e = torch.relu(robot.data.joint_pos[:, ids] - (KNEE_FLEX + KNEE_FLEX_H * h_cm)[:, None])
+  climb = env._stairs.climb | ~env._stairs.pyr  # flat tiles keep the walking allowance
+  allow = torch.where(climb, KNEE_FLEX + KNEE_FLEX_H * h_cm, KNEE_FLEX_DESC + KNEE_FLEX_H_DESC * h_cm)
+  e = torch.relu(robot.data.joint_pos[:, ids] - allow[:, None])
   return _stairs_only((e * (env._stairs.load > 0.1 * BW)).sum(-1), env)
 
 
