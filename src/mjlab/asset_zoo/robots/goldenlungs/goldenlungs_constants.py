@@ -26,7 +26,8 @@ STS3215 and STS3250), clipped to the linear torque-speed curve: exactly
 mjlab's DcMotorActuator with damping = tau_stall / w0. The stiffness kp_u *
 tau_stall is the servo's P register; it is GOLDENLUNGS_KP_PER_STALL times the
 stall torque per radian here (the CAD repo guesses 14, full duty at 4 deg of
-error; the robot holds a crouch from about 1.5, see the PD study).
+error; the robot holds a crouch from about 1.5, see the PD study). The gear
+backlash is a dead band on the position error (backlash_actuator.py).
 """
 
 import math
@@ -36,7 +37,9 @@ from pathlib import Path
 import mujoco
 
 from mjlab import MJLAB_SRC_PATH
-from mjlab.actuator import DcMotorActuatorCfg
+from mjlab.asset_zoo.robots.goldenlungs.backlash_actuator import (
+  BacklashDcMotorActuatorCfg,
+)
 from mjlab.entity import EntityArticulationInfoCfg, EntityCfg
 from mjlab.utils.spec_config import CollisionCfg
 
@@ -81,6 +84,11 @@ SERVOS: dict[str, _Servo] = {
 GOLDENLUNGS_KP_PER_STALL = 3.0
 # Reflected rotor inertia per joint, kg*m^2 (the CAD repo's guess, every servo).
 GOLDENLUNGS_ARMATURE = 0.005
+# Gear backlash, full width at the output [rad]: the datasheet's <= 0.5 deg (the
+# CAD repo's gait tests use it). One user measured ~1 deg on an STS3215; the task
+# randomizes it over GOLDENLUNGS_BACKLASH_RANGE.
+GOLDENLUNGS_BACKLASH = math.radians(0.5)
+GOLDENLUNGS_BACKLASH_RANGE = (0.0, math.radians(1.0))
 
 
 def _servo_from_stall(stall_nm: float) -> str:
@@ -93,12 +101,12 @@ def joint_servos(layout: str) -> dict[str, str]:
   return {a.target: _servo_from_stall(a.ctrlrange[1]) for a in spec.actuators}
 
 
-def _actuators(layout: str) -> tuple[DcMotorActuatorCfg, ...]:
+def _actuators(layout: str) -> tuple[BacklashDcMotorActuatorCfg, ...]:
   by_servo: dict[str, list[str]] = {}
   for joint, servo in joint_servos(layout).items():
     by_servo.setdefault(servo, []).append(joint)
   return tuple(
-    DcMotorActuatorCfg(
+    BacklashDcMotorActuatorCfg(
       target_names_expr=tuple(f"^{re.escape(j)}$" for j in joints),
       stiffness=GOLDENLUNGS_KP_PER_STALL * SERVOS[servo].stall,
       damping=SERVOS[servo].stall / SERVOS[servo].w0,
@@ -106,6 +114,7 @@ def _actuators(layout: str) -> tuple[DcMotorActuatorCfg, ...]:
       saturation_effort=SERVOS[servo].stall,
       velocity_limit=SERVOS[servo].w0,
       armature=GOLDENLUNGS_ARMATURE,
+      backlash=GOLDENLUNGS_BACKLASH,
     )
     for servo, joints in sorted(by_servo.items())
   )

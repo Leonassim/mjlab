@@ -26,6 +26,8 @@ servos. A colleague designed it in CadQuery and MuJoCo
 | `asset_zoo/robots/goldenlungs/goldenlungs_constants.py` | Robot config: servo models, actuators, default pose, collisions, IMU sensors |
 | `asset_zoo/robots/goldenlungs/xmls/<layout>/` | One MJCF and its meshes per hip layout, copied from the CAD repo (commit 495098e, `build*_sf_petg/mjcf/robot_sim.xml`: PETG brackets, small feet) |
 | `tasks/velocity/config/goldenlungs/env_cfgs.py` | The task: the H1 recipe scaled to this robot, plus the knee penalty and the codesign metrics |
+| `asset_zoo/robots/goldenlungs/backlash_actuator.py` | DC motor actuator with gear backlash (dead band on the position error) |
+| `tasks/velocity/config/goldenlungs/events.py` | Backlash randomization |
 | `tasks/velocity/config/goldenlungs/rewards.py` | Knee and feet-distance rewards, codesign metrics |
 | `tasks/velocity/config/goldenlungs/rl_cfg.py` | PPO, H1 settings, 6000 iterations, experiment `goldenlungs_<layout>` |
 
@@ -59,7 +61,7 @@ identical across layouts.
 - All 6 layouts build and stand 5 s with zero action (0 falls out of 64 envs,
   1-3° of tilt).
 - No run has finished yet. The only test, RAF on a busy RTX 2080 Ti, reached
-  iteration 51 of 1500 before it was stopped. It ran at about 3.4 s per
+  iteration 51 before it was stopped, before backlash was added. It ran at about 3.4 s per
   iteration with 4096 envs. Episodes lasted 0.56 s at the start and 0.7 s by
   iteration 50.
 - So it is not yet known whether this recipe learns to walk.
@@ -111,6 +113,11 @@ All of these are guesses until the robot is measured.
   - The CAD repo guesses the real servo at about 14 × stall per rad (full duty
     at 4° of error). On the robot this is the servo's P register; it must be
     measured.
+- **Backlash.** As in the CAD repo's `servo_model.py`: a dead band of half the
+  gear play on the position error (`asset_zoo/robots/goldenlungs/backlash_actuator.py`).
+  The nominal value is the datasheet's 0.5°. Training draws it per env and per
+  joint between 0 and 1° at startup (one user measured ~1° on an STS3215); see
+  the `backlash` event in `env_cfgs.py`.
 - **Armature.** 0.005 kg·m² per joint (the CAD repo's guess), randomized ×0.5
   to ×2.
 - **Default pose.** Knee 0.2 rad, hip and ankle pitch -0.1 rad. Knee flexion

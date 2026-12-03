@@ -15,6 +15,7 @@ from dataclasses import replace
 
 from mjlab.asset_zoo.robots import GOLDENLUNGS_ACTION_SCALE, get_goldenlungs_robot_cfg
 from mjlab.asset_zoo.robots.goldenlungs.goldenlungs_constants import (
+  GOLDENLUNGS_BACKLASH_RANGE,
   rated_torque,
   stall_torque,
 )
@@ -36,6 +37,7 @@ from mjlab.sensor import (
   TerrainHeightSensorCfg,
 )
 from mjlab.tasks.velocity import mdp
+from mjlab.tasks.velocity.config.goldenlungs import events as gl_events
 from mjlab.tasks.velocity.config.goldenlungs import rewards as gl_rewards
 from mjlab.tasks.velocity.config.h1 import curriculums as h1_curriculums
 from mjlab.tasks.velocity.config.h1 import rewards as h1_rewards
@@ -202,6 +204,12 @@ def goldenlungs_flat_env_cfg(
       "kd_range": (0.8, 1.25),
       "operation": "scale",
     },
+  )
+  # Gear backlash per env and joint, 0 to 1 deg (datasheet <= 0.5, ~1 measured).
+  cfg.events["backlash"] = EventTermCfg(
+    mode="startup",
+    func=gl_events.randomize_backlash,
+    params={"backlash_range": GOLDENLUNGS_BACKLASH_RANGE},
   )
   cfg.events["joint_friction"] = EventTermCfg(
     mode="startup",
