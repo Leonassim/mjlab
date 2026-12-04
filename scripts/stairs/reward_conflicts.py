@@ -81,6 +81,7 @@ terrain.terrain_types[:] = ty
 terrain.env_origins[:] = terrain.terrain_origins[lv, ty]
 st.kind = torch.where(ty == col_st, 1, 0)
 st.is_stairs = st.kind > 0
+st.pyr = st.is_stairs.clone()
 st.tread = torch.where(st.is_stairs, torch.tensor(cfg.commands["motion"].stairs_treads)[ty], 0.0)
 st.nsteps = torch.where(st.is_stairs, ST.NSTEPS, 0)
 want = torch.tensor([c[1] for c in cells for _ in range(PER)] + [False] * NFLAT)

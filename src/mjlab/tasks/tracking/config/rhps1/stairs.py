@@ -90,12 +90,14 @@ INPL_D = float(_env("INPL_D", "0.03"))  # m, a landing closer than this to the f
 SWINGH_H = float(_env("SWINGH_H", "0.06"))  # m, stairs_swing_h saturates at this sole height
 SWINGH_V = float(_env("SWINGH_V", "0.2"))  # m/s, foot speed for full stairs_swing_h pay
 SWINGK_DEG = float(_env("SWINGK_DEG", "20"))  # deg, stairs_swing_knee saturates at this swing-over-stance flexion
+SWINGK_PROG = float(_env("SWINGK_PROG", "0"))  # m/s: stairs_swing_knee scaled by forward speed on stair tiles, full at this
 SOLEYAW_RAMP = float(_env("SOLEYAW_RAMP", "12000"))  # env steps, ramp of stairs_sole_yaw (~500 its x 24 steps)
 # Loaded soles flat (tardis 2026-11-27): in mc_mujoco slot 18 lands with 0.3 deg of sole roll and rests flat (0.1);
 # slots 24/25 land at 5.5-6.4 deg, rest at 1.3-3.5 (the robot logs agree: 4.6-5.6 / 2-4), gimpCT 11000 4.1 / 1.3-1.8.
 SOLEFLAT_DEAD_R = math.radians(float(_env("SOLEFLAT_DEAD_R", "0.5")))  # free sole roll, rad
 SOLEFLAT_DEAD_P = math.radians(float(_env("SOLEFLAT_DEAD_P", "2.0")))  # free sole pitch (heel strike, toe-off), rad
 SOLEFLAT_STD = math.radians(float(_env("SOLEFLAT_STD", "2.0")))  # rad
+SOLEFLAT_LEAD = _env("SOLEFLAT_LEAD", "0") == "1"  # bill only the more loaded sole: the trailing toe pivot of a climb cost 1550/s
 SOLEFLAT_LOAD_ST = float(_env("SOLEFLAT_LOAD_ST", "0.1"))  # BW fraction from which a sole on stair tiles is billed: stairs need
 # the trailing toe pivot (34 deg climbing) and a toe-first lower foot (25 deg descending) while the weight moves over
 CLIMB_FRAC = float(_env("CLIMB_FRAC", "0.5"))  # share of stair spawns that climb
@@ -173,6 +175,7 @@ PDRIFT_STD = float(_env("PDRIFT_STD", "0.10"))  # rad
 PDRIFT_ALL = _env("PDRIFT_ALL", "0") == "1"  # every joint, not only the legs: velocity actions let the arms drift too (vcurp 1000: shoulder yaw +-40 deg, head -29)
 PDRIFT_FREE_UPPER = float(_env("PDRIFT_FREE_UPPER", str(PDRIFT_FREE)))  # rad, free band for the non-leg joints under PDRIFT_ALL (arms may swing for balance: only free-arm velocity runs learned fast)
 PDRIFT_REF = _env("PDRIFT_REF", "q0")  # "stance": legs pulled to the real robot's standing posture, not q0
+PDRIFT_STAIRS = _env("PDRIFT_STAIRS", "1") == "1"  # 0: no drift cost on the flight (on_st); pose_rewards.py: the feasible stair poses cost 270-800/s
 PDRIFT_FREE_H = math.radians(float(_env("PDRIFT_FREE_H", "0")))  # deg per cm of riser added to the legs' free band on
 # stair tiles: a 10 cm descent holds the stance knee 25-30 deg past the stance for ~1 s (desc_feas.py), billed ~-80/s
 # Real RHPS1 standing posture (deg), held by the controller before arming (logs 2026-11-25 / 11-26, 0.2 deg apart;
@@ -1181,6 +1184,9 @@ def stairs_swing_knee(env) -> torch.Tensor:
   swing = fn.view(q.shape[0], 2, -1).sum(-1) <= 10.0
   on = (~st.arrived & ~st.paused & (env.episode_length_buf >= st.cmd_on))[:, None]
   r = (ex / math.radians(SWINGK_DEG)).clamp(0.0, 1.0) * (v / SWINGH_V).clamp(max=1.0) * swing * on
+  if SWINGK_PROG > 0:
+    # stalled envs earned 113 vs 62 for arrivals by marching in place at the riser
+    r = r * torch.where(st.pyr, (st.v_ema[:, 0] / SWINGK_PROG).clamp(0.0, 1.0), torch.ones_like(st.v_ema[:, 0]))[:, None]
   return _stairs_only(r.sum(-1), env)
 
 
@@ -1210,7 +1216,10 @@ def stairs_sole_flat(env) -> torch.Tensor:
   pit, rol = _foot_tilt(env)
   e = (torch.relu(rol.abs() - SOLEFLAT_DEAD_R) / SOLEFLAT_STD) ** 2 + (torch.relu(pit.abs() - SOLEFLAT_DEAD_P) / SOLEFLAT_STD) ** 2
   thr = torch.where(st.pyr, SOLEFLAT_LOAD_ST, 0.1)[:, None] * BW
-  return _stairs_only((e * (st.load > thr)).sum(-1), env)
+  on = st.load > thr
+  if SOLEFLAT_LEAD:
+    on = on & (st.load >= st.load.flip(-1))
+  return _stairs_only((e * on).sum(-1), env)
 
 
 def stairs_headhold(env) -> torch.Tensor:
@@ -1338,7 +1347,10 @@ def stairs_posture_drift(env) -> torch.Tensor:
     h_cm = 100 * (H_RANGE[0] + lvl / max(ROWS - 1, 1) * (H_RANGE[1] - H_RANGE[0])) * env._stairs.pyr
     free = free + (PDRIFT_FREE_H * h_cm)[:, None] * env._pd_leg[None]
   e = torch.relu(d.abs() - free) / PDRIFT_STD
-  return (e**2).sum(-1)
+  r = (e**2).sum(-1)
+  if not PDRIFT_STAIRS:
+    r = r * ~env._stairs.on_st.bool()
+  return r
 
 
 def stairs_vrate(env) -> torch.Tensor:

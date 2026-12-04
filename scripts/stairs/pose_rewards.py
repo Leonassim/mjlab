@@ -46,6 +46,7 @@ terrain.terrain_types[:] = col
 terrain.env_origins[:] = terrain.terrain_origins[lv, col]
 st.kind[:] = 1
 st.is_stairs = st.kind > 0
+st.pyr = st.is_stairs.clone()
 st.tread[:] = cfg.commands["motion"].stairs_treads[col]
 st.nsteps[:] = ST.NSTEPS
 want = torch.tensor([c[2].startswith("climb") for c in cells])
@@ -148,6 +149,7 @@ for k in range(K):
     acc += rm.term_rewards.cpu() / u.step_dt
     n += 1
 acc /= n
+print("on_st", st.on_st.int().tolist(), "load", [[round(float(x)) for x in r] for r in st.load], "pyr", st.pyr.int().tolist())
 drift = (robot.data.root_link_pos_w[:, 2] - z_start).abs()
 print(f"HOLD={HOLD} {HOLD_T}s, pelvis z drift max {100 * float(drift.max()):.1f} cm; rates /s, last half")
 for i, l in enumerate(lvls):
