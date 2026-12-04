@@ -112,9 +112,10 @@ for _ in range(int(T / u.step_dt)):
   ret += rm.term_rewards.cpu() * alive[:, None]  # step reward (weight x value x dt), the step that falls included
   alive &= ~u.termination_manager.terminated.cpu()
   arrived |= st.arrived.cpu() & alive
+never = (st.cmd_on.cpu() >= int(T / u.step_dt))  # standing envs: the command never came on
 envs = []
 for i in range(u.num_envs):
-  o = "fall" if not alive[i] else ("arrived" if arrived[i] else "stall")
+  o = "fall" if not alive[i] else ("arrived" if arrived[i] else ("told_to_stand" if bool(never[i]) else "stall"))
   mode = "flat" if i >= NST else ("climb" if want[i] else "descend")
   envs.append({"lv": int(lv[i]), "mode": mode, "out": o, "ret": ret[i].tolist(), "tot": float(ret[i].sum())})
 json.dump({"ckpt": f"{ckdir}/{ck}", "names": names, "envs": envs}, open(out, "w"))
