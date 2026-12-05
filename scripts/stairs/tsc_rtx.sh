@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # [NUM_ENVS=1792] tsc_rtx.sh <seed> [tag=tSc] [recipe=tSc.env] [resumed tag=<tag>2]: rtx4080 variant of tsc_auto.sh (GPU shared with another run, so 1792 envs and the handoff kills
 # the tSc process by its own PID, not by cwd). tSc from scratch, then at model_3000 resume as tSc2 with entropy 0 and
-# a fixed lr 1e-4; starts level_watch on tSc2 and logs the run dirs to docs/coordination/rtx4080.md.
+# a fixed lr 1e-4, deletes the pre-handoff run; starts level_watch on tSc2 and logs the run dirs to docs/coordination/rtx4080.md.
 set -u
 N=${NUM_ENVS:-1792}; SEED=$1; T=${2:-tSc}; E=${3:-tSc.env}; T2=${4:-${T}2}; source "$(dirname "${BASH_SOURCE[0]}")/common.sh"; cd "$REPO"
 NUM_ENVS=$N SEED=$SEED STAIRS_ENV=$S/$E bash $S/train_s50.sh $T
@@ -19,5 +19,6 @@ sleep 120; D2=$(grep -m1 -oE "20[0-9]{2}-[0-9]{2}-[0-9]{2}_[0-9-]+" $RUNS/$T2.lo
 ( flock 9; git pull -q --rebase origin main
   echo "- $(date '+%F %H:%M') $T2 ($T resumed at 3000, entropy 0, fixed lr 1e-4, seed $SEED): run $D2." >> docs/coordination/rtx4080.md
   git add docs/coordination/rtx4080.md && git commit -qm "Coordination: $T2 handoff on rtx4080" && git push -q origin main ) 9>$RUNS/git.lock
+bash $S/run_cleanup.sh $RUNS/$T.log $D   # pre-handoff run: model_3000 already loaded
 nohup $S/level_watch.sh $T2 $D2 $E 3500 60000 > $RUNS/level_watch_$T2.out 2>&1 &
 echo "$T2 running in $D2"
