@@ -5,6 +5,7 @@
 #   QUALITY  <label>       q_audit + footholds over those 12 logs
 #   RELBENCH <label>_hi    6 runs 5-6 cm, 60 s
 #   RELBENCH <label>_offp / _offm   2 runs each at 4 cm, stairs declared 3 cm too far / too close (wrong map)
+#   RELBENCH <label>_off1p / _off1m 2 runs each at 5-6 cm, map 1 cm off (the target uncertainty)
 #   OMNI     <label>       flat: side +-, yaw +-, back, then stop
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ONNX=$1; LAB=$2; OUT=$3
@@ -19,6 +20,8 @@ rm -f "${LG[@]}"
 DUR=60 HS="0.05 0.06" VSTS="2.0 3.0 4.0" bash "$S/relbench.sh" "$ONNX" ${LAB}_hi 2>&1 | grep RELBENCH >> "$OUT"
 RLQP_STAIRS_DX=0.03 DUR=60 HS=0.04 VSTS="2.0 3.0" bash "$S/relbench.sh" "$ONNX" ${LAB}_offp 2>&1 | grep RELBENCH >> "$OUT"
 RLQP_STAIRS_DX=-0.03 DUR=60 HS=0.04 VSTS="2.0 3.0" bash "$S/relbench.sh" "$ONNX" ${LAB}_offm 2>&1 | grep RELBENCH >> "$OUT"
+RLQP_STAIRS_DX=0.01 DUR=60 HS="0.05 0.06" VSTS="2.0" bash "$S/relbench.sh" "$ONNX" ${LAB}_off1p 2>&1 | grep RELBENCH >> "$OUT"
+RLQP_STAIRS_DX=-0.01 DUR=60 HS="0.05 0.06" VSTS="2.0" bash "$S/relbench.sh" "$ONNX" ${LAB}_off1m 2>&1 | grep RELBENCH >> "$OUT"
 L=$(cd "$S" && RLQP_BENCH_VEL_SEQ="4 0 0.15 0; 4 0 -0.15 0; 4 0 0 0.3; 4 0 0 -0.3; 4 -0.15 0 0; 5 0 0 0" \
     RLQP_BENCH_POLICY_PATH=$ONNX VST=2.0 bash headless.sh 0.002 0 32 2>/dev/null | tail -1)
 [ -f "$L" ] && echo "OMNI $(/home/lmoussafir/mjlab-rhps1/.venv/bin/python "$S/mcm_omni.py" "$L" "$LAB")" >> "$OUT" && rm -f "$L"
