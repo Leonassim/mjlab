@@ -1,0 +1,1 @@
+tVS 41000 (run 2026-12-08_00-25-31), recipe tVS.env.  level 3.2119 step 0.0346 climb 0.5526 descend 0.2576
