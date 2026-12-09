@@ -1974,7 +1974,7 @@ def uncertain_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
   ny = h.shape[1] // nx
   st = getattr(env, "_scan_unc", None)
   if st is None:
-    st = env._scan_unc = {"p": torch.zeros(n, 4, device=dev), "c0": env.common_step_counter}
+    st = env._scan_unc = {"p": torch.zeros(n, 4, device=dev), "c0": env.common_step_counter, "first": True}
     ys, xs = torch.meshgrid(torch.linspace(-1, 1, ny, device=dev), torch.linspace(-1, 1, nx, device=dev), indexing="ij")
     st["xy"] = torch.stack((xs * (nx - 1) * SCAN_RES / 2, ys * (ny - 1) * SCAN_RES / 2), -1)  # (ny, nx, 2) m
     st["half"] = torch.tensor([(nx - 1) * SCAN_RES / 2, (ny - 1) * SCAN_RES / 2], device=dev)
@@ -1983,7 +1983,7 @@ def uncertain_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
       st["fp"] = torch.rand(n, _FIELD_M, device=dev) * 2 * math.pi
       st["fa"] = torch.zeros(n, device=dev)
   r = 1.0 if SCAN_UNC_RAMP <= 0 else min(1.0, (env.common_step_counter - st["c0"]) / SCAN_UNC_RAMP)
-  new = env.episode_length_buf == 0
+  new = (env.episode_length_buf == 0) | st.pop("first", False)
   if new.any():
     k = int(new.sum())
     u = torch.rand(k, 4, device=dev) * 2 - 1
