@@ -1960,6 +1960,11 @@ SCAN_DX = float(_env("SCAN_DX", "0"))
 SCAN_DYAW = math.radians(float(_env("SCAN_DYAW", "0")))
 SCAN_DZ = float(_env("SCAN_DZ", "0"))
 SCAN_UNC_RAMP = int(_env("SCAN_UNC_RAMP", "0"))
+# Map error as the onboard map makes it (vismoke on tVS: |err| 1.2-1.7 cm, 3-14 % of cells > 3 cm, persistent): a
+# smooth random field fixed to the ground, std SCAN_FIELD m, correlation length SCAN_FIELD_L m, new each episode.
+SCAN_FIELD = float(_env("SCAN_FIELD", "0"))
+SCAN_FIELD_L = float(_env("SCAN_FIELD_L", "0.25"))
+_FIELD_M = 16
 
 
 def uncertain_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
@@ -1973,12 +1978,20 @@ def uncertain_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
     ys, xs = torch.meshgrid(torch.linspace(-1, 1, ny, device=dev), torch.linspace(-1, 1, nx, device=dev), indexing="ij")
     st["xy"] = torch.stack((xs * (nx - 1) * SCAN_RES / 2, ys * (ny - 1) * SCAN_RES / 2), -1)  # (ny, nx, 2) m
     st["half"] = torch.tensor([(nx - 1) * SCAN_RES / 2, (ny - 1) * SCAN_RES / 2], device=dev)
+    if SCAN_FIELD > 0:
+      st["fk"] = torch.randn(n, _FIELD_M, 2, device=dev) / SCAN_FIELD_L
+      st["fp"] = torch.rand(n, _FIELD_M, device=dev) * 2 * math.pi
+      st["fa"] = torch.zeros(n, device=dev)
   r = 1.0 if SCAN_UNC_RAMP <= 0 else min(1.0, (env.common_step_counter - st["c0"]) / SCAN_UNC_RAMP)
   new = env.episode_length_buf == 0
   if new.any():
     k = int(new.sum())
     u = torch.rand(k, 4, device=dev) * 2 - 1
     st["p"][new] = u * torch.tensor([SCAN_DX, SCAN_DX, SCAN_DYAW, SCAN_DZ], device=dev) * r
+    if SCAN_FIELD > 0:
+      st["fk"][new] = torch.randn(k, _FIELD_M, 2, device=dev) / SCAN_FIELD_L
+      st["fp"][new] = torch.rand(k, _FIELD_M, device=dev) * 2 * math.pi
+      st["fa"][new] = SCAN_FIELD * r
   p = st["p"]
   c, s_ = torch.cos(p[:, 2]), torch.sin(p[:, 2])
   x, y = st["xy"][..., 0][None], st["xy"][..., 1][None]
@@ -1988,7 +2001,12 @@ def uncertain_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
   grid = torch.stack((sx / st["half"][0], sy / st["half"][1]), -1)
   img = torch.nn.functional.grid_sample(h.view(n, 1, ny, nx), grid, mode="bilinear", padding_mode="border",
                                         align_corners=True)
-  return img.view(n, -1) + p[:, 3:4]
+  out = img.view(n, -1) + p[:, 3:4]
+  if SCAN_FIELD > 0:  # height reads pelvis - terrain: a terrain error e reads as -e
+    xy = env.scene[sensor_name].data.hit_pos_w[..., :2]  # (n, rays, 2) world
+    ph = torch.einsum("nrd,nmd->nrm", xy, st["fk"]) + st["fp"][:, None]
+    out = out - st["fa"][:, None] * math.sqrt(2.0 / _FIELD_M) * torch.cos(ph).sum(-1)
+  return out
 
 
 def scan_mirror_perm() -> list[int]:
@@ -2210,7 +2228,7 @@ def apply(cfg, play: bool = False) -> None:
               clip=(-1.0, 1.0))
   cfg.observations["actor"].terms["height_scan"] = ObservationTermCfg(
     **scan, noise=None if play or SCAN_NOISE == 0 else Unoise(n_min=-SCAN_NOISE, n_max=SCAN_NOISE))
-  if not play and (SCAN_DX or SCAN_DYAW or SCAN_DZ):
+  if not play and (SCAN_DX or SCAN_DYAW or SCAN_DZ or SCAN_FIELD):
     cfg.observations["actor"].terms["height_scan"].func = uncertain_scan
   from mjlab.tasks.tracking.config.rhps1 import vision_map
 
