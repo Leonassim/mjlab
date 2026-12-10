@@ -162,9 +162,11 @@ buf_v = torch.zeros(BUF, NENV, n_scan, dtype=torch.bool, device=dev)
 nbuf = 0
 kb = torch.tensor(K_EDGES[1:], device=dev)
 nk = len(K_EDGES) - 1
-acc = {k: torch.zeros(len(ZONES), nb, device=dev, dtype=torch.float64)
-       for k, nb in (("k_n", nk), ("k_abs", nk), ("k_sq", nk), ("k_cal", nk), ("k_sig", nk),
-                     ("n_n", NMAX), ("n_abs", NMAX), ("n_sq", NMAX), ("n_cal", NMAX), ("n_sig", NMAX))}
+SPLITS = ("", "_stairs", "_flat")  # all envs, stair envs only, flat envs only (one json each)
+accs = {sp: {k: torch.zeros(len(ZONES), nb, device=dev, dtype=torch.float64)
+             for k, nb in (("k_n", nk), ("k_abs", nk), ("k_sq", nk), ("k_cal", nk), ("k_sig", nk),
+                           ("n_n", NMAX), ("n_abs", NMAX), ("n_sq", NMAX), ("n_cal", NMAX), ("n_sig", NMAX))}
+        for sp in SPLITS}
 falls = 0
 t0 = time.time()
 for it in range(NTRAIN + NEVAL):
@@ -203,31 +205,37 @@ for it in range(NTRAIN + NEVAL):
       sig = torch.exp(0.5 * lv) * ZS
       kbin = torch.bucketize(k_since, kb, right=True).clamp(max=nk - 1)[:, None].expand(-1, n_scan)
       nbin = n_seen.clamp(max=NMAX - 1)
-      for pre, b, nb in (("k", kbin, nk), ("n", nbin, NMAX)):
-        vf = valid.flatten()
-        flat = (zone * nb + b).flatten()[vf]
-        for name, v in (("n", torch.ones_like(err)), ("abs", err), ("sq", err ** 2),
-                        ("cal", (err < sig).float()), ("sig", sig)):
-          acc[f"{pre}_{name}"].view(-1).index_add_(0, flat, v.flatten()[vf].double())
+      stair = (u._stairs.kind > 0)[:, None]  # is_stairs also marks the flat RL envs (FLAT_RL)
+      stair = stair.expand(-1, n_scan)
+      for sp, sel in (("", valid), ("_stairs", valid & stair), ("_flat", valid & ~stair)):
+        acc = accs[sp]
+        vf = sel.flatten()
+        for pre, b, nb in (("k", kbin, nk), ("n", nbin, NMAX)):
+          flat = (zone * nb + b).flatten()[vf]
+          for name, v in (("n", torch.ones_like(err)), ("abs", err), ("sq", err ** 2),
+                          ("cal", (err < sig).float()), ("sig", sig)):
+            acc[f"{pre}_{name}"].view(-1).index_add_(0, flat, v.flatten()[vf].double())
   obs, _, dones, _ = env.step(a)
   if "stairs_fall" in u.termination_manager.active_terms:
     falls += int(u.termination_manager.get_term("stairs_fall").sum())
   k_since += 1
   reset_h(dones.bool())
 
-res = {"label": label, "student": ck_path, "envs": NENV, "train_steps": NTRAIN, "eval_steps": NEVAL,
-       "reset_p": RESET_P, "falls": falls, "zones": ZONES, "k_edges": K_EDGES[:-1], "nmax": NMAX}
-for k, v in acc.items():
-  res[k] = v.cpu().tolist()
-fits = {}
-for zi, zn in enumerate(ZONES):
-  n = acc["n_n"][zi].cpu()
-  rms = (acc["n_sq"][zi].cpu() / n.clamp(min=1)).sqrt()
-  plateau = (torch.arange(NMAX) >= 15) & (n > 100)
-  s0 = float((acc["n_sq"][zi].cpu()[plateau].sum() / n[plateau].sum()).sqrt()) if plateau.any() else float("nan")
-  s1 = math.sqrt(max(float(rms[1]) ** 2 - s0 ** 2, 0.0)) if n[1] > 100 else float("nan")
-  fits[zn] = {"sigma0_cm": 100 * s0, "sigma1_cm": 100 * s1}
-res["fits"] = fits
-with open(os.path.join(out_dir, f"gru_probe_{label}.json"), "w") as f:
-  json.dump(res, f)
-print(f"GRUPROBE {label}: falls {falls}, {time.time() - t0:.0f} s, wrote {out_dir}/gru_probe_{label}.json")
+for sp in SPLITS:
+  acc = accs[sp]
+  res = {"label": label + sp, "student": ck_path, "envs": NENV, "train_steps": NTRAIN, "eval_steps": NEVAL,
+         "reset_p": RESET_P, "falls": falls, "zones": ZONES, "k_edges": K_EDGES[:-1], "nmax": NMAX}
+  for k, v in acc.items():
+    res[k] = v.cpu().tolist()
+  fits = {}
+  for zi, zn in enumerate(ZONES):
+    n = acc["n_n"][zi].cpu()
+    rms = (acc["n_sq"][zi].cpu() / n.clamp(min=1)).sqrt()
+    plateau = (torch.arange(NMAX) >= 15) & (n > 100)
+    s0 = float((acc["n_sq"][zi].cpu()[plateau].sum() / n[plateau].sum()).sqrt()) if plateau.any() else float("nan")
+    s1 = math.sqrt(max(float(rms[1]) ** 2 - s0 ** 2, 0.0)) if n[1] > 100 else float("nan")
+    fits[zn] = {"sigma0_cm": 100 * s0, "sigma1_cm": 100 * s1}
+  res["fits"] = fits
+  with open(os.path.join(out_dir, f"gru_probe_{label}{sp}.json"), "w") as f:
+    json.dump(res, f)
+  print(f"GRUPROBE {label}: falls {falls}, {time.time() - t0:.0f} s, wrote {out_dir}/gru_probe_{label}{sp}.json")
