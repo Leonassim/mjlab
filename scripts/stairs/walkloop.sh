@@ -13,8 +13,8 @@ while true; do
       grep -qx $c $DONE && continue
       echo $c >> $DONE
       L=$(RLQP_BENCH_POLICY_STEP=$ps bash scripts/stairs/walkbench.sh $PWD/$d/policy.onnx $c $OUT)
-      # A fall wakes only once the run has stood through a whole bench (from-scratch runs fall early).
-      echo "$L" | grep -q "fall none" || { grep -q "^WALK ${r}_[0-9]*: fall none" $OUT && { echo "FALL $L"; exit 0; }; continue; }
+      # A fall wakes only once the run has walked a whole bench (>= 20 swings): from-scratch runs stand, then fall.
+      echo "$L" | grep -q "fall none" || { grep -qE "^WALK ${r}_[0-9]*: fall none.* n([2-9][0-9]|[0-9]{3})( |$)" $OUT && { echo "FALL $L"; exit 0; }; continue; }
       V=$(.venv/bin/python scripts/stairs/walk_verdict.py $OUT $r 2>&1) && [ -n "$V" ] && { echo "$V"; exit 0; }
     done
   done
