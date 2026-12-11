@@ -12,8 +12,8 @@ stairs_env "${STAIRS_ENV:-}"   # STAIRS_ENV: another recipe file (default s50e.e
 export RHPS1_STAIRS_LVL_FILE=$RUNS/${TAG}_lvl.pt
 RESUME=(); ENT=${ENT_COEF:-0.0}  # resume: ENT_COEF honoured too (velocity runs need 0.0005; default 0 as s50e)
 if [ -z "$LR" ]; then
-  export RHPS1_STAIRS_LAND_RAMP_OFF=0 RHPS1_STAIRS_APPROACH_OFF=0 RHPS1_STAIRS_BWC_RAMP=72000 \
-    RHPS1_STAIRS_SAT_T0=1.0 RHPS1_STAIRS_SAT_RAMP=72000
+  export RHPS1_STAIRS_LAND_RAMP_OFF=0 RHPS1_STAIRS_APPROACH_OFF=0 RHPS1_STAIRS_BWC_RAMP=${RAMP:-72000} \
+    RHPS1_STAIRS_SAT_T0=1.0 RHPS1_STAIRS_SAT_RAMP=${RAMP:-72000}  # RAMP: env steps (x4 at 200 Hz)
   rm -f "$RHPS1_STAIRS_LVL_FILE"; ENT=${ENT_COEF:-0.002}  # ENT_COEF=0: s50e lesson (std 1.0 -> 1.75 at 0.002)
 else
   RESUME=(--agent.resume True --agent.load-run "$LR" --agent.load-checkpoint "$LC")
