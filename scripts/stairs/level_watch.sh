@@ -6,7 +6,7 @@
 # iterations: the last checkpoint is <n>999, never a multiple of 500), push that last checkpoint and
 # clean the run (run_cleanup.sh: keeps only that checkpoint, for a resume). Exits after <stop_it>.
 set -u
-TAG=$1; RUN=$2; ENVF=$3; IT=$4; STOP=$5
+TAG=$1; RUN=$2; ENVF=$3; IT=$4; STOP=$5; EVERY=${PUSH_EVERY:-1000}  # PUSH_EVERY: ONNX push period (its)
 REPO=$HOME/mjlab-rhps1; cd "$REPO"
 R=logs/rsl_rl/rhps1_tracking/$RUN; LOG=logs/stairs_runs/$TAG.log; OUT=logs/stairs_runs/levels.txt
 m() { tac "$LOG" | grep -m1 "$1" | grep -oE "[0-9.]+$"; }
@@ -35,7 +35,7 @@ while [ "$IT" -le "$STOP" ]; do
   done
   sleep 20
   echo "LVL ${TAG}_$IT: level $(m 'stairs_levels/level:') step $(m 'step_height:') climb $(m 'arrival_climb:') descend $(m 'arrival_descend:')" >> "$OUT"
-  if [ $((IT % 1000)) = 0 ]; then
+  if [ $((IT % EVERY)) = 0 ]; then
     push "$IT"
     ls -1v "$R"/model_*.pt | head -n -2 | xargs -r rm -f
   fi
