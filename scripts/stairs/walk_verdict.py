@@ -29,6 +29,9 @@ LIM = {  # name: (regex on the WALK line, test, label)
 
 
 def judge(line):
+  m = re.search(r"lift med \S+ p10 \S+cm n(\d+)", line)
+  if not m or int(m.group(1)) < 20:  # standing or shuffling: dynamics are trivially calm, never a BEST
+    return ["nowalk"] + list(LIM)
   fails = []
   for k, (rx, f, _) in LIM.items():
     m = re.search(rx, line)
