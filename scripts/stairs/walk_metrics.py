@@ -4,6 +4,7 @@ Léo's criteria (2026-12-11): no jerks, feet flat (never on the edge), a minimum
   fall      pelvis z < 0.55 m or tilt > 25 deg
   torso     pelvis angular speed (IMU obs) per band 0.3-2 / 2-4 / 4-8 / 8-20 Hz, deg/s rms, walking and resting
   jerk      mean |action change| over 20 ms (rate-independent), leg joint target step p99 deg/20 ms
+  legvib    leg joint target speed in 4-12 Hz, rms over swing and over stance samples, deg/s
   lift      per swing: peak sole height above its take-off height, median and p10, cm
   impact    landing peak Fz / body weight p90, sole vertical speed at touchdown p90 m/s
   flat      loaded sole |roll| and |pitch| p95 vs pre-arm, deg (roll = on the edge)
@@ -101,6 +102,22 @@ def bands(mask):
 
 
 bw_walk, bw_rest = bands(mv), bands(rest)
+
+# Leg target vibration: 4-12 Hz band of each leg joint's target speed, rms over that leg's swing and stance samples.
+yb = np.zeros((n, len(LEGS)))
+for a, b in segs(mv):
+  if b - a < 2 * fs:
+    continue
+  v = np.degrees(np.gradient(qt[a:b, LEGS], dt, axis=0)); v -= v.mean(0)
+  X = np.fft.rfft(v, axis=0); f = np.fft.rfftfreq(b - a, dt); X[(f < 4) | (f >= 12)] = 0
+  yb[a:b] = np.fft.irfft(X, b - a, axis=0)
+sw_v, st_v = [], []
+for j in range(2):
+  cols = slice(6 * j, 6 * j + 6)
+  air = (F[:, j] < 30) & mv
+  sw_v.append(yb[air, cols] ** 2); st_v.append(yb[~air & mv, cols] ** 2)
+rms = lambda xs: np.sqrt(np.concatenate([x.ravel() for x in xs]).mean()) if sum(x.size for x in xs) else np.nan
+legvib_sw, legvib_st = rms(sw_v), rms(st_v)
 k20 = max(1, int(round(0.02 / dt)))
 da = np.abs(act[k20:] - act[:-k20]).mean(1); da = np.r_[np.zeros(k20), da]
 dq = np.degrees(np.abs(qt[k20:, LEGS] - qt[:-k20, LEGS])).max(1); dq = np.r_[np.zeros(k20), dq]
@@ -152,6 +169,7 @@ print(f"WALK {lab}: fall {'%.1fs' % (t[fall[0]] - t[ia]) if len(fall) else 'none
       f" | torso walk roll {fb(bw_walk[0])} pitch {fb(bw_walk[1])} yaw {fb(bw_walk[2])}"
       f" | rest roll {fb(bw_rest[0])} pitch {fb(bw_rest[1])}"
       f" | jerk dA20 {da[mv].mean():.3f} rest {da[rest].mean():.3f} legstep p99 {q10(dq[mv], .99):.2f}deg"
+      f" | legvib 4-12Hz swing {legvib_sw:.1f} stance {legvib_st:.1f}deg/s"
       f" | lift med {np.median(lifts) if len(lifts) else np.nan:.1f} p10 {q10(lifts, .1):.1f}cm n{len(lifts)}"
       f" | impact Fz/BW p90 {q10(pk, .9):.2f} vz p90 {q10(vz, .9):.2f}"
       f" | flat roll p95 {q10(np.array(rol), .95):.1f} pitch p95 {q10(np.array(pit), .95):.1f}"

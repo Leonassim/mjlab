@@ -547,32 +547,35 @@ def _slip_speed(env, sensor_name: str, body_names: tuple[str, ...]) -> "torch.Te
   return ((v + _SLIP_LEVER * w) * contact).sum(dim=-1)
 
 
-def _ankle_vibration(env, joint_names: tuple[str, ...], hp_hz: float, lp_hz: float) -> "torch.Tensor":
+def _ankle_vibration(env, joint_names: tuple[str, ...], hp_hz: float, lp_hz: float, key: str = "_vib",
+                     ramp: int = 0) -> "torch.Tensor":
   """Squared motor-side ankle speed in the drive's resonance band (2x high-pass, low-pass).
 
   Slot 17 drives the ankle roll at 4.7 Hz in stance: motor side 5-7 deg/s on the robot,
   10-12 in mc_mujoco with the drives, slot 3 1.0-1.4 in both (2026-10-28).
   """
   robot = env.scene["robot"]
-  if not hasattr(env, "_vib_ids"):
-    env._vib_ids = torch.tensor([robot.joint_names.index(n) for n in joint_names], device=env.device)
-  v = robot.data.joint_vel[:, env._vib_ids]
+  if not hasattr(env, key + "_ids"):
+    setattr(env, key + "_ids", torch.tensor([robot.joint_names.index(n) for n in joint_names], device=env.device))
+  ids = getattr(env, key + "_ids")
+  v = robot.data.joint_vel[:, ids]
   d = getattr(robot, "_rhps1_deflection_rate", None)
   if d is not None:
-    v = v + d[:, env._vib_ids]
+    v = v + d[:, ids]
   dt = env.step_dt
   a = 1.0 / (1.0 + 2.0 * math.pi * hp_hz * dt)
   b = 1.0 - math.exp(-2.0 * math.pi * lp_hz * dt)
-  if not hasattr(env, "_vib_state"):
-    env._vib_state = torch.zeros(4, *v.shape, device=env.device)
-  s = env._vib_state
+  if not hasattr(env, key + "_state"):
+    setattr(env, key + "_state", torch.zeros(4, *v.shape, device=env.device))
+  s = getattr(env, key + "_state")
   fresh = (env.episode_length_buf <= 1).unsqueeze(-1)
   x0 = torch.where(fresh, v, s[0])
   h1 = torch.where(fresh, torch.zeros_like(v), a * (s[1] + v - x0))
   h2 = torch.where(fresh, torch.zeros_like(v), a * (s[2] + h1 - s[1]))
   y = torch.where(fresh, torch.zeros_like(v), s[3] + b * (h2 - s[3]))
-  env._vib_state = torch.stack((v, h1, h2, y))
-  return (y**2).sum(dim=-1)
+  setattr(env, key + "_state", torch.stack((v, h1, h2, y)))
+  scale = min(1.0, env.common_step_counter / ramp) if ramp > 0 else 1.0  # ramp: env steps from this launch
+  return scale * (y**2).sum(dim=-1)
 
 
 def _rest_yaw_vibration(env, command_name: str, gate: float, hp_hz: float, lp_hz: float) -> "torch.Tensor":
@@ -1295,6 +1298,17 @@ def rhps1_flat_tracking_env_cfg(
       func=_ankle_vibration,
       weight=_vib_w,
       params={"joint_names": ("L_ANKLE_R", "L_ANKLE_P", "R_ANKLE_R", "R_ANKLE_P"), "hp_hz": 3.0, "lp_hz": 10.0},
+    )
+  # RHPS1_LEG_VIB_W (<0): the same band on all twelve leg joints, swing leg included (Léo 2026-12-11: the swing leg
+  # vibrates on the robot; slot 27's leg targets 12 deg/s in 4-12 Hz vs slot 18's 3).
+  _lvib_w = float(os.environ.get("RHPS1_LEG_VIB_W", "0"))
+  if _lvib_w:
+    cfg.rewards["leg_vibration"] = RewardTermCfg(
+      func=_ankle_vibration,
+      weight=_lvib_w,
+      params={"joint_names": tuple(f"{s}_{j}" for s in "LR" for j in ("CROTCH_Y", "CROTCH_R", "CROTCH_P", "KNEE_P",
+                                                                    "ANKLE_R", "ANKLE_P")),
+              "hp_hz": 3.0, "lp_hz": 10.0, "key": "_lvib", "ramp": int(os.environ.get("RHPS1_LEG_VIB_RAMP", "0"))},
     )
   _roll_w = float(os.environ.get("RHPS1_ROLL_RATE_W", "0"))
   if _roll_w:

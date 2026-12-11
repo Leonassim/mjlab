@@ -14,6 +14,7 @@ LIM = {  # name: (regex on the WALK line, test, label)
   "yaw": (r"yaw [\d.]+/([\d.]+)/([\d.]+)", lambda a, b: (float(a) ** 2 + float(b) ** 2) ** .5 <= 6.0,
           "yaw 2-8 Hz <= 6 deg/s"),
   "jerk": (r"legstep p99 ([\d.]+)deg", lambda v: float(v) <= 3.2, "leg target step p99 <= 3.2 deg/20 ms"),
+  "legvib": (r"legvib 4-12Hz swing ([\d.]+)", lambda v: float(v) <= 4.5, "swing-leg target speed 4-12 Hz <= 4.5 deg/s"),
   "lift": (r"lift med ([\d.]+) p10 ([\d.]+)cm", lambda m, p: float(m) >= 4.0 and float(p) >= 2.0,
            "lift median >= 4 cm, p10 >= 2"),
   "impact": (r"Fz/BW p90 ([\d.]+)", lambda v: float(v) <= 1.6, "landing Fz p90 <= 1.6 BW"),
