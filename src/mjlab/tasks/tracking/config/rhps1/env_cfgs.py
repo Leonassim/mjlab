@@ -548,7 +548,7 @@ def _slip_speed(env, sensor_name: str, body_names: tuple[str, ...]) -> "torch.Te
 
 
 def _ankle_vibration(env, joint_names: tuple[str, ...], hp_hz: float, lp_hz: float, key: str = "_vib",
-                     ramp: int = 0) -> "torch.Tensor":
+                     ramp: int = 0, ramp_off: int = 0) -> "torch.Tensor":
   """Squared motor-side ankle speed in the drive's resonance band (2x high-pass, low-pass).
 
   Slot 17 drives the ankle roll at 4.7 Hz in stance: motor side 5-7 deg/s on the robot,
@@ -574,7 +574,7 @@ def _ankle_vibration(env, joint_names: tuple[str, ...], hp_hz: float, lp_hz: flo
   h2 = torch.where(fresh, torch.zeros_like(v), a * (s[2] + h1 - s[1]))
   y = torch.where(fresh, torch.zeros_like(v), s[3] + b * (h2 - s[3]))
   setattr(env, key + "_state", torch.stack((v, h1, h2, y)))
-  scale = min(1.0, env.common_step_counter / ramp) if ramp > 0 else 1.0  # ramp: env steps from this launch
+  scale = min(1.0, (env.common_step_counter + ramp_off) / ramp) if ramp > 0 else 1.0  # off: steps done (resume)
   return scale * (y**2).sum(dim=-1)
 
 
@@ -1308,7 +1308,8 @@ def rhps1_flat_tracking_env_cfg(
       weight=_lvib_w,
       params={"joint_names": tuple(f"{s}_{j}" for s in "LR" for j in ("CROTCH_Y", "CROTCH_R", "CROTCH_P", "KNEE_P",
                                                                     "ANKLE_R", "ANKLE_P")),
-              "hp_hz": 3.0, "lp_hz": 10.0, "key": "_lvib", "ramp": int(os.environ.get("RHPS1_LEG_VIB_RAMP", "0"))},
+              "hp_hz": 3.0, "lp_hz": 10.0, "key": "_lvib", "ramp": int(os.environ.get("RHPS1_LEG_VIB_RAMP", "0")),
+              "ramp_off": int(os.environ.get("RHPS1_LEG_VIB_RAMP_OFF", "0"))},
     )
   _roll_w = float(os.environ.get("RHPS1_ROLL_RATE_W", "0"))
   if _roll_w:
