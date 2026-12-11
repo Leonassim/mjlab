@@ -130,7 +130,10 @@ vel = np.gradient(pos[:, :2], dt, axis=0)
 vh = np.stack([np.cos(yaw) * vel[:, 0] + np.sin(yaw) * vel[:, 1], -np.sin(yaw) * vel[:, 0] + np.cos(yaw) * vel[:, 1],
                np.gradient(np.unwrap(yaw), dt)], 1)
 trk = []
-for a, b in segs(mv):
+chg = np.r_[False, np.any(np.diff(vc, axis=0) != 0, axis=1)]
+for a0, b0 in segs(mv):
+ cuts = [a0] + [i for i in range(a0 + 1, b0) if chg[i]] + [b0]
+ for a, b in zip(cuts[:-1], cuts[1:]):
   a2 = a + int(1.5 * fs)
   if b - a2 < fs:
     continue

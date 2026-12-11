@@ -1,22 +1,27 @@
 """walk_verdict.py <walk.txt> <run>: criteria pass/fail per WALK line of <run>; prints a line (waking walkloop.sh)
 when the newest checkpoint passes more criteria than every earlier one, or passes them all.
-Thresholds: slot 18 in walkbench.sh (mc_mujoco, 2026-12-11) and Léo's criteria."""
+Thresholds: slot 18 in walkbench.sh (mc_mujoco, 2026-12-11: roll 4.2, pitch 2.7, yaw 4.5, step 3.0, lift 4.0/1.9,\nimpact 1.56, flat 2.6/1.0) and Léo's criteria."""
 
 import re
 import sys
 
 LIM = {  # name: (regex on the WALK line, test, label)
   "fall": (r"fall (\S+)", lambda v: v == "none", "no fall"),
-  "roll": (r"torso walk roll [\d.]+/([\d.]+)/([\d.]+)", lambda a, b: (float(a) ** 2 + float(b) ** 2) ** .5 <= 4.0,
-           "roll 2-8 Hz <= 4 deg/s"),
-  "pitch": (r"pitch [\d.]+/([\d.]+)/([\d.]+)", lambda a, b: (float(a) ** 2 + float(b) ** 2) ** .5 <= 3.5,
-            "pitch 2-8 Hz <= 3.5 deg/s"),
+  "roll": (r"torso walk roll [\d.]+/([\d.]+)/([\d.]+)", lambda a, b: (float(a) ** 2 + float(b) ** 2) ** .5 <= 4.5,
+           "roll 2-8 Hz <= 4.5 deg/s"),
+  "pitch": (r"walk roll \S+ pitch [\d.]+/([\d.]+)/([\d.]+)", lambda a, b: (float(a) ** 2 + float(b) ** 2) ** .5 <= 3.0,
+            "pitch 2-8 Hz <= 3 deg/s"),
+  "yaw": (r"yaw [\d.]+/([\d.]+)/([\d.]+)", lambda a, b: (float(a) ** 2 + float(b) ** 2) ** .5 <= 6.0,
+          "yaw 2-8 Hz <= 6 deg/s"),
   "jerk": (r"legstep p99 ([\d.]+)deg", lambda v: float(v) <= 3.2, "leg target step p99 <= 3.2 deg/20 ms"),
-  "lift": (r"lift med ([\d.]+) p10 ([\d.]+)cm", lambda m, p: float(m) >= 4.0 and float(p) >= 2.5,
-           "lift median >= 4 cm, p10 >= 2.5"),
+  "lift": (r"lift med ([\d.]+) p10 ([\d.]+)cm", lambda m, p: float(m) >= 4.0 and float(p) >= 2.0,
+           "lift median >= 4 cm, p10 >= 2"),
   "impact": (r"Fz/BW p90 ([\d.]+)", lambda v: float(v) <= 1.6, "landing Fz p90 <= 1.6 BW"),
   "flat": (r"flat roll p95 ([\d.]+) pitch p95 ([\d.]+)", lambda r, p: float(r) <= 3.0 and float(p) <= 3.0,
            "loaded sole roll/pitch p95 <= 3 deg"),
+  "track": (r"track (.*?) \|", lambda v: all(abs(float(r)) >= {"x": .6, "y": .3, "z": .5}[a[0]]
+                                               and float(r) > 0 for a, r in (x.split(":") for x in v.split())),
+            "speed ratio x >= 0.6, y >= 0.3, yaw >= 0.5"),
   "stop": (r"stop drift ([\d.]+)cm", lambda v: float(v) <= 2.0, "stop drift <= 2 cm"),
 }
 
