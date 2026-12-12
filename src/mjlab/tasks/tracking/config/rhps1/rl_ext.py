@@ -251,7 +251,7 @@ class _TargetVibration:
     self.z = torch.zeros(len(self.sos), 2, 2, n, len(cols), device=u.device)
     self.fresh = torch.ones(n, dtype=torch.bool, device=u.device)
     self.steps = self.n = 0
-    self.mean_sq = self.cost_sum = 0.0
+    self.mean_sq = self.cost_sum = self.med = 0.0
 
   def filt(self, a: torch.Tensor, mu: torch.Tensor) -> torch.Tensor:
     """Band-passed target speed (rad/s) of the sampled actions and of their noise, (2, envs, joints)."""
@@ -276,7 +276,9 @@ class _TargetVibration:
     self.steps += 1
     r = min(1.0, self.steps / self.ramp) if self.ramp > 0 else 1.0
     c = r * self.weight * self.dt * (y[0] ** 2 - y[1] ** 2).sum(-1)
-    self.mean_sq += float(((y[0] - y[1]) ** 2).mean())
+    e = ((y[0] - y[1]) ** 2).mean(-1)
+    self.mean_sq += float(e.mean())
+    self.med += float(e.median())  # the typical env: pushes, falls and resets dominate the mean
     self.cost_sum += float(c.mean()) / self.dt
     self.n += 1
     return c
@@ -339,8 +341,9 @@ class RHPS1PPO(_PPO):
     loss = super().update()
     if self._tvib is not None and self._tvib.n:
       loss["target_vib_deg_s"] = (self._tvib.mean_sq / self._tvib.n) ** 0.5 * 57.2958
+      loss["target_vib_median_deg_s"] = (self._tvib.med / self._tvib.n) ** 0.5 * 57.2958
       loss["target_vib_cost_per_s"] = self._tvib.cost_sum / self._tvib.n
-      self._tvib.mean_sq = self._tvib.cost_sum = 0.0
+      self._tvib.mean_sq = self._tvib.cost_sum = self._tvib.med = 0.0
       self._tvib.n = 0
     if isinstance(self.symmetry, _BoundLoss) and self.symmetry.n:
       loss["action_bound"] = self.symmetry.sum / self.symmetry.n
