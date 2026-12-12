@@ -1,6 +1,7 @@
 """Script to train RL agent with RSL-RL."""
 
 import logging
+import math
 import os
 import sys
 from dataclasses import asdict, dataclass, field
@@ -8,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal, cast
 
+import torch
 import tyro
 
 from mjlab.envs import ManagerBasedRlEnv, ManagerBasedRlEnvCfg
@@ -175,6 +177,17 @@ def run_train(task_id: str, cfg: TrainConfig, log_dir: Path) -> None:
     # changed) and optimizer.
     actor_only = os.environ.get("MJLAB_LOAD_ACTOR_ONLY") == "1"
     runner.load(str(resume_path), load_cfg={"actor": True} if actor_only else None)
+    # MJLAB_RESUME_STD: floor on the resumed action std (ENT_COEF 0 lets it collapse,
+    # wkvlh sat at 0.167 and never explored a higher swing).
+    std_floor = float(os.environ.get("MJLAB_RESUME_STD", "0"))
+    if std_floor > 0:
+      dist = runner.alg.actor.distribution
+      with torch.no_grad():
+        if dist.std_type == "scalar":
+          dist.std_param.clamp_(min=std_floor)
+        else:
+          dist.log_std_param.clamp_(min=math.log(std_floor))
+      print(f"[INFO]: action std floored at {std_floor}")
 
   # MJLAB_CRITIC_WARMUP=N: the actor is frozen for the first N updates, so a fresh
   # critic's noise does not reach it (one such update broke a resumed walker). The
