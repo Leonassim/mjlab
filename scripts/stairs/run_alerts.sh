@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run_alerts.sh <tag>:<first_it> ...: wait until one of the walk_plan.md alerts holds (means over the last 200 its), print
 # it and exit: crash/NaN, mean episode length < 70 % of its value at first_it+100..200, stairs_fall > 10 % of the episode
-# ends, action std > 1.5. Also: ONNX push failure, disk > 97 %, end of level_watch (= end of the run).
+# ends (over 534 its: time-outs come in waves every 6400 steps = 267 its at 200 Hz), action std > 1.5. Also: ONNX push failure, disk > 97 %, end of level_watch (= end of the run).
 cd "$HOME/mjlab-rhps1" || exit 1
 while true; do
   for a in "$@"; do
@@ -14,8 +14,9 @@ while true; do
       /Mean episode length/ { e[it] = $NF; if (it >= i0+100 && it < i0+200) { b += $NF; nb++ } }
       /Mean action std/ { s[it] = $NF }
       /Episode_Termination\// { t[it] += $NF; if (/stairs_fall/) f[it] = $NF }
-      END { if (it < i0+400) exit
-        for (i = it-200; i < it; i++) { E += e[i]; S += s[i]; F += f[i]; Z += t[i] }
+      END { if (it < i0+640) exit
+        for (i = it-200; i < it; i++) { E += e[i]; S += s[i] }
+        for (i = it-534; i < it; i++) { F += f[i]; Z += t[i] }
         if (nb && E/200 < 0.7*b/nb) printf "episode length %.0f (start %.0f) ", E/200, b/nb
         if (Z && F/Z > 0.1) printf "stairs_fall %.0f %% of ends ", 100*F/Z
         if (S/200 > 1.5) printf "std %.2f ", S/200 }' "$L")
