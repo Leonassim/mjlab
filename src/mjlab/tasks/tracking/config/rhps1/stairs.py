@@ -88,6 +88,7 @@ STEP_MIN_H = float(_env("STEP_MIN_H", "0.03"))  # m, sole rise for stairs_step t
 STEP_T0 = float(_env("STEP_T0", "0.2"))  # s, swing time below which stairs_step pays nothing
 INPL_D = float(_env("INPL_D", "0.03"))  # m, a landing closer than this to the foot's previous one is in place
 SWINGH_H = float(_env("SWINGH_H", "0.06"))  # m, stairs_swing_h saturates at this sole height
+SWINGH_TRK = _env("SWINGH_TRK", "0") == "1"  # swing height paid in proportion to the command tracking (stairs_otrack)
 SWINGH_V = float(_env("SWINGH_V", "0.2"))  # m/s, foot speed for full stairs_swing_h pay
 SWINGK_DEG = float(_env("SWINGK_DEG", "20"))  # deg, stairs_swing_knee saturates at this swing-over-stance flexion
 SWINGK_PROG = float(_env("SWINGK_PROG", "0"))  # m/s: stairs_swing_knee scaled by forward speed on stair tiles, full at this
@@ -1165,7 +1166,11 @@ def stairs_swing_h(env) -> torch.Tensor:
   swing = fn.view(fp.shape[0], 2, -1).sum(-1) <= 10.0
   on = (~st.arrived & ~st.paused & (env.episode_length_buf >= st.cmd_on))[:, None]
   r = (h / SWINGH_H).clamp(0.0, 1.0) * (v / SWINGH_V).clamp(max=1.0) * swing * on
-  return _stairs_only(r.sum(-1), env)
+  r = r.sum(-1)
+  if SWINGH_TRK:
+    # wkvlw/wkvlp lifted 5-6 cm whatever the command: otrack fell from 17 to 4/s, yaw from 0.95 to 0.3 of it.
+    r = r * torch.where(st.oseq, stairs_otrack(env), torch.ones_like(r))
+  return _stairs_only(r, env)
 
 
 def stairs_swing_knee(env) -> torch.Tensor:
