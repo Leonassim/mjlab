@@ -578,6 +578,27 @@ def _ankle_vibration(env, joint_names: tuple[str, ...], hp_hz: float, lp_hz: flo
   return scale * (y**2).sum(dim=-1)
 
 
+def _torso_vibration(env, lo: float, hi: float, ramp: int = 0) -> "torch.Tensor":
+  """Squared pelvis angular rate (roll, pitch, yaw, rad/s) in lo..hi Hz, Butterworth band-pass as walk_metrics.py's
+  2-8 Hz torso bands (Léo: the torso must not oscillate while walking). Turning on command is below the band."""
+  v = env.scene["robot"].data.root_link_ang_vel_b
+  if not hasattr(env, "_tvb_sos"):
+    from scipy.signal import butter
+
+    env._tvb_sos = butter(2, (lo, hi), "bandpass", fs=1.0 / env.step_dt, output="sos").tolist()
+    env._tvb_z = torch.zeros(len(env._tvb_sos), 2, *v.shape, device=env.device)
+  z = torch.where((env.episode_length_buf <= 1)[None, None, :, None], torch.zeros_like(env._tvb_z), env._tvb_z)
+  y = v
+  for k, (b0, b1, b2, _, a1, a2) in enumerate(env._tvb_sos):
+    out = b0 * y + z[k, 0]
+    z[k, 0] = b1 * y - a1 * out + z[k, 1]
+    z[k, 1] = b2 * y - a2 * out
+    y = out
+  env._tvb_z = z
+  scale = min(1.0, env.common_step_counter / ramp) if ramp > 0 else 1.0
+  return scale * (y**2).sum(dim=-1)
+
+
 def _rest_yaw_vibration(env, command_name: str, gate: float, hp_hz: float, lp_hz: float) -> "torch.Tensor":
   """Squared pelvis yaw rate in hp_hz..lp_hz (2x high-pass, low-pass), while the reference
   is still (its rms body rate below `gate`, see _still_when_reference_still).
@@ -1310,6 +1331,13 @@ def rhps1_flat_tracking_env_cfg(
                                                                     "ANKLE_R", "ANKLE_P")),
               "hp_hz": 3.0, "lp_hz": 10.0, "key": "_lvib", "ramp": int(os.environ.get("RHPS1_LEG_VIB_RAMP", "0")),
               "ramp_off": int(os.environ.get("RHPS1_LEG_VIB_RAMP_OFF", "0"))},
+    )
+  # RHPS1_TORSO_VIB_W (<0): pelvis angular rate in 2-8 Hz.
+  _tv_w = float(os.environ.get("RHPS1_TORSO_VIB_W", "0"))
+  if _tv_w:
+    cfg.rewards["torso_vibration"] = RewardTermCfg(
+      func=_torso_vibration, weight=_tv_w,
+      params={"lo": 2.0, "hi": 8.0, "ramp": int(os.environ.get("RHPS1_TORSO_VIB_RAMP", "0"))},
     )
   _roll_w = float(os.environ.get("RHPS1_ROLL_RATE_W", "0"))
   if _roll_w:
