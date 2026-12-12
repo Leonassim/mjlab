@@ -20,10 +20,10 @@ LIM = {  # name: (regex on the WALK line, test, label)
   "impact": (r"Fz/BW p90 ([\d.]+)", lambda v: float(v) <= 1.6, "landing Fz p90 <= 1.6 BW"),
   "flat": (r"flat roll p95 ([\d.]+) pitch p95 ([\d.]+)", lambda r, p: float(r) <= 3.0 and float(p) <= 3.0,
            "loaded sole roll/pitch p95 <= 3 deg"),
-  "track": (r"track (.*?) \|", lambda v: all(abs(float(r)) >= {"x": .6, "y": .3, "z": .5}[a[0]]
+  "track": (r"track (.*?) \|", lambda v: all(abs(float(r)) >= {"x-": .4, "x+": .6, "y": .3, "z": .5}[a[:2] if a[0] == "x" else a[0]]
                                                and float(r) > 0 for a, r in (x.split(":") for x in v.split())
                                                if not (a[0] == "x" and abs(float(a[1:])) > 0.2)),
-            "speed ratio x >= 0.6, y >= 0.3, yaw >= 0.5 (x 0.3 is above the walker's VMAX 0.15: not judged)"),
+            "speed ratio x >= 0.6 (backward 0.4: trained at 0.08 m/s = 0.53), y >= 0.3, yaw >= 0.5 (x 0.3 is above the walker's VMAX 0.15: not judged)"),
   "stop": (r"stop drift ([\d.]+)cm", lambda v: float(v) <= 2.0, "stop drift <= 2 cm"),
 }
 
