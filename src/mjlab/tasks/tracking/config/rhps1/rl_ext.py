@@ -219,6 +219,69 @@ class _BoundLoss:
     return loss
 
 
+class _TargetVibration:
+  """RHPS1_TGT_VIB_W (> 0): reward cost on the leg targets' speed in RHPS1_TGT_VIB_HZ (default 4,12), the tremor itself.
+
+  action_rate charges the wkvlw20 tremor 0.004/s at 200 Hz (2026-12-13): each 5 ms step is tiny. The same band on the
+  sampled actions would mostly charge the exploration noise and collapse the std, so the noise's own energy is taken
+  out: y(a)^2 - y(a - mu)^2 = y(mu)^2 + 2 y(mu) y(noise), whose expectation and gradient are those of the mean.
+  """
+
+  def __init__(self, env, weight: float, lo: float, hi: float, ramp: int):
+    from scipy.signal import butter
+
+    u = env.unwrapped
+    self.env, self.weight, self.dt, self.ramp = u, weight, u.step_dt, ramp
+    am = u.action_manager
+    cols, scale, offset = [], [], 0
+    for name in am.active_terms:
+      term = am.get_term(name)
+      sc = torch.as_tensor(term._scale, device=u.device, dtype=torch.float32)
+      sc = sc[0] if sc.ndim == 2 else sc.expand(term.action_dim)
+      for i, n in enumerate(term.target_names):
+        if any(k in n for k in ("CROTCH", "KNEE", "ANKLE")):
+          cols.append(offset + i)
+          scale.append(sc[i])
+      offset += term.action_dim
+    self.cols = torch.tensor(cols, device=u.device)
+    self.scale = torch.stack(scale)
+    self.sos = butter(2, (lo, hi), "bandpass", fs=1.0 / self.dt, output="sos").tolist()
+    n = u.num_envs
+    self.prev = torch.zeros(2, n, len(cols), device=u.device)  # sampled, noise
+    self.z = torch.zeros(len(self.sos), 2, 2, n, len(cols), device=u.device)
+    self.fresh = torch.ones(n, dtype=torch.bool, device=u.device)
+    self.steps = self.n = 0
+    self.mean_sq = self.cost_sum = 0.0
+
+  def filt(self, a: torch.Tensor, mu: torch.Tensor) -> torch.Tensor:
+    """Band-passed target speed (rad/s) of the sampled actions and of their noise, (2, envs, joints)."""
+    x = torch.stack((a, a - mu))[..., self.cols] * self.scale
+    f = self.fresh[None, :, None]
+    y = torch.where(f, torch.zeros_like(x), (x - self.prev) / self.dt)
+    self.prev = x
+    self.z = torch.where(f, torch.zeros_like(self.z), self.z)
+    for k, (b0, b1, b2, _, a1, a2) in enumerate(self.sos):
+      out = b0 * y + self.z[k, 0]
+      self.z[k, 0] = b1 * y - a1 * out + self.z[k, 1]
+      self.z[k, 1] = b2 * y - a2 * out
+      y = out
+    return y
+
+  def cost(self, a: torch.Tensor, mu: torch.Tensor) -> torch.Tensor:
+    hold = getattr(self.env, "_action_hold_steps", None)
+    if hold is not None:
+      self.fresh = self.fresh | (self.env.episode_length_buf <= hold)  # held: the outputs are ignored
+    y = self.filt(a, mu)
+    self.fresh = torch.zeros_like(self.fresh)
+    self.steps += 1
+    r = min(1.0, self.steps / self.ramp) if self.ramp > 0 else 1.0
+    c = r * self.weight * self.dt * (y[0] ** 2 - y[1] ** 2).sum(-1)
+    self.mean_sq += float(((y[0] - y[1]) ** 2).mean())
+    self.cost_sum += float(c.mean()) / self.dt
+    self.n += 1
+    return c
+
+
 class RHPS1PPO(_PPO):
   """PPO with the optional Lipschitz gradient penalty and action-mean bound above."""
 
@@ -233,6 +296,14 @@ class RHPS1PPO(_PPO):
     bw = float(_os.environ.get("RHPS1_BOUND_W", "0"))
     if bw > 0:
       self.symmetry = _BoundLoss(self.symmetry, bw, float(_os.environ.get("RHPS1_BOUND", "8")))
+    self._tvib = None
+    vw = float(_os.environ.get("RHPS1_TGT_VIB_W", "0"))
+    if vw > 0:
+      lo, hi = (float(v) for v in _os.environ.get("RHPS1_TGT_VIB_HZ", "4,12").split(","))
+      inner = self.symmetry
+      while not hasattr(inner, "env"):
+        inner = inner.inner  # the env comes with the mirror loss (RHPS1_MIRROR=1)
+      self._tvib = _TargetVibration(inner.env, vw, lo, hi, int(_os.environ.get("RHPS1_TGT_VIB_RAMP", "0")))
     kc = float(_os.environ.get("RHPS1_KL_CLIP", "0"))
     if kc > 0:
       # Adaptive LR on the executed actions: moves of a mean past the env's clip change nothing, yet they kept
@@ -258,8 +329,19 @@ class RHPS1PPO(_PPO):
 
       self.actor.get_kl_divergence = _logged_kl
 
+  def process_env_step(self, obs, rewards, dones, extras):
+    if self._tvib is not None:
+      rewards = rewards - self._tvib.cost(self.transition.actions, self.transition.distribution_params[0])
+      self._tvib.fresh = self._tvib.fresh | (dones > 0)
+    return super().process_env_step(obs, rewards, dones, extras)
+
   def update(self):
     loss = super().update()
+    if self._tvib is not None and self._tvib.n:
+      loss["target_vib_deg_s"] = (self._tvib.mean_sq / self._tvib.n) ** 0.5 * 57.2958
+      loss["target_vib_cost_per_s"] = self._tvib.cost_sum / self._tvib.n
+      self._tvib.mean_sq = self._tvib.cost_sum = 0.0
+      self._tvib.n = 0
     if isinstance(self.symmetry, _BoundLoss) and self.symmetry.n:
       loss["action_bound"] = self.symmetry.sum / self.symmetry.n
       loss["action_bound_frac"] = self.symmetry.frac / self.symmetry.n

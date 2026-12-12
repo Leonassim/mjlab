@@ -70,6 +70,7 @@ def rhps1_tracking_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
         if float(os.environ.get("RHPS1_LIPSCHITZ_W", "0")) > 0
         or float(os.environ.get("RHPS1_BOUND_W", "0")) > 0
         or float(os.environ.get("RHPS1_KL_CLIP", "0")) > 0
+        or float(os.environ.get("RHPS1_TGT_VIB_W", "0")) > 0
         else "PPO"
       ),
     ),
