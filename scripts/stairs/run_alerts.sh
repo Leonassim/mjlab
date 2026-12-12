@@ -14,7 +14,7 @@ while true; do
       /Mean episode length/ { e[it] = $NF; if (it >= i0+100 && it < i0+200) { b += $NF; nb++ } }
       /Mean action std/ { s[it] = $NF }
       /Episode_Termination\// { t[it] += $NF; if (/stairs_fall/) f[it] = $NF }
-      END { if (it < i0+640) exit
+      END { if (it < i0+840) exit  # skip the 300 its after a resume
         for (i = it-200; i < it; i++) { E += e[i]; S += s[i] }
         for (i = it-534; i < it; i++) { F += f[i]; Z += t[i] }
         if (nb && E/200 < 0.7*b/nb) printf "episode length %.0f (start %.0f) ", E/200, b/nb
