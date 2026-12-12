@@ -5,3 +5,5 @@ checkpoints/rhps1/wkvlpu_57500
 checkpoints/rhps1/wkvlpu_58000
 checkpoints/rhps1/wkvlq_58500
 checkpoints/rhps1/wkvlq_60000
+checkpoints/rhps1/wkvlr_60500
+checkpoints/rhps1/wkvlr_61000
