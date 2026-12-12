@@ -14,7 +14,7 @@ stale() { [ -z "$(find "$1" -type f -mmin -$MIN -print -quit)" ]; }
 
 (
   flock -w 600 9 || exit 1
-  KEEP=$(grep -rhoE "checkpoints/rhps1/[A-Za-z0-9_]+" scripts src --include=*.sh --include=*.env --include=*.py | sort -u)
+  KEEP=$(grep -rhoE "checkpoints/rhps1/[A-Za-z0-9_]+" scripts src --include=*.sh --include=*.env --include=*.py --include=ckpt_keep.txt | sort -u)
   MOD=$(git ls-files -m -- checkpoints/rhps1)
   find checkpoints/rhps1 -mindepth 2 -type f \( -name '*.pt' -o -name '*.onnx' \) -mmin +$MIN | sort | while read -r f; do
     grep -qxF "$(dirname "$f")" <<< "$KEEP" && continue

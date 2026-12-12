@@ -1,0 +1,5 @@
+# Checkpoints whose local copy disk_clean.sh never drops (candidates for the robot).
+checkpoints/rhps1/wkvlpu_56500
+checkpoints/rhps1/wkvlpu_57000
+checkpoints/rhps1/wkvlpu_57500
+checkpoints/rhps1/wkvlpu_58000
