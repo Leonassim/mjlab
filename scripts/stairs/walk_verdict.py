@@ -40,8 +40,43 @@ def judge(line):
   return fails
 
 
+def num(rx, line):
+  m = re.search(rx, line)
+  return float(m.group(1)) if m and m.group(1) != "nan" else None
+
+
+def stall(rows, k=4):
+  """STALL when the last k benches (2000 its) bring nothing: lift median not +0.3 cm, swing legvib not -0.3 deg/s and
+  no fewer failed criteria than the best before them, or k standing/shuffling benches in a row (Léo 2026-12-12: no
+  run keeps going for hours while the robot does not walk). Once per k new benches (stall_<run>.txt)."""
+  if len(rows) < k + 1:
+    return None
+  state = f"logs/stairs_runs/stall_{sys.argv[2]}.txt"
+  try:
+    last = int(open(state).read())
+  except (OSError, ValueError):
+    last = 0
+  if len(rows) - last < k:
+    return None
+  old, new = rows[:-k], rows[-k:]
+  if all("nowalk" in judge(l) for l in new):
+    why = "standing or shuffling"
+  else:
+    lift = lambda ls: max([v for v in (num(r"lift med (\S+) p10", l) for l in ls) if v is not None], default=0.0)
+    vib = lambda ls: min([v for v in (num(r"legvib 4-12Hz swing (\S+) ", l) for l in ls) if v is not None], default=99.0)
+    nf = lambda ls: min(len(judge(l)) for l in ls)
+    if lift(new) >= lift(old) + 0.3 or vib(new) <= vib(old) - 0.3 or nf(new) < nf(old):
+      return None
+    why = f"lift {lift(old):.1f}->{lift(new):.1f} cm, legvib {vib(old):.1f}->{vib(new):.1f}, fails {nf(old)}->{nf(new)}"
+  open(state, "w").write(str(len(rows)))
+  return f"STALL {sys.argv[2]}: last {k} benches ({new[0].split()[1].rstrip(':')}..{new[-1].split()[1].rstrip(':')}) {why}"
+
+
 rows = [l for l in open(sys.argv[1]) if l.startswith(f"WALK {sys.argv[2]}_")]
-if rows:
+st = stall(rows) if rows else None
+if st:
+  print(st)
+elif rows:
   res = [(l.split()[1].rstrip(":"), judge(l)) for l in rows]
   name, fails = res[-1]
   best = min((len(f) for _, f in res[:-1]), default=len(LIM) + 1)

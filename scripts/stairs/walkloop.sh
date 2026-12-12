@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # walkloop.sh: walkbench.sh on every new checkpoints/rhps1/<run>_<it>/policy.onnx (git), WALK lines in
-# logs/stairs_runs/walk.txt. Exits (waking Claude) on a fall after a clean checkpoint, or when a checkpoint beats the run's best.
+# logs/stairs_runs/walk.txt. Exits (waking Claude) on a fall after a clean checkpoint, a new best, or a stall (walk_verdict).
 #   WALK_RUNS="wk200:0.005 wk50:0.02": run name and policy step (s); STEP: only iterations that are multiples of it.
 cd ~/mjlab-rhps1 || exit 1
 OUT=logs/stairs_runs/walk.txt; DONE=logs/stairs_runs/walk_done.txt; touch $OUT $DONE
