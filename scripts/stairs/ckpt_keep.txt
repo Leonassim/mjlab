@@ -9,3 +9,4 @@ checkpoints/rhps1/wkvlr_60500
 checkpoints/rhps1/wkvlr_61000
 checkpoints/rhps1/wkvlx_64500
 checkpoints/rhps1/wkvlx_65000
+checkpoints/rhps1/wkvly_67000
