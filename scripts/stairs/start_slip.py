@@ -3,6 +3,7 @@
   slip   per stance (Fz > 30 % BW, 40 ms trimmed at both ends): horizontal travel and yaw pivot of the sole point, median / p90
   start  per departure from rest, until the second foot has landed (2.5 s max): delay to the first lift-off, peak pelvis tilt
          and angular speed, false lifts (a foot unloaded but under 1 cm), travel against the command
+  first  same window: stance-foot slip and pivot, landing force, pelvis acceleration, leg target speed, first lift height
   ref    same tilt and angular speed peaks over the steady walk of the same segment (windows of the same length)
 """
 import re, sys
@@ -19,6 +20,7 @@ for j in range(2):
       s = sole[a + tr:b - tr, j, :2]
       sl.append(100 * np.linalg.norm(s - s[0], axis=1).max()); pv.append(np.ptp(fyaw[a + tr:b - tr, j]))
 W = np.linalg.norm(w, axis=1)
+vs = np.gradient(pos, dt, axis=0); km = max(1, int(.02 * fs)); vs = np.stack([np.convolve(vs[:, i], np.ones(km) / km, "same") for i in range(3)], 1)
 kk = max(1, int(.03 * fs)); W = np.convolve(W, np.ones(kk) / kk, "same")
 q = lambda x, p: np.quantile(x, p) if len(x) else np.nan
 print(f"SLIP {lab}: {q(sl, .5):.1f}/{q(sl, .9):.1f} cm, pivot {q(pv, .5):.1f}/{q(pv, .9):.1f} deg, n{len(sl)} (med/p90)")
@@ -35,6 +37,17 @@ for a, b in segs(mv):
   d = pos[a:f, :2] - pos[a, :2]
   dev = np.degrees(np.arccos(np.clip(R[a:f, 2] @ R[a, 2], -1, 1))).max()  # pelvis lean change since the rest
   al = [d @ [np.cos(y0), np.sin(y0)], d @ [-np.sin(y0), np.cos(y0)]][k] * s if k < 2 else np.zeros(1)
+  # First step: the stance foot's travel and pivot under load, both landings, the fastest 20 ms of the leg targets and of the
+  # pelvis velocity, against the steady walk of the same segment (q90 of windows of the same length).
+  st = [(100 * np.linalg.norm(sole[x + tr:y - tr, j, :2] - sole[x + tr, j, :2], axis=1).max(), np.ptp(fyaw[x + tr:y - tr, j]))
+        for j in range(2) for x, y in segs(F[a:f, j] > .3 * BW) for x, y in [(x + a, y + a)] if y - x > 2 * tr + .1 * fs]
+  ld = [F[l[1]:l[1] + int(.15 * fs), l[2]].max() / BW for l in ls if l[1] < e]
+  kz = max(1, int(.02 * fs)); dv = np.linalg.norm(vs[kz:] - vs[:-kz], axis=1) / .02; dq = np.degrees(np.abs(qt[kz:, LEGS] - qt[:-kz, LEGS])).max(1)
+  pk = lambda z_: (z_[a:f].max(), np.quantile([z_[i:i + f - a].max() for i in range(e, max(e + 1, b - (f - a)), max(1, int(.25 * fs)))], .9))
+  (ac, ac0), (tg, tg0) = pk(dv), pk(dq)
+  print(f"FIRST {lab} {'xyz'[k]}{c[k]:+.2f}: slip {max([x[0] for x in st], default=np.nan):.1f} cm pivot {max([x[1] for x in st], default=np.nan):.1f} deg"
+        f" | landing {max(ld, default=np.nan):.2f} BW | pelvis acc {ac:.1f} (walk {ac0:.1f}) m/s2 | leg target {tg:.1f} (walk {tg0:.1f}) deg/20ms"
+        f" | first lift {h[ls.index(real[0])] if real else np.nan:.1f} cm")
   print(f"START {lab} {'xyz'[k]}{c[k]:+.2f}: lift-off {(real[0][0] - a) * dt if real else np.nan:.2f}s"
         f" | tilt {tilt[a:f].max():.1f} (rest {tilt[a]:.1f}, walk {rt:.1f}) deg, change {dev:.1f} | ang speed {W[a:f].max():.0f} (walk {rw:.0f}) deg/s"
         f" | false lifts {sum(z_ < 1 for z_ in h)} | backward travel {-100 * min(0, al.min()):.1f} cm")
