@@ -1,0 +1,1 @@
+Mean of wkvlpu_57000 wkvlpu_57500 wkvlpu_58000 wkvlq_58500 wkvlq_59000 wkvlq_59500 wkvlq_60000 wkvlm_60500 wkvlm_61000 wkvlm_61500 wkvlm_62000 wkvlm_62500 wkvlm_63000 wkvlm_63500 wkvlm_64000 wkvlm_64500 wkvlm_65000. 200 Hz.
