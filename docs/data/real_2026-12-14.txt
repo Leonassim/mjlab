@@ -1,0 +1,5 @@
+REAL robot_s18                ok   2-6Hz target  8.4 enc  6.0 body  5.8 deg/s | contact speed med 0.129 p90 0.152 m/s | peak med 1.13 p90 1.62 BW | lift med 6.7 cm | steps 6
+REAL robot_s28_K1600          ok   2-6Hz target 17.3 enc 13.0 body  9.2 deg/s | contact speed med 0.149 p90 0.186 m/s | peak med 1.15 p90 1.50 BW | lift med 6.0 cm | steps 38
+REAL robot_s28_K1200          ok   2-6Hz target 10.5 enc  6.8 body  6.1 deg/s | contact speed med 0.128 p90 0.261 m/s | peak med 1.39 p90 1.46 BW | lift med 7.8 cm | steps 8
+REAL robot_s28_K1000          ok   2-6Hz target 11.1 enc  7.7 body  6.3 deg/s | contact speed med 0.122 p90 0.153 m/s | peak med 1.14 p90 1.28 BW | lift med 4.9 cm | steps 37
+REAL robot_s28_K800           ok   2-6Hz target  9.7 enc  6.5 body  5.9 deg/s | contact speed med 0.110 p90 0.120 m/s | peak med 1.07 p90 1.20 BW | lift med 4.0 cm | steps 48
