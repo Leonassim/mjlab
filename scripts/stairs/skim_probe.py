@@ -1,4 +1,4 @@
-"""skim_probe.py <policy.onnx>: CPU roll-out of a policy in the training env, stairs_skim events per start and per second of walking."""
+"""skim_probe.py <policy.onnx>: CPU roll-out of a policy in the training env, cm skimmed (stairs_skim) per start and per second of walking."""
 import os, sys
 import onnxruntime as ort, torch
 from mjlab.envs import ManagerBasedRlEnv
@@ -19,7 +19,7 @@ for i in range(T):
   obs, rew, done, ex = env.step(a)
   on = ~st.arrived & ~st.paused & (u.episode_length_buf >= st.cmd_on) & (u.episode_length_buf > 2)
   starts += float((on & ~prev).sum()); prev = on; falls += int(done.sum())
-  e = u.reward_manager._step_reward[:, k] / w * u.step_dt if hasattr(u.reward_manager, "_step_reward") else 0
+  e = u.reward_manager._step_reward[:, k] / w * u.step_dt * 100
   first = u._skim_t <= 1.5
   ev += float((e * first).sum()); evl += float((e * ~first).sum()); walk += int((on & ~first).sum())
-print(f"starts {starts:.0f} | skim cost per start {ev / max(starts, 1):.2f} | later {evl / max(walk * u.step_dt, 1e-6):.3f} per s of walking | resets {falls}")
+print(f"starts {starts:.0f} | cm skimmed per start {ev / max(starts, 1):.2f} | later {evl / max(walk * u.step_dt, 1e-6):.3f} cm per s of walking | resets {falls}")

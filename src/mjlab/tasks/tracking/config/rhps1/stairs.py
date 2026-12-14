@@ -1312,25 +1312,21 @@ def stairs_still_slip(env) -> torch.Tensor:
 
 
 def stairs_skim(env) -> torch.Tensor:
-  """Per reload (> 10 % BW) of a foot within SKIM_T of leaving a standstill: shortfall of its peak height under SKIM_H
-  while unloaded, times its travel (full from 2 cm) (weight < 0). avgpuqm2 answers every command with one foot moved
-  3-5 cm in 0.12 s under 5 mm, then steps with the other one; slot 18 shifts its weight and steps (Leo 2026-12-14)."""
+  """Within SKIM_T of leaving a standstill: horizontal speed of each foot carrying < 25 % BW, times the shortfall of its
+  height under SKIM_H (weight < 0, per metre skimmed). avgpuqm2 answers every command with one foot moved 3-5 cm in 0.12 s
+  under 5 mm, then steps with the other one; slot 18 shifts its weight and steps (Leo 2026-12-14). The first form, per
+  event and saturated from 2 cm of travel, gave no slope: wkvlk kept the gesture after 2000 its."""
   st = env._stairs
-  fp = env.scene["robot"].data.body_link_pos_w[:, st.foot_ids]
-  h = fp[..., 2] - 0.10 - env.scene["stairs_ground"].data.hit_pos_w[:, :2, 2]
-  p, fresh = fp[..., :2], (env.episode_length_buf <= 1)[:, None]
-  down = (st.load > 0.1 * BW) | fresh
-  if getattr(env, "_skim_x", None) is None:
-    env._skim_x, env._skim_h, env._skim_t = p.clone(), torch.zeros_like(h), torch.zeros_like(h[:, 0])
-    env._skim_up = torch.zeros_like(down)
-  hit = down & env._skim_up & ~fresh
-  e = torch.relu(SKIM_H - env._skim_h) / SKIM_H * ((p - env._skim_x).norm(dim=-1) / 0.02).clamp(max=1.0) * hit
-  env._skim_x = torch.where(down[..., None], p, env._skim_x)  # last loaded position
-  env._skim_h = torch.where(down, torch.zeros_like(h), torch.maximum(env._skim_h, h))
-  env._skim_up = ~down
-  on = ~st.arrived & ~st.paused & (env.episode_length_buf >= st.cmd_on)
-  env._skim_t = torch.where(on & ~fresh[:, 0], env._skim_t + env.step_dt, torch.zeros_like(env._skim_t))  # since the standstill
-  return _stairs_only(e.sum(-1) * on * (env._skim_t <= SKIM_T), env) / env.step_dt
+  robot = env.scene["robot"]
+  h = robot.data.body_link_pos_w[:, st.foot_ids, 2] - 0.10 - env.scene["stairs_ground"].data.hit_pos_w[:, :2, 2]
+  v = robot.data.body_link_lin_vel_w[:, st.foot_ids, :2].norm(dim=-1)
+  e = v * (torch.relu(SKIM_H - h) / SKIM_H).clamp(max=1.0) * (st.load < 0.25 * BW)
+  fresh = env.episode_length_buf <= 1
+  on = ~st.arrived & ~st.paused & (env.episode_length_buf >= st.cmd_on) & ~fresh
+  t = getattr(env, "_skim_t", None)
+  t = torch.zeros_like(e[:, 0]) if t is None else t
+  env._skim_t = torch.where(on, t + env.step_dt, torch.zeros_like(t))  # since the standstill
+  return _stairs_only(e.sum(-1) * on * (env._skim_t <= SKIM_T), env)
 
 
 def stairs_posture_drift(env) -> torch.Tensor:
