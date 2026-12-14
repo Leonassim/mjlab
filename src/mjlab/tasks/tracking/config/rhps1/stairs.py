@@ -88,6 +88,8 @@ STEP_MIN_H = float(_env("STEP_MIN_H", "0.03"))  # m, sole rise for stairs_step t
 STEP_T0 = float(_env("STEP_T0", "0.2"))  # s, swing time below which stairs_step pays nothing
 INPL_D = float(_env("INPL_D", "0.03"))  # m, a landing closer than this to the foot's previous one is in place
 SWINGH_H = float(_env("SWINGH_H", "0.06"))  # m, stairs_swing_h saturates at this sole height
+SKIM_H = float(_env("SKIM_H", "0.02"))  # m, stairs_skim: lowest swing peak of a real step
+SKIM_T = float(_env("SKIM_T", "1.5"))  # s after leaving a standstill over which stairs_skim looks
 SWINGH_TRK = _env("SWINGH_TRK", "0") == "1"  # swing height paid in proportion to the command tracking (stairs_otrack)
 SWINGH_V = float(_env("SWINGH_V", "0.2"))  # m/s, foot speed for full stairs_swing_h pay
 SWINGK_DEG = float(_env("SWINGK_DEG", "20"))  # deg, stairs_swing_knee saturates at this swing-over-stance flexion
@@ -1309,6 +1311,28 @@ def stairs_still_slip(env) -> torch.Tensor:
   return _stairs_only(_still(env) * (v * loaded).sum(-1), env) * _land_ramp(env)
 
 
+def stairs_skim(env) -> torch.Tensor:
+  """Per reload (> 10 % BW) of a foot within SKIM_T of leaving a standstill: shortfall of its peak height under SKIM_H
+  while unloaded, times its travel (full from 2 cm) (weight < 0). avgpuqm2 answers every command with one foot moved
+  3-5 cm in 0.12 s under 5 mm, then steps with the other one; slot 18 shifts its weight and steps (Leo 2026-12-14)."""
+  st = env._stairs
+  fp = env.scene["robot"].data.body_link_pos_w[:, st.foot_ids]
+  h = fp[..., 2] - 0.10 - env.scene["stairs_ground"].data.hit_pos_w[:, :2, 2]
+  p, fresh = fp[..., :2], (env.episode_length_buf <= 1)[:, None]
+  down = (st.load > 0.1 * BW) | fresh
+  if getattr(env, "_skim_x", None) is None:
+    env._skim_x, env._skim_h, env._skim_t = p.clone(), torch.zeros_like(h), torch.zeros_like(h[:, 0])
+    env._skim_up = torch.zeros_like(down)
+  hit = down & env._skim_up & ~fresh
+  e = torch.relu(SKIM_H - env._skim_h) / SKIM_H * ((p - env._skim_x).norm(dim=-1) / 0.02).clamp(max=1.0) * hit
+  env._skim_x = torch.where(down[..., None], p, env._skim_x)  # last loaded position
+  env._skim_h = torch.where(down, torch.zeros_like(h), torch.maximum(env._skim_h, h))
+  env._skim_up = ~down
+  on = ~st.arrived & ~st.paused & (env.episode_length_buf >= st.cmd_on)
+  env._skim_t = torch.where(on & ~fresh[:, 0], env._skim_t + env.step_dt, torch.zeros_like(env._skim_t))  # since the standstill
+  return _stairs_only(e.sum(-1) * on * (env._skim_t <= SKIM_T), env) / env.step_dt
+
+
 def stairs_posture_drift(env) -> torch.Tensor:
   """Slow drift of the leg joints (PDRIFT_ALL: every joint) away from the default pose (PDRIFT_REF stance: the real standing posture while the command is off): their 1 s moving average of (q - q0), beyond a free
   band PDRIFT_FREE, in units of PDRIFT_STD, squared and summed (W_PDRIFT < 0; tardis 2026-11-26). Velocity actions hold
@@ -2190,7 +2214,7 @@ def apply(cfg, play: bool = False) -> None:
                  ("STOPPOSE", stairs_stop_pose), ("STILLSLIP", stairs_still_slip), ("OTRACK", stairs_otrack), ("HIKE", stairs_hike),
                  ("STEP", stairs_step), ("INPL", stairs_inplace), ("OPROG", stairs_oprog), ("SWINGH", stairs_swing_h),
                  ("VRATE", stairs_vrate), ("SWINGK", stairs_swing_knee), ("PDRIFT", stairs_posture_drift),
-                 ("SOLEYAW", stairs_sole_yaw), ("HEADHOLD", stairs_headhold), ("SOLEFLAT", stairs_sole_flat)):
+                 ("SOLEYAW", stairs_sole_yaw), ("HEADHOLD", stairs_headhold), ("SOLEFLAT", stairs_sole_flat), ("SKIM", stairs_skim)):
       if w(k, "0") != 0:
         cfg.rewards["stairs_" + k.lower()] = RewardTermCfg(func=f, weight=w(k, "0"))
     if w("JACC", "0") != 0:
