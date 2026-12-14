@@ -49,13 +49,20 @@ mv = np.abs(cmd).max(1) > 0.1
 walk = [(a, b) for a, b in segs(mv) if (b - a) * dt > 2]
 
 
-def band(x):
+A = g(C + "RL_currentAction_", range(30))
+st = ~mv & (np.abs(A).sum(1) > 0)
+rest = [(a + int(1.5 / dt), b) for a, b in segs(st) if (b - a) * dt > 2.5]  # armed, standing, 1.5 s after the stop
+
+
+def band(x, walk=walk, hi=6):
+  if not walk:
+    return np.nan
   out = []
   for a, b in walk:
     y = x[a:b] - x[a:b].mean(0)
     X = np.abs(np.fft.rfft(y * np.hanning(len(y))[:, None], axis=0)) ** 2
     f = np.fft.rfftfreq(len(y), dt)
-    out.append((X[(f >= 2) & (f < 6)].sum(0) / X.sum(0) * y.var(0)).mean())
+    out.append((X[(f >= 2) & (f < hi)].sum(0) / X.sum(0) * y.var(0)).mean())
   return np.sqrt(np.average(out, weights=[b - a for a, b in walk]))
 
 
@@ -86,5 +93,5 @@ for j in (0, 1):
     L.append(100 * h[a:b].max())
 p = lambda x, n: np.percentile(x, n) if len(x) else np.nan
 print(f"REAL {sys.argv[2]:24s} {'FALL' if G[mv, 2].max() > -0.8 else 'ok  '} 2-6Hz target {band(np.degrees(np.gradient(qt[:, LEG], dt, axis=0))):4.1f}"
-      f" enc {band(np.degrees(np.gradient(q[:, LEG], dt, axis=0))):4.1f} body {band(w):4.1f} deg/s | contact speed med {p(V, 50):.3f}"
+      f" enc {band(np.degrees(np.gradient(q[:, LEG], dt, axis=0))):4.1f} body {band(w):4.1f} deg/s | rest 2-10Hz enc {band(np.degrees(np.gradient(q[:, LEG], dt, axis=0)), rest, 10):4.1f} body {band(w, rest, 10):4.1f} | contact speed med {p(V, 50):.3f}"
       f" p90 {p(V, 90):.3f} m/s | peak med {p(K, 50):.2f} p90 {p(K, 90):.2f} BW | lift med {p(L, 50):.1f} cm | steps {len(V)}")
