@@ -3,6 +3,7 @@
 # after arming (default 2). Prints the mc_rtc log path. RLQP_BENCH_POLICY_PATH / RLQP_BENCH_POLICY_STEP pass through.
 set -u
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+exec 9> "$RUNS/headless.lock"; flock 9  # one bench at a time, concurrent scripts queue here
 for _ in $(seq 60); do pgrep -x mc_mujoco >/dev/null || break; sleep 1; done  # previous run still closing
 pgrep -x mc_mujoco >/dev/null && { echo "mc_mujoco already running: bench skipped"; exit 3; }
 H=$1; VX=$2; SECS=$3; T=${4:-0.27}

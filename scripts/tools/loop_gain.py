@@ -4,6 +4,7 @@
 (2026-12-14, rhps1c), and in mc_mujoco at 30 ms. H: policy Jacobian at 48 recorded robot states, joint positions and velocities in,
 previous action fed back. Robot that day: slot 28 (6.2 at 3 Hz, 3.2 at 4 Hz) shook, slot 18 (2.5, 1.7) did not; mc_mujoco at 10 ms
 gives the robot's numbers, at 30 ms it hides the shake. Linear and leg-only: balance, gyro and base velocity are not in it.
+Not a verdict on its own: wkvma went from 7.3 to 3.2 at 3 Hz and walked no calmer in mc_mujoco (2026-12-14).
 """
 import os, sys
 from pathlib import Path
