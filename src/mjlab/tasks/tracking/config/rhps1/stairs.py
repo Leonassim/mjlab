@@ -88,6 +88,7 @@ STEP_MIN_H = float(_env("STEP_MIN_H", "0.03"))  # m, sole rise for stairs_step t
 STEP_T0 = float(_env("STEP_T0", "0.2"))  # s, swing time below which stairs_step pays nothing
 INPL_D = float(_env("INPL_D", "0.03"))  # m, a landing closer than this to the foot's previous one is in place
 SWINGH_H = float(_env("SWINGH_H", "0.06"))  # m, stairs_swing_h saturates at this sole height
+OSEQ_GRACE = float(_env("OSEQ_GRACE", "0"))  # s after leaving a standstill before stairs_otrack asks for the speed
 SKIM_H = float(_env("SKIM_H", "0.02"))  # m, stairs_skim: lowest swing peak of a real step
 SKIM_T = float(_env("SKIM_T", "1.5"))  # s after leaving a standstill over which stairs_skim looks
 SWINGH_TRK = _env("SWINGH_TRK", "0") == "1"  # swing height paid in proportion to the command tracking (stairs_otrack)
@@ -365,6 +366,7 @@ class _State:
     self.sp_trig = torch.full((n,), float("nan"), device=dev)  # STAIR_PAUSE_P trigger along u, nan = none
     self.sp_dur = torch.zeros(n, dtype=torch.long, device=dev)
     self.cmd_on = torch.zeros(n, dtype=torch.long, device=dev)
+    self.t_go = torch.zeros(n, device=dev)
     self.hold_end = torch.zeros(n, dtype=torch.long, device=dev)
     self.pause0 = torch.full((n,), 10**9, dtype=torch.long, device=dev)  # command pause [pause0, pause1), steps
     self.pause1 = torch.full((n,), 10**9, dtype=torch.long, device=dev)
@@ -633,6 +635,8 @@ class _State:
       self.paused = self.p_on
     else:
       self.paused = win
+    go = (env.episode_length_buf >= self.cmd_on) & ~self.paused & ~self.arrived & (env.episode_length_buf > 1)
+    self.t_go = torch.where(go, self.t_go + env.step_dt, torch.zeros_like(self.t_go))  # since the last standstill, s
     on = (env.episode_length_buf >= self.cmd_on) & ~self.paused
     hit = self.is_stairs & on & (self.sign * (s - self.goal) > 0) & ~self.arrived & ~self.oseq
     if ARRIVE_FEET:
@@ -1171,7 +1175,7 @@ def stairs_swing_h(env) -> torch.Tensor:
   r = r.sum(-1)
   if SWINGH_TRK:
     # wkvlw/wkvlp lifted 5-6 cm whatever the command: otrack fell from 17 to 4/s, yaw from 0.95 to 0.3 of it.
-    r = r * torch.where(st.oseq, stairs_otrack(env), torch.ones_like(r))
+    r = r * torch.where(st.oseq, stairs_otrack(env, grace=False), torch.ones_like(r))
   return _stairs_only(r, env)
 
 
@@ -1321,12 +1325,7 @@ def stairs_skim(env) -> torch.Tensor:
   h = robot.data.body_link_pos_w[:, st.foot_ids, 2] - 0.10 - env.scene["stairs_ground"].data.hit_pos_w[:, :2, 2]
   v = robot.data.body_link_lin_vel_w[:, st.foot_ids, :2].norm(dim=-1)
   e = v * (torch.relu(SKIM_H - h) / SKIM_H).clamp(max=1.0) * (st.load < 0.25 * BW)
-  fresh = env.episode_length_buf <= 1
-  on = ~st.arrived & ~st.paused & (env.episode_length_buf >= st.cmd_on) & ~fresh
-  t = getattr(env, "_skim_t", None)
-  t = torch.zeros_like(e[:, 0]) if t is None else t
-  env._skim_t = torch.where(on, t + env.step_dt, torch.zeros_like(t))  # since the standstill
-  return _stairs_only(e.sum(-1) * on * (env._skim_t <= SKIM_T), env)
+  return _stairs_only(e.sum(-1) * (st.t_go > 0) * (st.t_go <= SKIM_T), env)
 
 
 def stairs_posture_drift(env) -> torch.Tensor:
@@ -1399,16 +1398,23 @@ def stairs_vrate(env) -> torch.Tensor:
   return torch.relu(e - VRATE_DEAD) * (env.episode_length_buf >= 3)  # the first two differences straddle the reset
 
 
-def stairs_otrack(env) -> torch.Tensor:
+def stairs_otrack(env, grace: bool = True) -> torch.Tensor:
   """OSEQ envs while moving: body-frame velocity tracking, exp(-sum((v_i - target_i) / scale_i)^2 / OSEQ_STD^2), smoothed
   over OSEQ_TAU. Targets: sign x (fwd or back, side, yaw) speed; scale = side speed for vx, vy and yaw speed for wz.
-  t3 (positional goals) learned not to fall by not moving: a speed target pays the motion itself."""
+  t3 (positional goals) learned not to fall by not moving: a speed target pays the motion itself.
+  OSEQ_GRACE: leaving a standstill, full pay to any speed between 0 and the target for that long, then the lower bound
+  rises to the target over OSEQ_WIN (Leo 2026-12-14: time to shift the weight; paid from the first instant, the policy
+  kicked one foot off the ground to leave at 0.4 s, slot 18 at 1 s)."""
   st = env._stairs
   on = ~st.paused & (env.episode_length_buf >= st.cmd_on) & st.oseq & (st.ocmd != 0).any(-1)
   c = st.ocmd
   vx = torch.where(c[:, 0] > 0, OSEQ_V[0], OSEQ_V[1]) * c[:, 0]
   tgt = torch.stack([vx, OSEQ_V[2] * c[:, 1], OSEQ_V[3] * c[:, 2]], 1)
   sc = torch.tensor([OSEQ_V[2], OSEQ_V[2], OSEQ_V[3]], device=c.device)
+  if grace and OSEQ_GRACE > 0:
+    lo = ((st.t_go - OSEQ_GRACE) / max(OSEQ_WIN, OSEQ_TAU)).clamp(0.0, 1.0)
+    k = ((st.ov * tgt / sc**2).sum(-1) / ((tgt / sc) ** 2).sum(-1).clamp(min=1e-6))  # share of the target reached
+    tgt = tgt * torch.where(lo < 1.0, torch.minimum(torch.maximum(k, lo), torch.ones_like(k)), torch.ones_like(k))[:, None]
   e = (((st.ov - tgt) / sc) ** 2).sum(-1)
   return torch.exp(-e / OSEQ_STD**2) * on
 
