@@ -219,6 +219,7 @@ _RL_KEEP = ("action_rate_l2", "joint_limit", "self_collisions", "slip_speed", "a
 # BWC landing limits (rl3 landed 3x harder than slot 20). A landing needs LAND_AIR s airborne first:
 # under exploration noise the copy's caps counted every contact chatter and rl4 fell on purpose.
 TD_VMAX = float(_env("TD_VMAX", "0.21"))  # m/s, the BWC's fastest landing
+TD_PUSH_FREE = float(_env("TD_PUSH_FREE", "0"))  # s without landing costs after a push (pelvis speed jump > 0.06 m/s in one step)
 IMP_FMAX = float(_env("IMP_FMAX", "729"))  # N, slot 13's p99
 LAND_AIR = float(_env("LAND_AIR", "0.08"))
 LAND_RAMP = int(_env("LAND_RAMP", "12000"))  # env steps from this launch (the counter survives a resume)
@@ -999,14 +1000,31 @@ def stairs_touchdown(env) -> torch.Tensor:
   """Per landing: squared excess of the foot's landing speed over the BWC's, capped at 1+LAND_CAP x."""
   st = env._stairs
   e = (torch.relu(st.v_land - TD_VMAX) / TD_VMAX).clamp(max=LAND_CAP)
-  return (st.land.float() * _land_cost(e)).sum(-1) / env.step_dt * _land_ramp(env)
+  return (st.land.float() * _land_cost(e)).sum(-1) / env.step_dt * _land_ramp(env) * _not_pushed(env)
+
+
+def _not_pushed(env) -> torch.Tensor | float:
+  """0 for TD_PUSH_FREE s after a push, so recovery steps may land fast. Updated once per step."""
+  if TD_PUSH_FREE <= 0:
+    return 1.0
+  v = env.scene["robot"].data.root_link_lin_vel_w[:, :2]
+  n = int(env.common_step_counter)
+  if getattr(env, "_td_n", None) != n:
+    pv = getattr(env, "_td_pv", None)
+    free = getattr(env, "_td_free", None)
+    if pv is None:
+      pv, free = v.clone(), torch.zeros(v.shape[0], device=v.device)
+    jump = (v - pv).norm(dim=-1) > 0.06
+    env._td_free = torch.where(jump, torch.full_like(free, TD_PUSH_FREE), (free - env.step_dt).clamp(min=0))
+    env._td_pv, env._td_n = v.clone(), n
+  return (env._td_free <= 0).float()
 
 
 def stairs_impact(env) -> torch.Tensor:
   """Per landing: squared excess of the 60 ms peak foot load over IMP_FMAX, capped at 1+LAND_CAP x."""
   st = env._stairs
   e = (torch.relu(st.f_peak - IMP_FMAX) / IMP_FMAX).clamp(max=LAND_CAP)
-  return (st.f_close.float() * _land_cost(e)).sum(-1) / env.step_dt * _land_ramp(env)
+  return (st.f_close.float() * _land_cost(e)).sum(-1) / env.step_dt * _land_ramp(env) * _not_pushed(env)
 
 
 def _tilt2(q: torch.Tensor) -> torch.Tensor:
