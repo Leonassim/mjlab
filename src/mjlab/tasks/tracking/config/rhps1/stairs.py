@@ -219,7 +219,7 @@ _RL_KEEP = ("action_rate_l2", "joint_limit", "self_collisions", "slip_speed", "a
 # BWC landing limits (rl3 landed 3x harder than slot 20). A landing needs LAND_AIR s airborne first:
 # under exploration noise the copy's caps counted every contact chatter and rl4 fell on purpose.
 TD_VMAX = float(_env("TD_VMAX", "0.21"))  # m/s, the BWC's fastest landing
-TD_PUSH_FREE = float(_env("TD_PUSH_FREE", "0"))  # s without landing costs after a push (pelvis speed jump > 0.06 m/s in one step)
+TD_PUSH_FREE = float(_env("TD_PUSH_FREE", "0"))  # s without landing costs after a push_robot event
 IMP_FMAX = float(_env("IMP_FMAX", "729"))  # N, slot 13's p99
 LAND_AIR = float(_env("LAND_AIR", "0.08"))
 LAND_RAMP = int(_env("LAND_RAMP", "12000"))  # env steps from this launch (the counter survives a resume)
@@ -1004,20 +1004,23 @@ def stairs_touchdown(env) -> torch.Tensor:
 
 
 def _not_pushed(env) -> torch.Tensor | float:
-  """0 for TD_PUSH_FREE s after a push, so recovery steps may land fast. Updated once per step."""
-  if TD_PUSH_FREE <= 0:
+  """0 for TD_PUSH_FREE s after a push_robot event (marked by _push_marked), so recovery steps may land fast."""
+  t = getattr(env, "_td_push_step", None)
+  if TD_PUSH_FREE <= 0 or t is None:
     return 1.0
-  v = env.scene["robot"].data.root_link_lin_vel_w[:, :2]
-  n = int(env.common_step_counter)
-  if getattr(env, "_td_n", None) != n:
-    pv = getattr(env, "_td_pv", None)
-    free = getattr(env, "_td_free", None)
-    if pv is None:
-      pv, free = v.clone(), torch.zeros(v.shape[0], device=v.device)
-    jump = (v - pv).norm(dim=-1) > 0.06
-    env._td_free = torch.where(jump, torch.full_like(free, TD_PUSH_FREE), (free - env.step_dt).clamp(min=0))
-    env._td_pv, env._td_n = v.clone(), n
-  return (env._td_free <= 0).float()
+  return ((int(env.common_step_counter) - t) * env.step_dt > TD_PUSH_FREE).float()
+
+
+def _push_marked(push):
+  """push_robot that records the step of each push per env."""
+  def f(env, env_ids, *a, **kw):
+    out = push(env, env_ids, *a, **kw)
+    t = getattr(env, "_td_push_step", None)
+    if t is None:
+      t = env._td_push_step = torch.full((env.num_envs,), -10**9, dtype=torch.long, device=env.device)
+    t[slice(None) if env_ids is None else env_ids] = int(env.common_step_counter)
+    return out
+  return f
 
 
 def stairs_impact(env) -> torch.Tensor:
@@ -2224,6 +2227,8 @@ def apply(cfg, play: bool = False) -> None:
       cfg.rewards["stairs_long_swing"] = RewardTermCfg(func=stairs_long_swing, weight=w("LSWING", "0"))
     if w("STANCE", "0") != 0:
       cfg.rewards["stairs_stance"] = RewardTermCfg(func=stairs_stance, weight=w("STANCE", "0"))
+    if TD_PUSH_FREE > 0 and "push_robot" in cfg.events:
+      cfg.events["push_robot"].func = _push_marked(cfg.events["push_robot"].func)
     if w("TD", "0") != 0:
       cfg.rewards["stairs_touchdown"] = RewardTermCfg(func=stairs_touchdown, weight=w("TD", "0"))
     if w("IMP", "0") != 0:
