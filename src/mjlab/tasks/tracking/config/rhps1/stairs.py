@@ -91,6 +91,7 @@ SWINGH_H = float(_env("SWINGH_H", "0.06"))  # m, stairs_swing_h saturates at thi
 OSEQ_GRACE = float(_env("OSEQ_GRACE", "0"))  # s after leaving a standstill before stairs_otrack asks for the speed
 SKIM_H = float(_env("SKIM_H", "0.02"))  # m, stairs_skim: lowest swing peak of a real step
 SKIM_T = float(_env("SKIM_T", "1.5"))  # s after leaving a standstill over which stairs_skim looks
+SKIM_STOP = _env("SKIM_STOP", "0") == "1"  # stairs_skim also over SKIM_T s after entering a standstill (the stop step)
 SWINGH_TRK = _env("SWINGH_TRK", "0") == "1"  # swing height paid in proportion to the command tracking (stairs_otrack)
 SWINGH_V = float(_env("SWINGH_V", "0.2"))  # m/s, foot speed for full stairs_swing_h pay
 SWINGK_DEG = float(_env("SWINGK_DEG", "20"))  # deg, stairs_swing_knee saturates at this swing-over-stance flexion
@@ -368,6 +369,7 @@ class _State:
     self.sp_dur = torch.zeros(n, dtype=torch.long, device=dev)
     self.cmd_on = torch.zeros(n, dtype=torch.long, device=dev)
     self.t_go = torch.zeros(n, device=dev)
+    self.t_stop = torch.zeros(n, device=dev)
     self.hold_end = torch.zeros(n, dtype=torch.long, device=dev)
     self.pause0 = torch.full((n,), 10**9, dtype=torch.long, device=dev)  # command pause [pause0, pause1), steps
     self.pause1 = torch.full((n,), 10**9, dtype=torch.long, device=dev)
@@ -638,6 +640,7 @@ class _State:
       self.paused = win
     go = (env.episode_length_buf >= self.cmd_on) & ~self.paused & ~self.arrived & (env.episode_length_buf > 1)
     self.t_go = torch.where(go, self.t_go + env.step_dt, torch.zeros_like(self.t_go))  # since the last standstill, s
+    self.t_stop = torch.where(go, torch.zeros_like(self.t_stop), self.t_stop + env.step_dt)  # since the last stop, s
     on = (env.episode_length_buf >= self.cmd_on) & ~self.paused
     hit = self.is_stairs & on & (self.sign * (s - self.goal) > 0) & ~self.arrived & ~self.oseq
     if ARRIVE_FEET:
@@ -1337,7 +1340,7 @@ def stairs_still_slip(env) -> torch.Tensor:
 
 
 def stairs_skim(env) -> torch.Tensor:
-  """Within SKIM_T of leaving a standstill: horizontal speed of each foot carrying < 25 % BW, times the shortfall of its
+  """Within SKIM_T of leaving a standstill (and of entering one with SKIM_STOP): horizontal speed of each foot carrying < 25 % BW, times the shortfall of its
   height under SKIM_H (weight < 0, per metre skimmed). avgpuqm2 answers every command with one foot moved 3-5 cm in 0.12 s
   under 5 mm, then steps with the other one; slot 18 shifts its weight and steps (Leo 2026-12-14). The first form, per
   event and saturated from 2 cm of travel, gave no slope: wkvlk kept the gesture after 2000 its."""
@@ -1346,7 +1349,10 @@ def stairs_skim(env) -> torch.Tensor:
   h = robot.data.body_link_pos_w[:, st.foot_ids, 2] - 0.10 - env.scene["stairs_ground"].data.hit_pos_w[:, :2, 2]
   v = robot.data.body_link_lin_vel_w[:, st.foot_ids, :2].norm(dim=-1)
   e = v * (torch.relu(SKIM_H - h) / SKIM_H).clamp(max=1.0) * (st.load < 0.25 * BW)
-  return _stairs_only(e.sum(-1) * (st.t_go > 0) * (st.t_go <= SKIM_T), env)
+  win = (st.t_go > 0) & (st.t_go <= SKIM_T)
+  if SKIM_STOP:
+    win = win | ((st.t_stop > 0) & (st.t_stop <= SKIM_T))
+  return _stairs_only(e.sum(-1) * win, env)
 
 
 def stairs_posture_drift(env) -> torch.Tensor:
