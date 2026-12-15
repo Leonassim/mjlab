@@ -219,6 +219,65 @@ class _BoundLoss:
     return loss
 
 
+class _JerkLoss:
+  """RHPS1_JERK_W (> 0): squared jerk of the policy mean's leg targets over 4 consecutive rollout steps, (rad/s^3)^2.
+
+  A loss on the mean, not a reward: the third difference of the sampled actions is mostly exploration noise (x20
+  variance at Nyquist), which buried the signal. On the slot 29 bench 99.9 % of the leg-target jerk is above 3 Hz.
+  """
+
+  use_mirror_loss = True
+  mirror_loss_coeff = 1.0
+
+  def __init__(self, inner, coeff: float, ppo, env, samples: int):
+    self.inner, self.coeff, self.ppo, self.samples = inner, coeff, ppo, samples
+    self.use_data_augmentation = bool(inner and inner.use_data_augmentation)
+    u = env.unwrapped
+    self.dt = u.step_dt
+    am = u.action_manager
+    cols, scale, offset = [], [], 0
+    for name in am.active_terms:
+      term = am.get_term(name)
+      sc = torch.as_tensor(term._scale, device=u.device, dtype=torch.float32)
+      sc = sc[0] if sc.ndim == 2 else sc.expand(term.action_dim)
+      for i, n in enumerate(term.target_names):
+        if any(k in n for k in ("CROTCH", "KNEE", "ANKLE")):
+          cols.append(offset + i)
+          scale.append(sc[i])
+      offset += term.action_dim
+    self.cols = torch.tensor(cols, device=u.device)
+    self.scale = torch.stack(scale)
+    self.sum = 0.0
+    self.n = 0
+
+  def augment_batch(self, batch, original_batch_size):
+    if self.inner:
+      self.inner.augment_batch(batch, original_batch_size)
+
+  def compute_loss(self, actor, batch, original_batch_size):
+    loss = torch.zeros((), device=batch.actions.device)
+    if self.inner:
+      m = self.inner.compute_loss(actor, batch, original_batch_size)
+      if self.inner.use_mirror_loss:
+        loss = loss + self.inner.mirror_loss_coeff * m
+    st = self.ppo.storage
+    T, N = st.dones.shape[:2]
+    dev = st.dones.device
+    t = torch.randint(0, T - 3, (self.samples,), device=dev)
+    e = torch.randint(0, N, (self.samples,), device=dev)
+    d = st.dones[..., 0] > 0
+    ok = ~(d[t, e] | d[t + 1, e] | d[t + 2, e])
+    obs = st.observations
+    td = torch.cat([obs[t + k, e] for k in range(4)], 0)
+    mu = actor(td)[:, self.cols] * self.scale
+    m0, m1, m2, m3 = mu.view(4, self.samples, -1)
+    j = (m3 - 3 * m2 + 3 * m1 - m0) / self.dt**3
+    jj = ((j**2).sum(-1) * ok).sum() / ok.sum().clamp(min=1)
+    self.sum += float(jj.detach())
+    self.n += 1
+    return loss + self.coeff * jj
+
+
 class _TargetVibration:
   """RHPS1_TGT_VIB_W (> 0): reward cost on the leg targets' speed in RHPS1_TGT_VIB_HZ (default 4,12), the tremor itself.
 
@@ -298,6 +357,12 @@ class RHPS1PPO(_PPO):
     bw = float(_os.environ.get("RHPS1_BOUND_W", "0"))
     if bw > 0:
       self.symmetry = _BoundLoss(self.symmetry, bw, float(_os.environ.get("RHPS1_BOUND", "8")))
+    jw = float(_os.environ.get("RHPS1_JERK_W", "0"))
+    if jw > 0:
+      inner = self.symmetry
+      while not hasattr(inner, "env"):
+        inner = inner.inner
+      self.symmetry = _JerkLoss(self.symmetry, jw, self, inner.env, int(_os.environ.get("RHPS1_JERK_SAMPLES", "4096")))
     self._tvib = None
     vw = float(_os.environ.get("RHPS1_TGT_VIB_W", "0"))
     if vw > 0:
@@ -345,12 +410,16 @@ class RHPS1PPO(_PPO):
       loss["target_vib_cost_per_s"] = self._tvib.cost_sum / self._tvib.n
       self._tvib.mean_sq = self._tvib.cost_sum = self._tvib.med = 0.0
       self._tvib.n = 0
-    if isinstance(self.symmetry, _BoundLoss) and self.symmetry.n:
-      loss["action_bound"] = self.symmetry.sum / self.symmetry.n
-      loss["action_bound_frac"] = self.symmetry.frac / self.symmetry.n
-      self.symmetry.sum = self.symmetry.frac = 0.0
-      self.symmetry.n = 0
-    sym = self.symmetry.inner if isinstance(self.symmetry, _BoundLoss) else self.symmetry
+    if isinstance(self.symmetry, _JerkLoss) and self.symmetry.n:
+      loss["leg_target_jerk"] = self.symmetry.sum / self.symmetry.n
+      self.symmetry.sum, self.symmetry.n = 0.0, 0
+    sym = self.symmetry.inner if isinstance(self.symmetry, _JerkLoss) else self.symmetry
+    if isinstance(sym, _BoundLoss) and sym.n:
+      loss["action_bound"] = sym.sum / sym.n
+      loss["action_bound_frac"] = sym.frac / sym.n
+      sym.sum = sym.frac = 0.0
+      sym.n = 0
+    sym = sym.inner if isinstance(sym, _BoundLoss) else sym
     if isinstance(sym, _MirrorAndLipschitz) and sym.gp_n:
       loss["lipschitz_gp"] = sym.gp_sum / sym.gp_n
       sym.gp_sum, sym.gp_n = 0.0, 0
