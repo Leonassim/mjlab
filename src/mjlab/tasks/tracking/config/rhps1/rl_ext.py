@@ -337,7 +337,8 @@ class _TargetVibration:
     y = self.filt(a, mu)
     self.fresh = torch.zeros_like(self.fresh)
     self.steps += 1
-    r = min(1.0, self.steps / self.ramp) if self.ramp > 0 else 1.0
+    k = self.steps - 24 * int(_os.environ.get("RHPS1_TGT_VIB_START", "0"))  # it -> env steps (24 per it)
+    r = min(1.0, max(0.0, k / self.ramp)) if self.ramp > 0 else float(k >= 0)
     c = r * self.weight * self.dt * (y[0] ** 2 - y[1] ** 2).sum(-1)
     e = ((y[0] - y[1]) ** 2).mean(-1)
     self.mean_sq += float(e.mean())

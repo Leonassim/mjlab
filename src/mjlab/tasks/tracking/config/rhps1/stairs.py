@@ -1914,6 +1914,35 @@ def stairs_time_out(env) -> torch.Tensor:
   return env.episode_length_buf >= lim
 
 
+# WSCHED (Leo 2026-12-16, staged curriculum): "names:start_it:ramp_it;..." scales each named reward term (or
+# "push_robot", its velocity range) from 0 before start_it to its configured value at start_it + ramp_it.
+WSCHED = [(n.split(","), int(a), int(b)) for n, a, b in
+          (x.split(":") for x in _env("WSCHED", "").split(";") if x.strip())]
+
+
+def w_sched(env, env_ids: torch.Tensor) -> dict:
+  it = env.common_step_counter / 24
+  st = getattr(env, "_wsched", None)
+  if st is None:
+    st = env._wsched = {}
+    for names, _, _ in WSCHED:
+      for n in names:
+        if n == "push_robot":
+          st[n] = {k: tuple(v) for k, v in env.event_manager.get_term_cfg(n).params["velocity_range"].items()}
+        else:
+          st[n] = env.reward_manager.get_term_cfg(n).weight
+  out = {}
+  for names, a, b in WSCHED:
+    r = min(1.0, max(0.0, (it - a) / b)) if b > 0 else float(it >= a)
+    for n in names:
+      if n == "push_robot":
+        env.event_manager.get_term_cfg(n).params["velocity_range"] = {k: (v[0] * r, v[1] * r) for k, v in st[n].items()}
+      else:
+        env.reward_manager.get_term_cfg(n).weight = st[n] * r
+      out[n] = torch.tensor(r)
+  return out
+
+
 def stairs_levels(env, env_ids: torch.Tensor) -> dict:
   st = env._stairs
   terrain = env.scene.terrain
@@ -2289,6 +2318,8 @@ def apply(cfg, play: bool = False) -> None:
   if cfg.curriculum is None:
     cfg.curriculum = {}
   cfg.curriculum["stairs_levels"] = CurriculumTermCfg(func=stairs_levels)
+  if WSCHED:
+    cfg.curriculum["w_sched"] = CurriculumTermCfg(func=w_sched)
 
   scan = dict(func=envs_mdp.height_scan, params={"sensor_name": "stairs_scan", "offset": SCAN_OFFSET},
               clip=(-1.0, 1.0))
