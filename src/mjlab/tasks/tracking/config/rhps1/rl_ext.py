@@ -231,6 +231,7 @@ class _JerkLoss:
 
   def __init__(self, inner, coeff: float, ppo, env, samples: int):
     self.inner, self.coeff, self.ppo, self.samples = inner, coeff, ppo, samples
+    self.win = int(_os.environ.get("RHPS1_JERK_WIN", "1"))
     self.use_data_augmentation = bool(inner and inner.use_data_augmentation)
     u = env.unwrapped
     self.dt = u.step_dt
@@ -263,14 +264,17 @@ class _JerkLoss:
     st = self.ppo.storage
     T, N = st.dones.shape[:2]
     dev = st.dones.device
-    t = torch.randint(0, T - 3, (self.samples,), device=dev)
+    W = self.win
+    K = W + 3
+    t = torch.randint(0, T - K + 1, (self.samples,), device=dev)
     e = torch.randint(0, N, (self.samples,), device=dev)
     d = st.dones[..., 0] > 0
-    ok = ~(d[t, e] | d[t + 1, e] | d[t + 2, e])
+    ok = ~torch.stack([d[t + k, e] for k in range(K - 1)]).any(0)
     obs = st.observations
-    td = torch.cat([obs[t + k, e] for k in range(4)], 0)
-    mu = actor(td)[:, self.cols] * self.scale
-    m0, m1, m2, m3 = mu.view(4, self.samples, -1)
+    td = torch.cat([obs[t + k, e] for k in range(K)], 0)
+    mu = (actor(td)[:, self.cols] * self.scale).view(K, self.samples, -1)
+    mu = mu.unfold(0, W, 1).mean(-1)  # moving average over W steps: drops the step-to-step reaction to noise
+    m0, m1, m2, m3 = mu
     j = (m3 - 3 * m2 + 3 * m1 - m0) / self.dt**3
     jj = ((j**2).sum(-1) * ok).sum() / ok.sum().clamp(min=1)
     self.sum += float(jj.detach())
