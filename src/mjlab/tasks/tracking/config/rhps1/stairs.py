@@ -93,6 +93,7 @@ SKIM_H = float(_env("SKIM_H", "0.02"))  # m, stairs_skim: lowest swing peak of a
 SKIM_T = float(_env("SKIM_T", "1.5"))  # s after leaving a standstill over which stairs_skim looks
 SKIM_STOP = _env("SKIM_STOP", "0") == "1"  # stairs_skim also over SKIM_T s after entering a standstill (the stop step)
 STOP_RAMP = float(_env("STOP_RAMP", "0"))  # s; >0: stop and stop-pose rewards ramp in over this time after a stop
+DECEL_T = float(_env("DECEL_T", "0"))  # s; >0: a stop ramps the sequence command down over this time (Leo 2026-12-17)
 SWINGH_TRK = _env("SWINGH_TRK", "0") == "1"  # swing height paid in proportion to the command tracking (stairs_otrack)
 SWINGH_V = float(_env("SWINGH_V", "0.2"))  # m/s, foot speed for full stairs_swing_h pay
 SWINGK_DEG = float(_env("SWINGK_DEG", "20"))  # deg, stairs_swing_knee saturates at this swing-over-stance flexion
@@ -371,6 +372,8 @@ class _State:
     self.cmd_on = torch.zeros(n, dtype=torch.long, device=dev)
     self.t_go = torch.zeros(n, device=dev)
     self.t_stop = torch.zeros(n, device=dev)
+    self.olast = torch.zeros(n, 3, device=dev)  # DECEL_T: last moving command
+    self.t_zero = torch.zeros(n, device=dev)  # DECEL_T: s since the sequence command went to zero
     self.hold_end = torch.zeros(n, dtype=torch.long, device=dev)
     self.pause0 = torch.full((n,), 10**9, dtype=torch.long, device=dev)  # command pause [pause0, pause1), steps
     self.pause1 = torch.full((n,), 10**9, dtype=torch.long, device=dev)
@@ -552,6 +555,13 @@ class _State:
       idx = (t[:, None] >= self.seg_end).sum(-1).clamp(max=OSEQ_N[1])
       cur = self.seg_cmd.gather(1, idx[:, None, None].expand(-1, 1, 3))[:, 0]
       self.ocmd = torch.where((self.oseq & (t >= 0))[:, None], cur, torch.zeros_like(cur))
+      if DECEL_T > 0:  # a stop fades the last command linearly to zero (obs and tracking target)
+        z = self.oseq & (self.ocmd == 0).all(-1)
+        fresh = ep <= 1
+        self.olast = torch.where((fresh | ~z)[:, None], self.ocmd, self.olast)
+        self.t_zero = torch.where(z & ~fresh, self.t_zero + env.step_dt, torch.zeros_like(self.t_zero))
+        fade = (1.0 - self.t_zero / DECEL_T).clamp(0.0, 1.0)
+        self.ocmd = torch.where(z[:, None], self.olast * fade[:, None], self.ocmd)
       seq_zero = self.oseq & (t >= 0) & (self.ocmd == 0).all(-1)
       q = robot.data.root_link_quat_w
       yaw = torch.atan2(2 * (q[:, 0] * q[:, 3] + q[:, 1] * q[:, 2]), 1 - 2 * (q[:, 2] ** 2 + q[:, 3] ** 2))
