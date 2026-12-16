@@ -1927,6 +1927,8 @@ def w_sched(env, env_ids: torch.Tensor) -> dict:
     st = env._wsched = {}
     for names, _, _ in WSCHED:
       for n in names:
+        if n == "push_robot" and not any(n in v for v in env.event_manager.active_terms.values()):  # play/export: no pushes
+          continue
         if n == "push_robot":
           st[n] = {k: tuple(v) for k, v in env.event_manager.get_term_cfg(n).params["velocity_range"].items()}
         else:
@@ -1935,6 +1937,8 @@ def w_sched(env, env_ids: torch.Tensor) -> dict:
   for names, a, b in WSCHED:
     r = min(1.0, max(0.0, (it - a) / b)) if b > 0 else float(it >= a)
     for n in names:
+      if n not in st:
+        continue
       if n == "push_robot":
         env.event_manager.get_term_cfg(n).params["velocity_range"] = {k: (v[0] * r, v[1] * r) for k, v in st[n].items()}
       else:
