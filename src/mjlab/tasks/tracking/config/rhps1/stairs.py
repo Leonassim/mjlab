@@ -92,6 +92,7 @@ OSEQ_GRACE = float(_env("OSEQ_GRACE", "0"))  # s after leaving a standstill befo
 SKIM_H = float(_env("SKIM_H", "0.02"))  # m, stairs_skim: lowest swing peak of a real step
 SKIM_T = float(_env("SKIM_T", "1.5"))  # s after leaving a standstill over which stairs_skim looks
 SKIM_STOP = _env("SKIM_STOP", "0") == "1"  # stairs_skim also over SKIM_T s after entering a standstill (the stop step)
+STOP_RAMP = float(_env("STOP_RAMP", "0"))  # s; >0: stop and stop-pose rewards ramp in over this time after a stop
 SWINGH_TRK = _env("SWINGH_TRK", "0") == "1"  # swing height paid in proportion to the command tracking (stairs_otrack)
 SWINGH_V = float(_env("SWINGH_V", "0.2"))  # m/s, foot speed for full stairs_swing_h pay
 SWINGK_DEG = float(_env("SWINGK_DEG", "20"))  # deg, stairs_swing_knee saturates at this swing-over-stance flexion
@@ -1292,12 +1293,17 @@ def stairs_stop(env, std: float) -> torch.Tensor:
   still = st.arrived
   if PAUSE_P > 0 or STAIR_PAUSE_P > 0:
     still = st.arrived | st.paused | ((env.episode_length_buf < st.cmd_on) & (env.episode_length_buf >= st.hold_end))
-  r = still * torch.exp(-(st.v_ema**2).sum(-1) / std**2)
+  r = still * torch.exp(-(st.v_ema**2).sum(-1) / std**2) * _stop_ramp(st)
   if STOP_DS:
     # rl29 det balanced on one leg after arrival: still on two feet costs ~0 (zero-action test), pay that.
     # Graded on the lighter foot's load (full at 25% BW): rl30's binary gate was never reached.
     r = r * (st.load.min(-1).values / (0.25 * BW)).clamp(0.0, 1.0)
   return _stairs_only(r, env)
+
+
+def _stop_ramp(st) -> torch.Tensor | float:
+  """Leo 2026-12-16: the robot may take its time to stop; paying stillness at once bought one long catch step."""
+  return (st.t_stop / STOP_RAMP).clamp(0.0, 1.0) if STOP_RAMP > 0 else 1.0
 
 
 def _still(env) -> torch.Tensor:
@@ -1326,7 +1332,7 @@ def stairs_stop_pose(env) -> torch.Tensor:
   c = (com - fp.mean(1) - STOP_COM_X * hf).norm(dim=-1)
   k = torch.exp(-((dx / 0.03) ** 2) - ((w - STANCE_W0) / 0.03) ** 2 - (c / 0.02) ** 2)
   both = (st.load.min(-1).values / (0.25 * BW)).clamp(0.0, 1.0)
-  return _stairs_only(_still(env) * k * both, env) * _land_ramp(env)  # ramped (tardis: full guards collapsed the copy)
+  return _stairs_only(_still(env) * k * both * _stop_ramp(st), env) * _land_ramp(env)  # ramped (tardis: full guards collapsed the copy)
 
 
 def stairs_still_slip(env) -> torch.Tensor:
