@@ -188,6 +188,17 @@ def run_train(task_id: str, cfg: TrainConfig, log_dir: Path) -> None:
         else:
           dist.log_std_param.clamp_(min=math.log(std_floor))
       print(f"[INFO]: action std floored at {std_floor}")
+    # MJLAB_RESUME_STD_MAX: ceiling on the resumed action std (an entropy-bonus stage
+    # leaves it near 1.5; penalties on action and joint rates then bill the noise).
+    std_ceil = float(os.environ.get("MJLAB_RESUME_STD_MAX", "0"))
+    if std_ceil > 0:
+      dist = runner.alg.actor.distribution
+      with torch.no_grad():
+        if dist.std_type == "scalar":
+          dist.std_param.clamp_(max=std_ceil)
+        else:
+          dist.log_std_param.clamp_(max=math.log(std_ceil))
+      print(f"[INFO]: action std capped at {std_ceil}")
 
   # MJLAB_CRITIC_WARMUP=N: the actor is frozen for the first N updates, so a fresh
   # critic's noise does not reach it (one such update broke a resumed walker). The
