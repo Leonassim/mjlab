@@ -20,8 +20,8 @@ for j in (0, 1):
     w = fp[i, j] + PTS @ fR[i, j].T
     dx, dy = w[:, 0] - c0[0], w[:, 1] - c0[1]
     d = np.maximum(np.abs(cs * dx + sn * dy), np.abs(-sn * dx + cs * dy))
-    lv = int(round(w[:, 2].min() / H))
-    if lv < 1 or lv > N: continue
+    zr = w[:, 2].min() / H; lv = int(round(zr))
+    if lv < 1 or lv > N or abs(zr - lv) > 0.3 or np.ptp(w[:, 2]) > 0.02: continue  # flat on one level only
     e_out = P / 2 + (N - lv) * T
     nose.append(100 * (e_out - d.max()))
     if lv < N: riser.append(100 * (d.min() - (e_out - T)))
