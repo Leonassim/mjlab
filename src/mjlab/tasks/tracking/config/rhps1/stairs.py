@@ -942,6 +942,20 @@ def _stairs_only(r: torch.Tensor, env) -> torch.Tensor:
   return r * env._stairs.is_stairs.to(r.dtype)
 
 
+# Walking-quality terms scaled by FLIGHT_RELAX on the flight (on_st: one tread before the first riser to the last
+# tread), full weight elsewhere: slot 32's flat gait keeps its reward, the stairs get room (Leo 2026-12-19).
+FLIGHT_RELAX = float(_env("FLIGHT_RELAX", "1"))
+FLIGHT_RELAX_TERMS = tuple(x for x in _env("FLIGHT_RELAX_TERMS", "").split(",") if x)
+
+
+def _flight_relaxed(f):
+  def g(env, **kw):
+    r = f(env, **kw)
+    on = getattr(env._stairs, "on_st", None)
+    return r if on is None else r * torch.where(on.bool(), FLIGHT_RELAX, 1.0).to(r.dtype)
+  return g
+
+
 # ---------------------------------------------------------------------------
 # Rewards (stair envs only)
 # ---------------------------------------------------------------------------
@@ -2328,6 +2342,10 @@ def apply(cfg, play: bool = False) -> None:
                  ("RETR", stairs_retract)):
       if w(k, "0") != 0:
         cfg.rewards["stairs_" + k.lower()] = RewardTermCfg(func=f, weight=w(k, "0"))
+    if FLIGHT_RELAX != 1.0:
+      for name in FLIGHT_RELAX_TERMS:
+        if name in cfg.rewards and not isinstance(cfg.rewards[name].func, type):
+          cfg.rewards[name].func = _flight_relaxed(cfg.rewards[name].func)
     if w("JACC", "0") != 0:
       cfg.rewards["stairs_joint_acc"] = RewardTermCfg(func=envs_mdp.joint_acc_l2, weight=w("JACC", "0"),
                                                       params={"asset_cfg": legs})
