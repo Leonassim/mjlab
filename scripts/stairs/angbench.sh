@@ -7,6 +7,7 @@ export RLQP_BENCH_POLICY_PATH=$1 RLQP_BENCH_POLICY_STEP=${RLQP_BENCH_POLICY_STEP
 for G in ${GAPS:-1.0 2.0}; do for Y in ${YAWS:--30 30}; do LOGS=()
   for H in ${HS:-0.05 0.10}; do
     L=$(RLQP_STAIRS_GAP=$G RLQP_STAIRS_YAW_DEG=$Y bash "$S/headless.sh" $H 0.15 ${DUR:-45} 2>/dev/null | tail -1); LOGS+=("$L")
+  [ -f "$L" ] && SF_H=$H RLQP_STAIRS_GAP=${G:-${RLQP_STAIRS_GAP:-0.30}} RLQP_STAIRS_YAW_DEG=${Y:-${RLQP_STAIRS_YAW_DEG:-0}} "$REPO/.venv/bin/python" "$S/stairfoot.py" "$L" "$2 h $H" 2>/dev/null | tail -1
   done
   (cd /tmp && RLQP_STAIRS_GAP=$G RLQP_STAIRS_YAW_DEG=$Y timeout 1800 python3 "$S/relsum.py" "$2 gap $G yaw $Y" "${LOGS[@]}")
   [ -n "${KEEP_LOGS:-}" ] && echo "LOGS ${LOGS[*]}" || rm -f "${LOGS[@]}"
