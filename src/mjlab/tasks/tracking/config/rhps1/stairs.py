@@ -209,6 +209,8 @@ OMNI_R = float(_env("OMNI_R", "0.4"))  # m per rad of turn in the progress ratch
 # Léo 2026-11-30 (mc_mujoco tSeA 24000): 8 steps of 2-7 cm before the first riser, the cadence pay only asked
 # for a 1 cm record per step; descents put 10-18 cm of the 23.5 cm sole past the nosing.
 STRIDE_MIN = float(_env("STRIDE_MIN", "0"))  # m of new progress record a step must add to earn stairs_cadence
+RETR_WIN = float(_env("RETR_WIN", "0.15"))  # s before touchdown scanned for pull-back (stairs_retract)
+RETR_FREE = float(_env("RETR_FREE", "0.005"))  # m of pull-back allowed for free
 OVERHANG_FREE = float(_env("OVERHANG_FREE", "0.03"))  # m of sole past its level's edge allowed (stairs_overhang)
 STALL_S = float(_env("STALL_S", "3.0"))  # s without 1 cm of new progress before the stall cost
 STALL_DESC_X = float(_env("STALL_DESC_X", "1"))
@@ -410,6 +412,8 @@ class _State:
     self.vz_buf = torch.zeros(n, int(round(0.05 / env.step_dt)) + 1, 2, device=dev)
     self.land = torch.zeros(n, 2, dtype=torch.bool, device=dev)
     self.fland = torch.zeros(n, 2, 2, device=dev)  # xy of each foot's previous landing
+    self.fxy_buf = torch.zeros(n, int(round(RETR_WIN / env.step_dt)) + 1, 2, 2, device=dev)  # swing foot xy, last RETR_WIN s
+    self.retr = torch.zeros(n, 2, device=dev)  # m the foot came back along its step before this landing
     self.inpl = torch.zeros(n, 2, dtype=torch.bool, device=dev)  # in-place landing this step
     self.v_land = torch.zeros(n, 2, device=dev)
     self.f_t = torch.ones(n, 2, device=dev)
@@ -689,6 +693,15 @@ class _State:
     self.land = ld & (self.air >= LAND_AIR) & ~fresh
     fxy = robot.data.body_link_pos_w[:, self.foot_ids, :2]
     self.inpl = self.land & ((fxy - self.fland).norm(dim=-1) < INPL_D)
+    # Pull-back before touchdown (Leo 2026-12-18, the foot moving back just before contact): farthest the foot went
+    # past its landing spot along the step (previous landing -> this one) in the last RETR_WIN s.
+    self.fxy_buf = torch.where(fresh[:, :, None, None], fxy[:, None].expand_as(self.fxy_buf),
+                               torch.cat([self.fxy_buf[:, 1:], fxy[:, None]], 1))
+    d = fxy - self.fland
+    dn = d.norm(dim=-1)
+    u = d / dn.clamp(min=1e-6)[..., None]
+    over = ((self.fxy_buf - fxy[:, None]) * u[:, None]).sum(-1).max(1).values.clamp(min=0.0)
+    self.retr = torch.where(self.land & (dn > 0.03), over, torch.zeros_like(over))
     self.fland = torch.where((self.land | fresh)[..., None], fxy, self.fland)
     self.v_land = (-self.vz_buf.min(1).values).clamp(min=0.0)
     t = torch.where(self.land, torch.zeros_like(self.f_t), (self.f_t + env.step_dt).clamp(max=1.0))
@@ -1013,6 +1026,14 @@ def stairs_long_swing(env) -> torch.Tensor:
   """A foot up longer than SWING_MAX, growing per SWING_MAX (ramped): pauses belong in double support."""
   e = (torch.relu(env._stairs.up.max(-1).values - SWING_MAX) / SWING_MAX).clamp(max=3.0)
   return _stairs_only(e * (env.episode_length_buf >= env._stairs.hold_end), env) * _land_ramp(env)
+
+
+def stairs_retract(env) -> torch.Tensor:
+  """W_RETR (< 0): per landing, cm the swing foot came back along its step in the last RETR_WIN s beyond RETR_FREE,
+  linear. mc_mujoco footland.py: slot 32 0.8 cm p90, avgmm39500 2.2 cm p90 with 66 % of landings moving back."""
+  st = env._stairs
+  e = torch.relu(st.retr - RETR_FREE) / 0.01
+  return (st.land.float() * e).sum(-1) / env.step_dt * _not_pushed(env)
 
 
 def stairs_touchdown(env) -> torch.Tensor:
@@ -2303,7 +2324,8 @@ def apply(cfg, play: bool = False) -> None:
                  ("STOPPOSE", stairs_stop_pose), ("STILLSLIP", stairs_still_slip), ("OTRACK", stairs_otrack), ("HIKE", stairs_hike),
                  ("STEP", stairs_step), ("INPL", stairs_inplace), ("OPROG", stairs_oprog), ("SWINGH", stairs_swing_h),
                  ("VRATE", stairs_vrate), ("SWINGK", stairs_swing_knee), ("PDRIFT", stairs_posture_drift),
-                 ("SOLEYAW", stairs_sole_yaw), ("HEADHOLD", stairs_headhold), ("SOLEFLAT", stairs_sole_flat), ("SKIM", stairs_skim)):
+                 ("SOLEYAW", stairs_sole_yaw), ("HEADHOLD", stairs_headhold), ("SOLEFLAT", stairs_sole_flat), ("SKIM", stairs_skim),
+                 ("RETR", stairs_retract)):
       if w(k, "0") != 0:
         cfg.rewards["stairs_" + k.lower()] = RewardTermCfg(func=f, weight=w(k, "0"))
     if w("JACC", "0") != 0:
