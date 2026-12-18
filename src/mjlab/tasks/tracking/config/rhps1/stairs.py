@@ -263,6 +263,9 @@ SAT_RAMP = int(_env("SAT_RAMP", "0"))
 # 50 Hz: a policy step spans 8 physics steps and the sampled foot load misses 5-15 ms impact peaks. FPEAK_SUB=1
 # keeps the feet sensor's substep history and takes the landing peak over it.
 FPEAK_SUB = _env("FPEAK_SUB", "0") == "1"
+# s after touchdown over which the landing peak is taken. 0.06 misses the CoM catch: cz7 policies peak at 2 BW
+# 90-105 ms after contact in mc_mujoco (real_metrics.py takes 150 ms), while training saw 0.7 BW.
+IMP_WIN = float(_env("IMP_WIN", "0.06"))
 
 # Reference terms: meaningless on stairs, kept on flat tiles only.
 _FLAT_ONLY = ("contact_schedule", "double_support", "heading_hold", "still_when_reference_still",
@@ -691,8 +694,8 @@ class _State:
     if FPEAK_SUB:
       h = env.scene["stairs_feet"].data.force_history  # [B, 2 feet x slots, substeps, 3], global frame
       fpk = torch.maximum(fl, h.norm(dim=-1).view(h.shape[0], 2, -1, h.shape[2]).sum(2).max(-1).values)
-    self.f_peak = torch.where(self.land, fpk, torch.maximum(self.f_peak, fpk * (t < 0.06)))
-    self.f_close = (self.f_t < 0.06) & (t >= 0.06)
+    self.f_peak = torch.where(self.land, fpk, torch.maximum(self.f_peak, fpk * (t < IMP_WIN)))
+    self.f_close = (self.f_t < IMP_WIN) & (t >= IMP_WIN)
     self.f_t = torch.where(fresh, torch.ones_like(t), t)
     self.swing_land = torch.where(self.land, self.air, torch.zeros_like(self.air))
     hs = robot.data.body_link_pos_w[:, self.foot_ids, 2] - 0.10 - env.scene["stairs_ground"].data.hit_pos_w[:, :2, 2]
