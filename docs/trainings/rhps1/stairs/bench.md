@@ -2,6 +2,8 @@
 
 | Policy | Date | Steps | Reaches the top | Then the bottom | No fall |
 |---|---|---:|---:|---:|---:|
+| avgww59000_vis | 2026-12-22 | 6 cm | 5/5 | 0/5 | 4/5 |
+| avgww59000_vis | 2026-12-22 | 8 cm | 5/5 | 0/5 | 4/5 |
 | avgvv63500_vis | 2026-12-22 | 6 cm | 5/5 | 0/5 | 5/5 |
 | avgvv63500_vis | 2026-12-22 | 8 cm | 4/5 | 0/5 | 5/5 |
 | avgvv62000_vis | 2026-12-22 | 6 cm | 5/5 | 0/5 | 4/5 |
