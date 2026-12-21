@@ -1,0 +1,7 @@
+# Trainings
+
+Last launched, any robot and task: [CURRENT.md](CURRENT.md). Each folder `<robot>/<task>/` has its own CURRENT.md. Written automatically at launch, every 1000 iterations and at the end.
+
+| Robot / task | Run | Recipe | Status |
+|---|---|---|---|
+| [rhps1/stairs](rhps1/stairs/CURRENT.md) | [2026-12-19_21-55-32](rhps1/stairs/2026-12-19_21-55-32.md) | ds2 | finished at iteration 53000 (launched 2026-12-19 21:57, ended 2026-12-20 02:59) |
