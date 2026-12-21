@@ -4,7 +4,7 @@
 
 - Starts from: `avgss47000/model_47000.pt`
 - Iterations: 47000 → 53000, 4096 robots in parallel
-- Code: `fc0dd815e`, recipe: `ds2`
+- Code: `40442fa0`, recipe: `ds2`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
