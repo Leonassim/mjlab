@@ -1,10 +1,10 @@
-# rhps1/stairs: 2026-12-19_21-55-32
+# rhps1/stairs: 2026-12-21_17-42-46
 
-**Status: finished at iteration 53000 (launched 2026-12-19 21:57, ended 2026-12-20 02:59)**
+**Status: running, launched 2026-12-21 17:42**
 
-- Starts from: `avgss47000/model_47000.pt`
-- Iterations: 47000 → 53000, 4096 robots in parallel
-- Code: `40442fa0`, recipe: `ds2`
+- Starts from: `avgtt_53000/model_53000.pt`
+- Iterations: 53000 → 59001, 4096 robots in parallel
+- Code: `aeee3ca2`, recipe: `ds3`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -27,27 +27,43 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-ds2: ds1 + slot 32's landing and vibration rewards, ramped from 0 over 2000 its (impact over 150 ms, leg/torso/target
-Set DS_IT = infos.env_state.common_step_counter / 24 of the checkpoint: the counter is restored on resume.
-vibration, roll rate, swing foot pull-back). Trunk, clearance, skim and nosing margin stay tScF's: next stage.
-Builds on recipe `ds1`.
+ds3: ds2 with higher steps and room to climb them. Steps up to 9.7 cm (ds2 stopped at 6 cm), tread depth 27 to 36 cm,
+the trunk may lean 15 deg forward or back on the stairs, the sole must stay 1.5 cm inside the edge of the step.
+DS_IT = 47006 when resuming ds2 (its reward ramps are then complete).
+Builds on recipe `ds2`.
 
 | Recipe setting | Value |
 |---|---|
-| IMP_WIN | 0.15 |
-| IMP_FMAX | 735 |
-| W_IMP | -30 |
-| LEG_VIB_W | -30 |
-| LEG_VIB_RAMP | 0 |
-| TORSO_VIB_W | -20 |
-| TORSO_VIB_RAMP | 0 |
-| ROLL_RATE_W | -120 |
-| TGT_VIB_W | 12 |
-| TGT_VIB_HZ | 4,20 |
-| TGT_VIB_START | 0 |
-| TGT_VIB_RAMP | 48000 |
-| W_RETR | -3 |
-| WSCHED | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000 |
+| LVL_MAX | 10 |
+| TREADS | 0.27,0.30,0.33,0.36 |
+| TRUNK_FWD | 15 |
+| TRUNK_FWD_DESC | 15 |
+| OVERHANG_FREE | -0.015 |
+| TGT_VIB_RAMP | 1 |
+
+<details><summary>Differences from the previous run (`2026-12-19_21-55-32`): 17</summary>
+
+| Name | Before | Now |
+|---|---|---|
+| MJLAB_RESUME_LR | — | 1e-4 |
+| LVL_MAX | 6 | 10 |
+| OVERHANG_FREE | 0.03 | -0.015 |
+| TREADS | — | 0.27,0.30,0.33,0.36 |
+| TRUNK_FWD | — | 15 |
+| TRUNK_FWD_DESC | — | 15 |
+| TGT_VIB_RAMP | 48000 | 1 |
+| agent.algorithm.entropy_coef | 0.005 | 0.0 |
+| agent.algorithm.learning_rate | 0.001 | 0.0001 |
+| agent.algorithm.schedule | adaptive | fixed |
+| agent.clip_actions | — | 12.0 |
+| agent.max_iterations | 6000 | 6001 |
+| agent.save_interval | 500 | 250 |
+| agent.seed | 42 | 7 |
+| commands.motion.motion_file |  | /home/leomoussafir/mjlab-rhps1/docs/bwc_motion_v3.npz |
+| commands.motion.stairs_kinds | ['up', 'up', 'flat'] | ['up', 'up', 'up', 'up', 'flat'] |
+| commands.motion.stairs_treads | [0.27, 0.3, 0.0] | [0.27, 0.3, 0.33, 0.36, 0.0] |
+
+</details>
 
 ## Rewards (what to do)
 
@@ -121,9 +137,9 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 
 ## Curriculum
 
-- **Step height**: 0.5 to 6.0 cm (levels 0 to 6, about 0.9 cm per level). Starts between levels 0 and 4, or at the previous run's levels on a resume.
+- **Step height**: 0.5 to 9.7 cm (levels 0 to 10, about 0.9 cm per level). Starts between levels 0 and 4, or at the previous run's levels on a resume.
 - A robot goes up one level when it reaches the end without falling, and down one level when it covers less than half of the way.
-- **Step depth**: 27, 30 cm.
+- **Step depth**: 27, 30, 33, 36 cm.
 - **Start**: 0.3 - 2.0 m from the stairs, turned by up to ±30°.
 - **Terrain**: 50 % stairs, the rest is flat.
 - **Weights that increase gradually**: `stairs_impact` 0 to 100 % from iteration 47006 to 49006; `leg_vibration` 0 to 100 % from iteration 47006 to 49006; `torso_vibration` 0 to 100 % from iteration 47006 to 49006; `roll_rate` 0 to 100 % from iteration 47006 to 49006; `stairs_retr` 0 to 100 % from iteration 47006 to 49006.
@@ -163,10 +179,11 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 
 <details><summary>All settings</summary>
 
-Learning: gamma 0.99, lambda 0.95, entropy 0.005, seed 42, 10 s episodes.
+Learning: gamma 0.99, lambda 0.95, entropy 0.0, seed 7, 10 s episodes.
 
 ```
 MJLAB_MOTION_FILE=docs/bwc_motion_v3.npz
+MJLAB_RESUME_LR=1e-4
 RHPS1_ABLATION=p0+hist5+mirror+masscom+prox+instr+swt+fclr+comshift+clock+steplen+swingbonus+descent
 RHPS1_ACTION_DELAY_MS=20
 RHPS1_ACTION_RATE_W=-0.00625
@@ -250,7 +267,7 @@ RHPS1_STAIRS_LAND_CAP=3
 RHPS1_STAIRS_LAND_RAMP=72000
 RHPS1_STAIRS_LAND_RAMP_OFF=72000
 RHPS1_STAIRS_LAND_SHAPE=lin
-RHPS1_STAIRS_LVL_MAX=6
+RHPS1_STAIRS_LVL_MAX=10
 RHPS1_STAIRS_MID_DESC_P=0.5
 RHPS1_STAIRS_MODE_FIXED=1
 RHPS1_STAIRS_ONE_LEG_T=2.0
@@ -262,7 +279,7 @@ RHPS1_STAIRS_OSEQ_STANCE_TOL=0.25
 RHPS1_STAIRS_OSEQ_T=5.0,9.0
 RHPS1_STAIRS_OSEQ_WIN=1.0
 RHPS1_STAIRS_OSEQ_YAW_SS=1
-RHPS1_STAIRS_OVERHANG_FREE=0.03
+RHPS1_STAIRS_OVERHANG_FREE=-0.015
 RHPS1_STAIRS_PAUSE_P=0.5
 RHPS1_STAIRS_PDRIFT_FREE=0.02
 RHPS1_STAIRS_PDRIFT_FREE_H=1.5
@@ -297,9 +314,12 @@ RHPS1_STAIRS_STRIDE_MIN=0.05
 RHPS1_STAIRS_SWINGK_PROG=0.1
 RHPS1_STAIRS_SWING_MAX=1.2
 RHPS1_STAIRS_TD_VMAX=0.13
+RHPS1_STAIRS_TREADS=0.27,0.30,0.33,0.36
 RHPS1_STAIRS_TRQ_FRAC=0.9
 RHPS1_STAIRS_TRQ_SHAPE=lin
 RHPS1_STAIRS_TRUNK_DEAD=5
+RHPS1_STAIRS_TRUNK_FWD=15
+RHPS1_STAIRS_TRUNK_FWD_DESC=15
 RHPS1_STAIRS_T_STEP=1.0
 RHPS1_STAIRS_UP_LOAD=0.15
 RHPS1_STAIRS_VCAP=0.12
@@ -358,7 +378,7 @@ RHPS1_STEP_TARGET=0.03
 RHPS1_SWINGBONUS_H=0.05
 RHPS1_SWT_TARGET=0.05
 RHPS1_TGT_VIB_HZ=4,20
-RHPS1_TGT_VIB_RAMP=48000
+RHPS1_TGT_VIB_RAMP=1
 RHPS1_TGT_VIB_START=0
 RHPS1_TGT_VIB_W=12
 RHPS1_TORSO_VIB_RAMP=0
@@ -413,16 +433,16 @@ agent.actor.rnn_num_layers: 1
 agent.algorithm.class_name: mjlab.tasks.tracking.config.rhps1.rl_ext:RHPS1PPO
 agent.algorithm.clip_param: 0.2
 agent.algorithm.desired_kl: 0.01
-agent.algorithm.entropy_coef: 0.005
+agent.algorithm.entropy_coef: 0.0
 agent.algorithm.gamma: 0.99
 agent.algorithm.lam: 0.95
-agent.algorithm.learning_rate: 0.001
+agent.algorithm.learning_rate: 0.0001
 agent.algorithm.max_grad_norm: 1.0
 agent.algorithm.normalize_advantage_per_mini_batch: False
 agent.algorithm.num_learning_epochs: 5
 agent.algorithm.num_mini_batches: 4
 agent.algorithm.optimizer: adam
-agent.algorithm.schedule: adaptive
+agent.algorithm.schedule: fixed
 agent.algorithm.share_cnn_encoders: False
 agent.algorithm.symmetry_cfg.data_augmentation_func: mjlab.tasks.tracking.config.rhps1.rl_ext:rhps1_tracking_mirror
 agent.algorithm.symmetry_cfg.mirror_loss_coeff: 1.0
@@ -431,6 +451,7 @@ agent.algorithm.symmetry_cfg.use_mirror_loss: True
 agent.algorithm.use_clipped_value_loss: True
 agent.algorithm.value_loss_coef: 1.0
 agent.class_name: OnPolicyRunner
+agent.clip_actions: 12.0
 agent.critic.activation: elu
 agent.critic.class_name: MLPModel
 agent.critic.hidden_dims: [512, 256, 128]
@@ -439,12 +460,12 @@ agent.critic.rnn_hidden_dim: 256
 agent.critic.rnn_num_layers: 1
 agent.experiment_name: rhps1_tracking
 agent.logger: wandb
-agent.max_iterations: 6000
+agent.max_iterations: 6001
 agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
-agent.save_interval: 500
-agent.seed: 42
+agent.save_interval: 250
+agent.seed: 7
 agent.upload_model: True
 agent.wandb_project: mjlab
 agent.wandb_tags: []
@@ -455,7 +476,7 @@ commands.motion.adaptive_uniform_ratio: 0.1
 commands.motion.anchor_body_name: BODY
 commands.motion.entity_name: robot
 commands.motion.joint_position_range: [-0.025, 0.025]
-commands.motion.motion_file: 
+commands.motion.motion_file: /home/leomoussafir/mjlab-rhps1/docs/bwc_motion_v3.npz
 commands.motion.pose_range.pitch: [-0.025, 0.025]
 commands.motion.pose_range.roll: [-0.025, 0.025]
 commands.motion.pose_range.x: [-0.0125, 0.0125]
@@ -464,8 +485,8 @@ commands.motion.pose_range.yaw: [-0.05, 0.05]
 commands.motion.pose_range.z: [-0.0025, 0.0025]
 commands.motion.resampling_time_range: [1000000000.0, 1000000000.0]
 commands.motion.sampling_mode: adaptive
-commands.motion.stairs_kinds: ['up', 'up', 'flat']
-commands.motion.stairs_treads: [0.27, 0.3, 0.0]
+commands.motion.stairs_kinds: ['up', 'up', 'up', 'up', 'flat']
+commands.motion.stairs_treads: [0.27, 0.3, 0.33, 0.36, 0.0]
 commands.motion.standing_start_prob: 0.8
 commands.motion.velocity_range.pitch: [-0.13, 0.13]
 commands.motion.velocity_range.roll: [-0.13, 0.13]
