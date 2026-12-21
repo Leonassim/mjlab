@@ -239,6 +239,8 @@ def run_train(task_id: str, cfg: TrainConfig, log_dir: Path) -> None:
 
     alg.update = warm_update
 
+  if doc:
+    doc.track(runner)
   runner.learn(
     num_learning_iterations=cfg.agent.max_iterations, init_at_random_ep_len=True
   )
