@@ -387,7 +387,7 @@ class TrainingDoc:
       f"{DOCS}/README.md": _index(run, status, _recipe_changes()[0]),
     }
     current = json.loads(_show(f"{DOCS}/last.json") or "{}").get("run", "")
-    if not done or current == run:
+    if not done or current in ("", run):
       last = {"run": run, **snapshot(self.rewards)}
       files[f"{DOCS}/CURRENT.md"] = text
       files[f"{DOCS}/last.json"] = json.dumps(last, indent=1, sort_keys=True) + "\n"
