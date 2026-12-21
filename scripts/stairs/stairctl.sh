@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# stairctl.sh <label> <onnx> [slot=27] [heights]: 5 starts per height, realistic plant, J cells at a time (default 5).
+# stairctl.sh <label> <onnx> [slot=27] [heights]: 5 starts per height, realistic plant, J cells at a time (default 8).
 # Each cell has its own sandbox (/tmp, /dev/shm, network, pids, mc_rtc logs, mc_mujoco user folder, bench lock): no clash
 # with the GUI or each other. Publish the result: python -m mjlab.utils.training_doc <output file>.
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."; export n=$1 o; o=$(realpath "$2"); export RLQP_BENCH_POLICY_INDEX=${3:-27}; H=${4:-0.04 0.06 0.08}
-export RLQP_BENCH_DELAY_MS=10 RLQP_BENCH_POLICY_STEP=0.02 RLQP_BENCH_POSTURE_K=${K:-1000} MC_MUJOCO_RHPS1_K_HIP=7000 MC_MUJOCO_RHPS1_C_HIP=30 MC_MUJOCO_RHPS1_CHEST_MASS_ADD=5 MC_MUJOCO_RHPS1_CHEST_COM_X=-0.037 DUR=${DUR:-35}
+export RLQP_BENCH_DELAY_MS=10 RLQP_BENCH_POLICY_STEP=0.02 RLQP_BENCH_POSTURE_K=${K:-1000} MC_MUJOCO_RHPS1_K_HIP=7000 MC_MUJOCO_RHPS1_C_HIP=30 MC_MUJOCO_RHPS1_CHEST_MASS_ADD=5 MC_MUJOCO_RHPS1_CHEST_COM_X=-0.037 DUR=${DUR:-45}
 cell() {
   local h=$1 gap=$2 yaw=$3 U=$HOME/.config/mc_rtc/mc_mujoco W r
   W=$(mktemp -d "$PWD/logs/stairs_runs/cell.XXXXXX"); mkdir "$W/tmp" "$W/u" "$W/runs" "$W/log"
@@ -16,5 +16,6 @@ cell() {
   [ -n "$r" ] && rm -rf "${W:?}"
 }
 export -f cell
-for h in $H; do for g in "0.30 0" "0.38 0" "0.46 0" "1.0 -30" "1.0 30"; do echo "$h $g"; done; done |
-  xargs -P "${J:-5}" -L1 bash -c 'cell "$@"' _
+DEF=$'0.30 0\n0.38 0\n0.46 0\n1.0 -30\n1.0 30'  # STARTS: other "gap yaw" lines
+for h in $H; do while read -r g; do echo "$h $g"; done <<< "${STARTS:-$DEF}"; done |
+  xargs -P "${J:-8}" -L1 bash -c 'cell "$@"' _
