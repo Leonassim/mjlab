@@ -1,10 +1,18 @@
 # rhps1/stairs: 2026-12-21_23-04-55
 
-**Status: running, launched 2026-12-21 23:04**
+**Status: running, iteration 58000, launched 2026-12-21 23:04**
 
 - Starts from: `avguu_57500/model_57500.pt`
 - Iterations: 57500 → 75501, 4096 robots in parallel
-- Code: `5a3518d8`, recipe: `tVDS`
+- Code: `6a5b496b`, recipe: `tVDS`
+
+## Progress
+
+| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
+|---:|---:|---:|---:|---:|---:|---:|
+| 58000 | 4.6 | 5.2 | 38 % | 16 % | 44 % | 39.0 |
+
+Early end: share of the episodes that did not last until the end, mostly falls.
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
