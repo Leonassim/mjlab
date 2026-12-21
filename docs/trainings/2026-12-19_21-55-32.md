@@ -1,19 +1,22 @@
 # 2026-12-19_21-55-32
 
-**État : terminé à l'itération 53000 (lancé le 2026-12-19 21:57, fini le 2026-12-20 02:59)**
+**Status: finished at iteration 53000 (launched 2026-12-19 21:57, ended 2026-12-20 02:59)**
 
-- Point de départ : `avgss47000/model_47000.pt`
-- Itérations : 47000 → 53000, 4096 robots
-- Code : `83dd711b5`, recette : `ds2`
+- Starts from: `avgss47000/model_47000.pt`
+- Iterations: 47000 → 53000, 4096 robots in parallel
+- Code: `c5d092f12`, recipe: `ds2`
 
-## Ce qui change
+<!-- bench -->
+<!-- /bench -->
+
+## What changes
 
 ds2: ds1 + slot 32's landing and vibration rewards, ramped from 0 over 2000 its (impact over 150 ms, leg/torso/target
 Set DS_IT = infos.env_state.common_step_counter / 24 of the checkpoint: the counter is restored on resume.
 vibration, roll rate, swing foot pull-back). Trunk, clearance, skim and nosing margin stay tScF's: next stage.
-Part de la recette `ds1`.
+Builds on recipe `ds1`.
 
-| Réglage de la recette | Valeur |
+| Recipe setting | Value |
 |---|---|
 | IMP_WIN | 0.15 |
 | IMP_FMAX | 735 |
@@ -30,107 +33,109 @@ Part de la recette `ds1`.
 | W_RETR | -3 |
 | WSCHED | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000 |
 
-## Récompenses (à faire)
+Differences from the previous run (`2026-12-19_21-55-32`): none.
 
-| Poids | Quoi | Nom | Montée du poids |
+## Rewards (what to do)
+
+| Weight | What | Name | Ramp |
 |---:|---|---|---|
-| 60 | se rapprocher du but (payé une seule fois par distance gagnée) | `stairs_progress` | fixe |
-| 60 | sur le plat, avancer dans la direction demandée | `stairs_oprog` | fixe |
-| 50 | arriver au bout de l'escalier (payé une fois) | `stairs_arrival` | fixe |
-| 24 | sur le plat, suivre la vitesse demandée | `stairs_otrack` | fixe |
-| 20 | prendre assez de temps entre deux pas | `stairs_cadence` | fixe |
-| 10 | s'arrêter proprement quand la commande est nulle | `stairs_stop` | fixe |
-| 10 | poser le pied sur une nouvelle marche | `stairs_tread` | fixe |
-| 10 | à l'arrêt, reprendre la posture de repos | `stairs_stoppose` | fixe |
-| 8 | plier le genou de la jambe en l'air | `stairs_swingk` | fixe |
-| 6 | lever le pied assez haut au-dessus de la marche | `stairs_swing_clearance` | fixe |
-| 2 | à l'arrêt, les deux pieds sur la même marche | `stairs_sametread` | fixe |
-| 2 | rester debout | `stairs_alive` | fixe |
-| 1 | faire de vrais pas (un pied en l'air un temps normal) | `stairs_air` | fixe |
-| 0.5 | rester en face de l'escalier | `stairs_heading` | fixe |
+| 60 | getting closer to the goal (each distance gained is paid once) | `stairs_progress` | fixed |
+| 60 | on flat ground, moving in the commanded direction | `stairs_oprog` | fixed |
+| 50 | reaching the end of the stairs (paid once) | `stairs_arrival` | fixed |
+| 24 | on flat ground, following the commanded velocity | `stairs_otrack` | fixed |
+| 20 | taking enough time between two steps | `stairs_cadence` | fixed |
+| 10 | stopping cleanly when the command is zero | `stairs_stop` | fixed |
+| 10 | putting a foot on a new step | `stairs_tread` | fixed |
+| 10 | when stopped, going back to the rest posture | `stairs_stoppose` | fixed |
+| 8 | bending the knee of the leg in the air | `stairs_swingk` | fixed |
+| 6 | lifting the foot high enough above the step | `stairs_swing_clearance` | fixed |
+| 2 | when stopped, both feet on the same step | `stairs_sametread` | fixed |
+| 2 | staying up | `stairs_alive` | fixed |
+| 1 | taking real steps (each foot in the air for a normal time) | `stairs_air` | fixed |
+| 0.5 | facing the stairs | `stairs_heading` | fixed |
 
-## Pénalités (à éviter)
+## Penalties (what to avoid)
 
-| Poids | Quoi | Nom | Montée du poids |
+| Weight | What | Name | Ramp |
 |---:|---|---|---|
-| -200 | chute (payée une fois) | `stairs_fall_cost` | fixe |
-| -150 | tronc penché sur le côté | `stairs_roll` | fixe |
-| -150 | bassin qui tombe du côté du pied levé | `stairs_hike` | fixe |
-| -120 | bassin qui tangue vite de gauche à droite | `roll_rate` | de 0 à 100 % entre 47006 et 49006 |
-| -120 | tronc penché | `stairs_trunk` | fixe |
-| -100 | genou trop plié sous la charge | `stairs_knee` | fixe |
-| -60 | pieds qui glissent à l'arrêt | `stairs_stillslip` | fixe |
-| -30 | vibration des jambes | `leg_vibration` | de 0 à 100 % entre 47006 et 49006 |
-| -30 | aller plus vite que demandé | `stairs_overspeed` | fixe |
-| -30 | choc trop fort à l'atterrissage du pied | `stairs_impact` | de 0 à 100 % entre 47006 et 49006 |
-| -20 | pied au sol qui glisse | `slip_speed` | fixe |
-| -20 | vibration du bassin | `torso_vibration` | de 0 à 100 % entre 47006 et 49006 |
-| -20 | rester bloqué alors qu'on demande d'avancer | `stairs_stall` | fixe |
-| -20 | pied en l'air trop incliné | `stairs_bwc_swing_foot` | fixe |
-| -20 | pied qui reste en l'air trop longtemps | `stairs_long_swing` | fixe |
-| -10 | articulation près de sa butée | `joint_limit` | fixe |
-| -10 | le robot se touche lui-même | `self_collisions` | fixe |
-| -10 | pied qui arrive trop vite au sol | `stairs_touchdown` | fixe |
-| -10 | pied en l'air qui rase le sol | `stairs_fclear` | fixe |
-| -10 | pied qui tape dans la contremarche | `stairs_riser_kick` | fixe |
-| -10 | pied posé avec plus de la moitié dans le vide | `stairs_foothold` | fixe |
-| -8 | articulations plus rapides que la marche de référence | `stairs_bwc_jvel` | fixe |
-| -8 | écart entre les pieds différent de la posture de base | `stairs_stance` | fixe |
-| -6 | couple moteur proche du maximum | `stairs_trq` | fixe |
-| -6 | semelle qui n'est pas à plat sous la charge | `stairs_soleflat` | fixe |
-| -5 | à-coups de vitesse du bassin | `stairs_vinst` | fixe |
-| -4 | vibration des chevilles | `ankle_vibration` | fixe |
-| -4 | bassin qui monte ou descend brusquement (sauts) | `stairs_vz` | fixe |
-| -4 | semelle qui dépasse du bord de la marche | `stairs_overhang` | fixe |
-| -3 | pas en face de l'escalier (gros écart d'angle) | `stairs_headerr` | fixe |
-| -3 | piétiner sur place alors qu'on demande d'avancer | `stairs_inpl` | fixe |
-| -3 | pied qui revient en arrière au moment de se poser | `stairs_retr` | de 0 à 100 % entre 47006 et 49006 |
-| -2 | jambes trop proches (hanches) | `crotch_proximity` | fixe |
-| -2 | jambes trop proches | `leg_proximity` | fixe |
-| -2 | genoux trop proches | `knee_proximity` | fixe |
-| -2 | bras trop près du torse | `arm_torso_proximity` | fixe |
-| -2 | épaule trop près de la poitrine | `shoulder_chest_proximity` | fixe |
-| -2 | épaule trop près du corps | `shoulder_body_proximity` | fixe |
-| -2 | poignet trop près de la cuisse | `wrist_thigh_proximity` | fixe |
-| -2 | cheville hors de la plage de la marche de référence | `stairs_bwc_ankle` | fixe |
-| -2 | jambes qui s'éloignent lentement de la posture de base | `stairs_pdrift` | fixe |
-| -2 | jambe qui touche l'escalier | `stairs_leg_contact` | fixe |
-| -1 | pied d'appui qui bascule | `stairs_foot_tip` | fixe |
-| -0.00625 | commandes qui changent trop vite d'un pas à l'autre | `action_rate_l2` | fixe |
+| -200 | fall (paid once) | `stairs_fall_cost` | fixed |
+| -150 | trunk leaning sideways | `stairs_roll` | fixed |
+| -150 | pelvis dropping towards the lifted foot | `stairs_hike` | fixed |
+| -120 | pelvis rocking quickly from side to side | `roll_rate` | 0 to 100 % from iteration 47006 to 49006 |
+| -120 | leaning trunk | `stairs_trunk` | fixed |
+| -100 | knee bent too much under load | `stairs_knee` | fixed |
+| -60 | feet sliding while stopped | `stairs_stillslip` | fixed |
+| -30 | leg vibration | `leg_vibration` | 0 to 100 % from iteration 47006 to 49006 |
+| -30 | going faster than asked | `stairs_overspeed` | fixed |
+| -30 | landing force too high | `stairs_impact` | 0 to 100 % from iteration 47006 to 49006 |
+| -20 | foot sliding on the ground | `slip_speed` | fixed |
+| -20 | pelvis vibration | `torso_vibration` | 0 to 100 % from iteration 47006 to 49006 |
+| -20 | standing still while asked to move | `stairs_stall` | fixed |
+| -20 | foot in the air tilted too much | `stairs_bwc_swing_foot` | fixed |
+| -20 | foot staying in the air too long | `stairs_long_swing` | fixed |
+| -10 | joint close to its limit | `joint_limit` | fixed |
+| -10 | the robot touches itself | `self_collisions` | fixed |
+| -10 | foot landing too fast | `stairs_touchdown` | fixed |
+| -10 | foot in the air too close to the ground | `stairs_fclear` | fixed |
+| -10 | foot hitting the vertical face of a step | `stairs_riser_kick` | fixed |
+| -10 | foot placed with more than half of the sole over the void | `stairs_foothold` | fixed |
+| -8 | joints faster than in the reference walk | `stairs_bwc_jvel` | fixed |
+| -8 | distance between the feet different from the default posture | `stairs_stance` | fixed |
+| -6 | motor torque close to the maximum | `stairs_trq` | fixed |
+| -6 | sole not flat under load | `stairs_soleflat` | fixed |
+| -5 | jerky pelvis speed | `stairs_vinst` | fixed |
+| -4 | ankle vibration | `ankle_vibration` | fixed |
+| -4 | pelvis moving up or down abruptly (hopping) | `stairs_vz` | fixed |
+| -4 | sole sticking out over the edge of the step | `stairs_overhang` | fixed |
+| -3 | not facing the stairs (large angle error) | `stairs_headerr` | fixed |
+| -3 | stepping in place while asked to move | `stairs_inpl` | fixed |
+| -3 | foot moving backwards just before landing | `stairs_retr` | 0 to 100 % from iteration 47006 to 49006 |
+| -2 | legs too close (hips) | `crotch_proximity` | fixed |
+| -2 | legs too close | `leg_proximity` | fixed |
+| -2 | knees too close | `knee_proximity` | fixed |
+| -2 | arm too close to the torso | `arm_torso_proximity` | fixed |
+| -2 | shoulder too close to the chest | `shoulder_chest_proximity` | fixed |
+| -2 | shoulder too close to the body | `shoulder_body_proximity` | fixed |
+| -2 | wrist too close to the thigh | `wrist_thigh_proximity` | fixed |
+| -2 | ankle outside the range of the reference walk | `stairs_bwc_ankle` | fixed |
+| -2 | legs slowly drifting away from the default posture | `stairs_pdrift` | fixed |
+| -2 | leg touching the stairs | `stairs_leg_contact` | fixed |
+| -1 | stance foot tipping | `stairs_foot_tip` | fixed |
+| -0.00625 | commands changing too fast from one step to the next | `action_rate_l2` | fixed |
 
-En plus des récompenses : pénalité directe sur le tremblement des commandes (4-20 Hz), poids 12.
+On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12.
 
 ## Curriculum
 
-- **Hauteur des marches** : de 0.5 à 6.0 cm (niveaux 0 à 6, environ 0.9 cm par niveau). Départ entre les niveaux 0 et 4, ou au niveau du run précédent si on reprend.
-- Un robot monte d'un niveau quand il arrive au bout sans tomber, et descend d'un niveau s'il fait moins de la moitié du chemin.
-- **Profondeur des marches** : 27, 30 cm.
-- **Départ** : à 0.3 - 2.0 m de l'escalier, tourné de ±30°.
-- **Répartition** : 50 % des terrains sont des escaliers, le reste est plat.
-- **Poids qui montent petit à petit** : `stairs_impact` de 0 à 100 % entre 47006 et 49006; `leg_vibration` de 0 à 100 % entre 47006 et 49006; `torso_vibration` de 0 à 100 % entre 47006 et 49006; `roll_rate` de 0 à 100 % entre 47006 et 49006; `stairs_retr` de 0 à 100 % entre 47006 et 49006.
+- **Step height**: 0.5 to 6.0 cm (levels 0 to 6, about 0.9 cm per level). Starts between levels 0 and 4, or at the previous run's levels on a resume.
+- A robot goes up one level when it reaches the end without falling, and down one level when it covers less than half of the way.
+- **Step depth**: 27, 30 cm.
+- **Start**: 0.3 - 2.0 m from the stairs, turned by up to ±30°.
+- **Terrain**: 50 % stairs, the rest is flat.
+- **Weights that increase gradually**: `stairs_impact` 0 to 100 % from iteration 47006 to 49006; `leg_vibration` 0 to 100 % from iteration 47006 to 49006; `torso_vibration` 0 to 100 % from iteration 47006 to 49006; `roll_rate` 0 to 100 % from iteration 47006 to 49006; `stairs_retr` 0 to 100 % from iteration 47006 to 49006.
 
-## Ce qui est tiré au hasard
+## Randomised
 
-- bruit des capteurs, biais des capteurs, gains moteurs, frottement du sol, centre de masse, poussées
-- force des poussées (1 = normal) : 0.2
-- retard des commandes jusqu'à (ms) : 20
-- masse ajoutée à la poitrine (kg) : 3 à 6
-- frottement : 0.3 à 1.2
-- souplesse des hanches, roulis (N·m/rad) : 4500 à 12000
-- erreur de la carte (m) : 0.018
-- bruit de la carte (m) : 0
-- raideur de la tâche de posture : 1000
+- sensor noise, sensor bias, motor gains, ground friction, center of mass, pushes
+- push strength (1 = normal): 0.2
+- command delay, up to (ms): 20
+- mass added to the chest (kg): 3 to 6
+- friction: 0.3 to 1.2
+- hip roll stiffness (N·m/rad): 4500 to 12000
+- height map error (m): 0.018
+- height map noise (m): 0
+- posture task stiffness: 1000
 
-## Fin d'un essai
+## An episode ends on
 
-- fin normale de l'épisode
-- chute
-- trop longtemps sur une jambe
-- moteurs saturés trop longtemps
+- normal end of the episode
+- fall
+- too long on one leg
+- motors saturated for too long
 
-<details><summary>Tous les réglages</summary>
+<details><summary>All settings</summary>
 
-Apprentissage : gamma 0.99, lambda 0.95, entropie 0.005, graine 42, épisodes de 10 s.
+Learning: gamma 0.99, lambda 0.95, entropy 0.005, seed 42, 10 s episodes.
 
 ```
 MJLAB_MOTION_FILE=docs/bwc_motion_v3.npz
@@ -341,4 +346,4 @@ RHPS1_W_SWINGBONUS=2.0
 
 </details>
 
-*Page écrite automatiquement par `src/mjlab/utils/training_doc.py`.*
+*Written automatically by `src/mjlab/utils/training_doc.py`.*

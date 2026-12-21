@@ -1,7 +1,7 @@
-# Entraînements
+# Trainings
 
-Le dernier lancé : [CURRENT.md](CURRENT.md). Pages écrites automatiquement au lancement et à la fin.
+Latest: [CURRENT.md](CURRENT.md). Bench results: [bench.md](bench.md). Written automatically at launch, every 1000 iterations and at the end.
 
-| Run | Recette | État |
+| Run | Recipe | Status |
 |---|---|---|
-| [2026-12-19_21-55-32](2026-12-19_21-55-32.md) | ds2 | terminé à l'itération 53000 (lancé le 2026-12-19 21:57, fini le 2026-12-20 02:59) |
+| [2026-12-19_21-55-32](2026-12-19_21-55-32.md) | ds2 | finished at iteration 53000 (launched 2026-12-19 21:57, ended 2026-12-20 02:59) |
