@@ -7,6 +7,14 @@
 - Code: `c5d092f12`, recipe: `ds2`
 
 <!-- bench -->
+## Bench in mc_mujoco (realistic robot, 5 starts per height)
+
+| Policy | Date | Steps | Reaches the top | Then the bottom | No fall |
+|---|---|---:|---:|---:|---:|
+| avgtt50000 | 2026-12-20 | 6 cm | 5/5 | 3/5 | 5/5 |
+| avgtt50000 | 2026-12-20 | 8 cm | 3/5 | 0/5 | 3/5 |
+| avgtt50000 | 2026-12-20 | 10 cm | 0/5 | 0/5 | 2/5 |
+
 <!-- /bench -->
 
 ## What changes
