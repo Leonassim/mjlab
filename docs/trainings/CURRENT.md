@@ -20,6 +20,8 @@ Early end: share of the episodes that did not last until the end, mostly falls.
 
 | Policy | Date | Steps | Reaches the top | Then the bottom | No fall |
 |---|---|---:|---:|---:|---:|
+| avgvv59000_vis | 2026-12-22 | 6 cm | 4/5 | 0/5 | 4/5 |
+| avgvv59000_vis | 2026-12-22 | 8 cm | 5/5 | 0/5 | 5/5 |
 | avguu59000 | 2026-12-21 | 6 cm | 5/5 | 5/5 | 5/5 |
 | avguu59000 | 2026-12-21 | 8 cm | 5/5 | 5/5 | 5/5 |
 | avguu59000 | 2026-12-21 | 10 cm | 5/5 | 4/5 | 5/5 |
@@ -35,9 +37,6 @@ Early end: share of the episodes that did not last until the end, mostly falls.
 | avgtt53000 | 2026-12-21 | 6 cm | 5/5 | 5/5 | 5/5 |
 | avgtt53000 | 2026-12-21 | 8 cm | 5/5 | 0/5 | 3/5 |
 | avgtt53000 | 2026-12-21 | 10 cm | 0/5 | 0/5 | 1/5 |
-| avgss47000 | 2026-12-21 | 6 cm | 5/5 | 5/5 | 5/5 |
-| avgss47000 | 2026-12-21 | 8 cm | 4/5 | 3/5 | 2/5 |
-| avgss47000 | 2026-12-21 | 10 cm | 0/5 | 0/5 | 0/5 |
 
 All policies tested: `bench.md` in this folder.
 
