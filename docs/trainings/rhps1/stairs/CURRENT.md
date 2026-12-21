@@ -1,24 +1,10 @@
-# rhps1/stairs: 2026-12-21_23-04-55
+# rhps1/stairs: 2026-12-22_05-25-40
 
-**Status: running, iteration 64000, launched 2026-12-21 23:04**
+**Status: running, launched 2026-12-22 05:25**
 
 - Starts from: `avguu_57500/model_57500.pt`
-- Iterations: 57500 → 75501, 4096 robots in parallel
-- Code: `a566e543`, recipe: `tVDS`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 58000 | 4.6 | 5.2 | 38 % | 16 % | 44 % | 39.0 |
-| 59000 | 4.4 | 3.0 | 39 % | 13 % | 45 % | 73.2 |
-| 60000 | 4.6 | 1.4 | 41 % | 19 % | 39 % | 112.7 |
-| 61000 | 4.8 | 1.4 | 40 % | 20 % | 42 % | 97.3 |
-| 62000 | 4.7 | 1.2 | 36 % | 23 % | 40 % | 111.1 |
-| 63000 | 4.5 | 1.4 | 38 % | 22 % | 39 % | 112.2 |
-| 64000 | 4.8 | 1.5 | 42 % | 19 % | 41 % | 106.0 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Iterations: 57500 → 69501, 4096 robots in parallel
+- Code: `55bd7be4`, recipe: `tVDS2`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -46,61 +32,20 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-tVDS: vision student. The ds3 stairs teacher keeps learning with the height map rebuilt from the head camera instead of
-the exact one, with the defects measured on the robot (delay, lost frames, odometry drift, people walking by).
-Same map settings as the tVSF student of 2026-12-10; only the teacher changes. DS_IT = 47006 (ds2's reward ramps are complete).
-Builds on recipe `ds3`.
+tVDS2: tVDS with the stair heights frozen at the teacher's (ds3's final levels). In tVDS the camera defects made the
+descents fail, the curriculum answered with lower steps (descents 5.2 -> 1.4 cm in 4000 its) and the student forgot how to go down.
+Builds on recipe `tVDS`.
 
 | Recipe setting | Value |
 |---|---|
-| VIS | 1 |
-| VIS_ODO_ZRW | 0.012 |
-| VIS_ODO_ZSCALE | 0.3 |
-| VIS_CAM_POS | 0.1190,0.0017,0.1825 |
-| VIS_CAM_RPY | 1.49513,-0.00503,-1.57095 |
-| VIS_PERIOD | 3 |
-| VIS_LAT_RANGE | 0.05,0.15 |
-| VIS_DROP | 0.06 |
-| VIS_OUT_P | 0.06 |
-| VIS_OUT_S | 0.2,3.0 |
-| VIS_MAX_AGE | 0 |
-| VIS_GATE | 1 |
-| VIS_GATE_AGE | 0.3 |
-| VIS_PERSON_P | 0.03 |
-| VIS_PERSON_S | 1.0,4.0 |
-| VIS_RAY_DROP | 0.15 |
-| VIS_PHANTOM_P | 0.05 |
-| VIS_PHANTOM_H | 0.15,0.6 |
-| VIS_PREFILL | 0.6 |
-| VIS_GATE_SKIP | 1 |
-| VIS_CLIP | 0.6 |
+| LVL_FREEZE | 1 |
 
-<details><summary>Differences from the previous run (`2026-12-21_17-42-46`): 22</summary>
+<details><summary>Differences from the previous run (`2026-12-21_23-04-55`): 2</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| VIS | — | 1 |
-| VIS_CAM_POS | — | 0.1190,0.0017,0.1825 |
-| VIS_CAM_RPY | — | 1.49513,-0.00503,-1.57095 |
-| VIS_CLIP | — | 0.6 |
-| VIS_DROP | — | 0.06 |
-| VIS_GATE | — | 1 |
-| VIS_GATE_AGE | — | 0.3 |
-| VIS_GATE_SKIP | — | 1 |
-| VIS_LAT_RANGE | — | 0.05,0.15 |
-| VIS_MAX_AGE | — | 0 |
-| VIS_ODO_ZRW | — | 0.012 |
-| VIS_ODO_ZSCALE | — | 0.3 |
-| VIS_OUT_P | — | 0.06 |
-| VIS_OUT_S | — | 0.2,3.0 |
-| VIS_PERIOD | — | 3 |
-| VIS_PERSON_P | — | 0.03 |
-| VIS_PERSON_S | — | 1.0,4.0 |
-| VIS_PHANTOM_H | — | 0.15,0.6 |
-| VIS_PHANTOM_P | — | 0.05 |
-| VIS_PREFILL | — | 0.6 |
-| VIS_RAY_DROP | — | 0.15 |
-| agent.max_iterations | 6001 | 18001 |
+| LVL_FREEZE | — | 1 |
+| agent.max_iterations | 18001 | 12001 |
 
 </details>
 
@@ -306,6 +251,7 @@ RHPS1_STAIRS_LAND_CAP=3
 RHPS1_STAIRS_LAND_RAMP=72000
 RHPS1_STAIRS_LAND_RAMP_OFF=72000
 RHPS1_STAIRS_LAND_SHAPE=lin
+RHPS1_STAIRS_LVL_FREEZE=1
 RHPS1_STAIRS_LVL_MAX=10
 RHPS1_STAIRS_MID_DESC_P=0.5
 RHPS1_STAIRS_MODE_FIXED=1
@@ -520,7 +466,7 @@ agent.critic.rnn_hidden_dim: 256
 agent.critic.rnn_num_layers: 1
 agent.experiment_name: rhps1_tracking
 agent.logger: wandb
-agent.max_iterations: 18001
+agent.max_iterations: 12001
 agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
