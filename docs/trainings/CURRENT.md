@@ -21,6 +21,9 @@ Early end: share of the episodes that did not last until the end, mostly falls.
 
 | Policy | Date | Steps | Reaches the top | Then the bottom | No fall |
 |---|---|---:|---:|---:|---:|
+| avguu56000 | 2026-12-21 | 6 cm | 5/5 | 5/5 | 5/5 |
+| avguu56000 | 2026-12-21 | 8 cm | 5/5 | 0/5 | 3/5 |
+| avguu56000 | 2026-12-21 | 10 cm | 5/5 | 0/5 | 5/5 |
 | avguu54500 | 2026-12-21 | 6 cm | 5/5 | 5/5 | 5/5 |
 | avguu54500 | 2026-12-21 | 8 cm | 5/5 | 5/5 | 5/5 |
 | avguu54500 | 2026-12-21 | 10 cm | 5/5 | 4/5 | 4/5 |
