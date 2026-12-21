@@ -57,3 +57,19 @@ Some style guidelines to follow:
   - Use functions and fixtures; do not use test classes.
   - Favor targeted, efficient tests over exhaustive edge-case coverage.
   - Prefer running individual tests rather than the full test suite to improve iteration speed.
+
+# Training sheets
+
+Every run of 1000 envs or more publishes its own page in `docs/trainings/` on origin/main,
+at launch and at the end (`src/mjlab/utils/training_doc.py`); `CURRENT.md` is the last run.
+Do not write these pages by hand. Start each recipe file with a comment saying in plain
+words what changes and why: it is copied into the page. A new reward needs a line in
+`MEANING`.
+
+# Token economy
+
+Save tokens by default, never at the cost of the quality of the work. One unattended script
+per decision, no polling or milestone reports; scripts rather than repeated manual work;
+filter outputs before reading them; short replies. Warn the user when a request costs many
+tokens and a cheaper way exists (paste text instead of a photo, a command instead of a
+render, `/clear` on a new topic).
