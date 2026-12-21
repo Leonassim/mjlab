@@ -1,10 +1,10 @@
 # rhps1/stairs: 2026-12-21_23-04-55
 
-**Status: running, iteration 59000, launched 2026-12-21 23:04**
+**Status: running, iteration 60000, launched 2026-12-21 23:04**
 
 - Starts from: `avguu_57500/model_57500.pt`
 - Iterations: 57500 → 75501, 4096 robots in parallel
-- Code: `6a5b496b`, recipe: `tVDS`
+- Code: `facd6915`, recipe: `tVDS`
 
 ## Progress
 
@@ -12,6 +12,7 @@
 |---:|---:|---:|---:|---:|---:|---:|
 | 58000 | 4.6 | 5.2 | 38 % | 16 % | 44 % | 39.0 |
 | 59000 | 4.4 | 3.0 | 39 % | 13 % | 45 % | 73.2 |
+| 60000 | 4.6 | 1.4 | 41 % | 19 % | 39 % | 112.7 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
