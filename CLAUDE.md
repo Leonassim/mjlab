@@ -60,11 +60,12 @@ Some style guidelines to follow:
 
 # Training sheets
 
-Every run of 1000 envs or more publishes its own page in `docs/trainings/` on origin/main,
-at launch and at the end (`src/mjlab/utils/training_doc.py`); `CURRENT.md` is the last run.
-Do not write these pages by hand. Start each recipe file with a comment saying in plain
-words what changes and why: it is copied into the page. A new reward needs a line in
-`MEANING`.
+Every real run of any robot and task publishes its own page in `docs/trainings/<robot>/<task>/`
+on origin/main, at launch, every 1000 iterations and at the end
+(`src/mjlab/utils/training_doc.py`). `docs/trainings/README.md` lists all runs. Do not write
+these pages by hand. Say in plain words what the run changes and why: in the first comment
+of its recipe file, or in `MJLAB_TRAIN_NOTE`. A new reward needs a docstring whose first line
+is a plain description, or a line in `MEANING`.
 
 # Token economy
 

@@ -1,9 +1,17 @@
-"""Training sheet: describes a run in docs/trainings/ on origin/main, at launch and at the end.
+"""Training sheet: describes any run of any task in docs/trainings/ on origin/main.
 
-Called by scripts/train.py. The files are committed through git plumbing on top of
-origin/main, so the working tree, the index and the local branch are never touched.
-MJLAB_TRAIN_DOC: 0 = off, dry = write the files next to the run only. Runs below
-MIN_ENVS envs (smoke tests) are skipped.
+  docs/trainings/README.md                 every run, all robots and tasks, latest first
+  docs/trainings/CURRENT.md                the last run launched
+  docs/trainings/<robot>/<task>/<run>.md   one page per run, plus CURRENT.md and bench.md
+
+Called by scripts/train.py at launch, every EVERY iterations and at the end. Robot and task
+come from the experiment name (g1_velocity -> g1/velocity). The files are committed through
+git plumbing on top of origin/main: the working tree, the index and the local branch are
+never touched. Smoke tests (under MIN_ITERS iterations or MIN_ENVS envs) are skipped.
+
+MJLAB_TRAIN_DOC: 0 = off, dry = write the page next to the run only.
+MJLAB_TRAIN_NOTE: free text shown under "What changes" (what this run tries, and why).
+MJLAB_RECIPE (or RHPS1_RECIPE): .env file of the run; its comment and settings are shown.
 """
 
 from __future__ import annotations
@@ -16,13 +24,15 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
+from dataclasses import fields, is_dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[3]
 DOCS = "docs/trainings"
-MIN_ENVS = 1000
+MIN_ENVS, MIN_ITERS = 64, 200
 
 # Plain-language meaning of each reward; a term missing here shows its docstring.
 MEANING = {
@@ -103,7 +113,7 @@ ROBUST = {
 
 BENCH_MARK, BENCH_END = "<!-- bench -->", "<!-- /bench -->"
 EVERY = 1000  # iterations between two progress updates
-# Progress table: column -> logged metric. Falls are a share of the ended episodes.
+# Progress table: column -> logged metric. Stairs only.
 PROGRESS = {
   "Up (cm)": "Curriculum/stairs_levels/level_climb",
   "Down (cm)": "Curriculum/stairs_levels/level_descend",
@@ -139,7 +149,65 @@ def _meaning(name: str, func: Any) -> str:
   if name in MEANING:
     return MEANING[name]
   doc = (inspect.getdoc(func) or "").split("\n")[0].replace("|", "/")
-  return doc[:120] or "(no description)"
+  return doc[:120] or name.replace("_", " ")
+
+
+def _folder(cfg: Any) -> str:
+  """<robot>/<task> of a run."""
+  robot, _, task = cfg.agent.experiment_name.lower().partition("_")
+  if os.environ.get("RHPS1_STAIRS") == "1" and robot == "rhps1":
+    task = "stairs"
+  return re.sub(r"[^a-z0-9_/-]", "-", f"{robot}/{task or 'main'}")
+
+
+def _flat(prefix: str, x: Any) -> dict[str, Any]:
+  """Numbers, strings and short lists of a config, by dotted name."""
+  if is_dataclass(x) and not isinstance(x, type):
+    x = {f.name: getattr(x, f.name) for f in fields(x)}
+  if isinstance(x, dict):
+    out: dict[str, Any] = {}
+    for k, v in x.items():
+      if k not in ("asset_cfg", "func", "viz", "debug_vis"):
+        out |= _flat(f"{prefix}.{k}" if prefix else str(k), v)
+    return out
+  if isinstance(x, float):
+    return {prefix: round(x, 6)}
+  if isinstance(x, (bool, int, str)):
+    return {prefix: x}
+  if isinstance(x, (list, tuple)) and len(x) <= 8:
+    if all(isinstance(v, (bool, int, float, str)) for v in x):
+      return {prefix: [round(v, 6) if isinstance(v, float) else v for v in x]}
+    out = {}
+    for i, v in enumerate(x):
+      out |= _flat(f"{prefix}.{i}", v)
+    return out
+  return {}
+
+
+def _settings(cfg: Any) -> dict[str, Any]:
+  """Everything a run can change besides the weights: used for the differences."""
+  env, out = cfg.env, {}
+  for part in ("rewards", "events", "curriculum", "terminations"):
+    for n, t in getattr(env, part).items():
+      if t is not None:
+        out |= _flat(f"{part}.{n}", t.params)
+  out |= _flat("commands", env.commands) | _flat("actions", env.actions)
+  out |= _flat("agent", cfg.agent)
+  out |= {"envs": env.scene.num_envs, "decimation": env.decimation}
+  for k in (
+    "agent.load_run",
+    "agent.load_checkpoint",
+    "agent.run_name",
+    "agent.resume",
+  ):
+    out.pop(k, None)
+  return out
+
+
+def _values(x: Any) -> str:
+  items = _flat("", x)
+  text = ", ".join(f"{k} {v}" for k, v in list(items.items())[:12])
+  return text.replace("|", "/") or "—"
 
 
 def _schedules() -> dict[str, str]:
@@ -154,15 +222,15 @@ def _schedules() -> dict[str, str]:
 
 
 def _recipe_changes() -> tuple[str, list[str], dict[str, str]]:
-  """Name, header comment and own settings of the recipe file (RHPS1_RECIPE)."""
-  path = os.environ.get("RHPS1_RECIPE", "")
+  """Name, header comment and own settings of the recipe file."""
+  path = os.environ.get("MJLAB_RECIPE") or os.environ.get("RHPS1_RECIPE", "")
   if not path or not Path(path).is_file():
     return "", [], {}
   head, sets = [], {}
   for line in Path(path).read_text().splitlines():
     if line.startswith("#") and not sets:
       head.append(line.lstrip("# ").strip())
-    elif m := re.match(r"(?:export )?((?:RHPS1|MJLAB)_\w+)=", line):
+    elif m := re.match(r"(?:export )?([A-Z]\w*)=", line):
       sets[m[1]] = os.environ.get(m[1], "")
     elif m := re.search(r'/(\w+)\.env"?$', line):
       head.append(f"Builds on recipe `{m[1]}`.")
@@ -173,19 +241,29 @@ def _short(name: str) -> str:
   return name.removeprefix("RHPS1_").removeprefix("STAIRS_")
 
 
-def snapshot(rewards: dict[str, tuple[float, Any]]) -> dict[str, dict[str, Any]]:
-  sets = {k: v for k, v in os.environ.items() if k.startswith(("RHPS1_", "MJLAB_"))}
-  for k in ("RHPS1_RECIPE", "RHPS1_STAIRS_LVL_FILE", "MJLAB_TRAIN_DOC"):
+def snapshot(cfg: Any) -> dict[str, dict[str, Any]]:
+  weights = {n: t.weight for n, t in cfg.env.rewards.items() if t is not None}
+  robot = _folder(cfg).split("/")[0].upper() + "_"
+  sets = {k: v for k, v in os.environ.items() if k.startswith((robot, "MJLAB_"))}
+  for k in (
+    "RHPS1_RECIPE",
+    "RHPS1_STAIRS_LVL_FILE",
+    "MJLAB_TRAIN_DOC",
+    "MJLAB_TRAIN_NOTE",
+    "MJLAB_RECIPE",
+  ):
     sets.pop(k, None)
-  return {"poids": {n: w for n, (w, _) in rewards.items()}, "reglages": sets}
+  return {"weights": weights, "settings": sets, "config": _settings(cfg)}
 
 
 def _diff(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
   rows = []
-  for part in ("poids", "reglages"):
-    a, b = old.get(part, {}), new[part]
+  for part in ("weights", "settings", "config"):
+    if part not in old:
+      continue
+    a, b = json.loads(json.dumps([old[part], new[part]]))
     for k in sorted(a.keys() | b.keys()):
-      if part == "reglages" and re.search(r"(^|_)W(_|$)", k):
+      if part == "settings" and re.search(r"(^|_)W(_|$)", k):
         continue  # already shown as a weight
       if a.get(k) != b.get(k):
         rows.append(f"| {_short(k)} | {a.get(k, '—')} | {b.get(k, '—')} |")
@@ -234,14 +312,14 @@ def render(
   resume: str,
   old: dict[str, Any],
   progress: list[str],
+  snap: dict[str, dict[str, Any]],
 ) -> str:
   env, agent = cfg.env, cfg.agent
-  snap = snapshot(rewards)
   sched = _schedules()
   recipe, head, own = _recipe_changes()
   it0 = int(m[1]) if (m := re.search(r"model_(\d+)", resume)) else 0
   lines = [
-    f"# {run}",
+    f"# {_folder(cfg)}: {run}",
     "",
     f"**Status: {status}**",
     "",
@@ -256,6 +334,12 @@ def render(
     "## What changes",
     "",
   ]
+  if note := os.environ.get("MJLAB_TRAIN_NOTE"):
+    lines += [note, ""]
+  if not note and not head:
+    lines.append(
+      "No note given for this run (MJLAB_TRAIN_NOTE or the comment of the recipe)."
+    )
   lines += [*head, ""]
   if own:
     lines += ["| Recipe setting | Value |", "|---|---|"]
@@ -296,8 +380,11 @@ def render(
     ]
 
   lines += ["## Curriculum", "", *_curriculum()]
-  other = [n for n in env.curriculum if n not in ("stairs_levels", "w_sched")]
-  lines += [f"- `{n}`" for n in other if env.curriculum[n] is not None]
+  for n, t in env.curriculum.items():
+    if t is not None and n not in ("stairs_levels", "w_sched"):
+      lines.append(f"- **{_meaning(n, t.func)}** (`{n}`): {_values(t.params)}")
+  if len(lines) and lines[-1] == "" and not sched:
+    lines.append("None: the task is the same from start to end.")
   if sched:
     lines.append(
       "- **Weights that increase gradually**: "
@@ -305,6 +392,11 @@ def render(
       + "."
     )
   g = os.environ.get
+  lines += ["", "## Commands", ""]
+  for n, c in env.commands.items():
+    if c is not None:
+      ranges = {k: v for k, v in _flat("", c).items() if isinstance(v, list)}
+      lines.append(f"- `{n}`: {_values(ranges)}")
   lines += ["", "## Randomised", ""]
   if g("RHPS1_ROBUST"):
     names = [ROBUST.get(x, x) for x in g("RHPS1_ROBUST", "").split(",")]
@@ -321,9 +413,17 @@ def render(
   ):
     if g(f"RHPS1_{key}"):
       lines.append(f"- {text}: {g(f'RHPS1_{key}', '').replace(',', ' to ')}")
+  lines += ["", "| What | When | Name | Values |", "|---|---|---|---|"]
+  lines += [
+    f"| {_meaning(n, t.func)} | {t.mode} | `{n}` | {_values(t.params)} |"
+    for n, t in env.events.items()
+    if t is not None
+  ]
   lines += ["", "## An episode ends on", ""]
   lines += [
-    f"- {TERMINATIONS.get(n, n)}" for n, t in env.terminations.items() if t is not None
+    f"- {TERMINATIONS.get(n, n.replace('_', ' '))}"
+    for n, t in env.terminations.items()
+    if t is not None
   ]
   algo = agent.algorithm
   lines += [
@@ -334,7 +434,8 @@ def render(
     f"seed {agent.seed}, {env.episode_length_s:g} s episodes.",
     "",
     "```",
-    *(f"{k}={v}" for k, v in sorted(snap["reglages"].items())),
+    *(f"{k}={v}" for k, v in sorted(snap["settings"].items())),
+    *(f"{k}: {v}" for k, v in sorted(snap["config"].items())),
     "```",
     "",
     "</details>",
@@ -364,17 +465,24 @@ def _push(files: dict[str, str], message: str) -> None:
         raise
 
 
-def _index(run: str, status: str, recipe: str) -> str:
+def _index(folder: str, run: str, status: str, recipe: str) -> str:
   head = (
-    "# Trainings\n\nLatest: [CURRENT.md](CURRENT.md). Bench results: [bench.md](bench.md). "
-    "Written automatically at launch, every 1000 iterations and at the end.\n\n"
-    "| Run | Recipe | Status |\n|---|---|---|\n"
+    "# Trainings\n\nLast launched, any robot and task: [CURRENT.md](CURRENT.md). "
+    "Each folder `<robot>/<task>/` has its own CURRENT.md. Written automatically at "
+    f"launch, every {EVERY} iterations and at the end.\n\n"
+    "| Robot / task | Run | Recipe | Status |\n|---|---|---|---|\n"
   )
-  rows = [r for r in _show(f"{DOCS}/README.md").splitlines() if r.startswith("| [")]
-  rows = [r for r in rows if f"[{run}]" not in r]
-  return (
-    head + "\n".join([f"| [{run}]({run}.md) | {recipe} | {status} |", *rows]) + "\n"
-  )
+  rows = [
+    r for r in _show(f"{DOCS}/README.md").splitlines() if "](" in r and r[0] == "|"
+  ]
+  new = f"| [{folder}]({folder}/CURRENT.md) | [{run}]({folder}/{run}.md) | {recipe or '—'} | {status} |"
+  for i, row in enumerate(rows):
+    if f"[{run}]" in row:
+      rows[i] = new
+      break
+  else:
+    rows.insert(0, new)
+  return head + "\n".join(rows) + "\n"
 
 
 def _with_bench(text: str, bench: dict[str, list[str]]) -> str:
@@ -394,10 +502,12 @@ def _bench_table(bench: dict[str, list[str]]) -> list[str]:
     "|---|---|---:|---:|---:|---:|",
     *(row for rows in reversed(list(bench.values())) for row in rows),
     "",
+    "All policies tested: `bench.md` in this folder.",
+    "",
   ]
 
 
-def publish_bench(result: Path) -> None:
+def publish_bench(result: Path, folder: str = "rhps1/stairs") -> None:
   """Add a stairctl.sh result file to bench.md and to the current run page."""
   cells: dict[str, list[str]] = {}
   label = ""
@@ -413,18 +523,24 @@ def publish_bench(result: Path) -> None:
     n = [sum(k in x for x in runs) for k in ("platform 1", "down 1", "fall none")]
     score = " | ".join(f"{k}/{len(runs)}" for k in n)
     rows.append(f"| {label} | {day} | {100 * float(h):.0f} cm | {score} |")
+  base = f"{DOCS}/{folder}"
   _git("fetch", "-q", "origin", "main")
-  bench = json.loads(_show(f"{DOCS}/bench.json") or "{}")
+  bench = json.loads(_show(f"{base}/bench.json") or "{}")
   bench.pop(label, None)
   bench[label] = rows
   files = {
-    f"{DOCS}/bench.json": json.dumps(bench, indent=1, ensure_ascii=False) + "\n",
-    f"{DOCS}/bench.md": "\n".join(_bench_table(bench)),
+    f"{base}/bench.json": json.dumps(bench, indent=1, ensure_ascii=False) + "\n",
+    f"{base}/bench.md": "\n".join(_bench_table(bench)),
   }
-  run = json.loads(_show(f"{DOCS}/last.json") or "{}").get("run", "")
+  run = json.loads(_show(f"{base}/last.json") or "{}").get("run", "")
   for name in ("CURRENT", run):
-    if name and (page := _show(f"{DOCS}/{name}.md")):
-      files[f"{DOCS}/{name}.md"] = _with_bench(page + "\n", bench)
+    if name and (page := _show(f"{base}/{name}.md")):
+      files[f"{base}/{name}.md"] = _with_bench(page + "\n", bench)
+  top = json.loads(_show(f"{DOCS}/last.json") or "{}")
+  if run and top.get("run") == run:
+    files[f"{DOCS}/CURRENT.md"] = files.get(f"{base}/{run}.md", "") or _show(
+      f"{DOCS}/CURRENT.md"
+    )
   _push(files, f"Bench results: {label}")
 
 
@@ -440,39 +556,63 @@ class TrainingDoc:
     self.on = (
       os.environ.get("MJLAB_TRAIN_DOC") != "0" and cfg.env.scene.num_envs >= MIN_ENVS
     )
+    self.on &= cfg.agent.max_iterations >= MIN_ITERS
+    self.folder, self.snap = _folder(cfg), snapshot(cfg)
+    self.columns: dict[str, str] = PROGRESS if self.folder == "rhps1/stairs" else {}
     self.old: dict[str, Any] = {}
     self.since = datetime.now().strftime("%Y-%m-%d %H:%M")
     self.thread: threading.Thread | None = None
     self.sums: dict[str, list[float]] = {}
     self.rows: list[str] = []
 
-  def _publish(self, status: str) -> None:
-    run, done = self.log_dir.name, status.startswith("finished")
+  def _publish(self, status: str, first: bool) -> None:
+    run, base = self.log_dir.name, f"{DOCS}/{self.folder}"
     text = render(
-      self.cfg, self.rewards, run, status, self.resume, self.old, self._progress()
+      self.cfg,
+      self.rewards,
+      run,
+      status,
+      self.resume,
+      self.old,
+      self._progress(),
+      self.snap,
     )
     (self.log_dir / "training_sheet.md").write_text(text)
     if os.environ.get("MJLAB_TRAIN_DOC") == "dry":
       return
     _git("fetch", "-q", "origin", "main")
-    text = _with_bench(text, json.loads(_show(f"{DOCS}/bench.json") or "{}"))
+    text = _with_bench(text, json.loads(_show(f"{base}/bench.json") or "{}"))
+    recipe = _recipe_changes()[0]
     files = {
-      f"{DOCS}/{run}.md": text,
-      f"{DOCS}/README.md": _index(run, status, _recipe_changes()[0]),
+      f"{base}/{run}.md": text,
+      f"{DOCS}/README.md": _index(self.folder, run, status, recipe),
     }
-    current = json.loads(_show(f"{DOCS}/last.json") or "{}").get("run", "")
-    if not done or current in ("", run):
-      last = {"run": run, **snapshot(self.rewards)}
-      files[f"{DOCS}/CURRENT.md"] = text
-      files[f"{DOCS}/last.json"] = json.dumps(last, indent=1, sort_keys=True) + "\n"
-    _push(files, f"Training sheet: {run}, {status.split(',')[0].split(' (')[0]}")
+    # CURRENT.md follows the last run launched, in the folder and at the top.
+    for d, last in ((base, {"run": run, **self.snap}), (DOCS, {"run": run})):
+      if first or json.loads(_show(f"{d}/last.json") or "{}").get("run") == run:
+        files[f"{d}/CURRENT.md"] = text
+        files[f"{d}/last.json"] = json.dumps(last, indent=1, sort_keys=True) + "\n"
+    what = status.split(",")[0].split(" (")[0]
+    _push(files, f"Training sheet: {self.folder} {run}, {what}")
 
   def _progress(self) -> list[str]:
     if not self.rows:
       return []
-    cols = ["Iteration", *PROGRESS, "Falls", "Mean reward"]
+    cols = ["Iteration", *self.columns, "Early end", "Mean reward"]
     head = "| " + " | ".join(cols) + " |"
-    return ["## Progress", "", head, "|" + "---:|" * len(cols), *self.rows, ""]
+    note = (
+      "Early end: share of the episodes that did not last until the end, mostly falls."
+    )
+    return [
+      "## Progress",
+      "",
+      head,
+      "|" + "---:|" * len(cols),
+      *self.rows,
+      "",
+      note,
+      "",
+    ]
 
   def track(self, runner: Any) -> None:
     """Average the logged metrics and update the page every EVERY iterations."""
@@ -493,7 +633,7 @@ class TrainingDoc:
     if it % EVERY >= EVERY - 100:  # mean over the last 100 iterations
       for info in logger.ep_extras:
         for k, v in info.items():
-          if k in PROGRESS.values() or k.startswith(END):
+          if k.startswith((END, "Curriculum/", "Metrics/")):
             self.sums.setdefault(k, []).append(float(v))
       if logger.rewbuffer:
         mean = sum(logger.rewbuffer) / len(logger.rewbuffer)
@@ -504,19 +644,25 @@ class TrainingDoc:
     self.sums = {}
     lo, hi = (float(x) for x in os.environ.get("RHPS1_STAIRS_H", "0,0").split(","))
     step = (hi - lo) / max(int(os.environ.get("RHPS1_STAIRS_ROWS", "10")) - 1, 1)
+    if not self.columns:  # any other task: its curriculum first, then its metrics
+      keys = [k for k in sorted(mean) if k.startswith(("Curriculum/", "Metrics/"))]
+      self.columns = {k.split("/", 1)[1].replace("_", " "): k for k in keys[:7]}
+    stairs = self.folder == "rhps1/stairs"
     cells = [str(it)]
-    for name, key in PROGRESS.items():
+    for name, key in self.columns.items():
       v = mean.get(key)
       if v is None:
         cells.append("—")
+      elif not stairs:
+        cells.append(f"{v:.3g}")
       else:
         cells.append(
           f"{100 * (lo + step * v):.1f}" if "cm" in name else f"{100 * v:.0f} %"
         )
     ends = {k: v for k, v in mean.items() if k.startswith(END)}
-    falls = sum(v for k, v in ends.items() if "fall" in k or "fell" in k)
+    early = sum(v for k, v in ends.items() if not k.endswith("time_out"))
     cells.append(
-      f"{100 * falls / sum(ends.values()):.0f} %" if sum(ends.values()) else "—"
+      f"{100 * early / sum(ends.values()):.0f} %" if sum(ends.values()) else "—"
     )
     cells.append(f"{mean.get('reward', 0):.1f}")
     self.rows.append("| " + " | ".join(cells) + " |")
@@ -527,15 +673,19 @@ class TrainingDoc:
     self.thread.start()
 
   def _run(self, status: str, first: bool) -> None:
-    try:
-      if first:
-        _git("fetch", "-q", "origin", "main")
-        self.old = json.loads(_show(f"{DOCS}/last.json") or "{}")
-      self._publish(status)
-      print("[INFO] Training sheet published in docs/trainings/.")
-    except Exception as e:  # never stop a training for its documentation
-      err = getattr(e, "stderr", "") or ""
-      print(f"[WARN] Training sheet not published: {e} {err}")
+    for wait in (60, 300, 0):  # git server or network down for a moment
+      try:
+        if first:
+          _git("fetch", "-q", "origin", "main")
+          old = _show(f"{DOCS}/{self.folder}/last.json")
+          self.old = json.loads(old or "{}")
+        self._publish(status, first)
+        print(f"[INFO] Training sheet published in {DOCS}/{self.folder}/.")
+        return
+      except Exception as e:  # never stop a training for its documentation
+        err = (getattr(e, "stderr", "") or "").strip().splitlines()[:1]
+        print(f"[WARN] Training sheet not published: {e} {err}")
+      time.sleep(wait)
 
   def start(self, resume_path: Path | None) -> None:
     if resume_path is not None:
@@ -548,7 +698,7 @@ class TrainingDoc:
   def finish(self, iteration: int) -> None:
     if self.on:
       if self.thread:
-        self.thread.join(timeout=300)
+        self.thread.join(timeout=600)
       now = datetime.now().strftime("%Y-%m-%d %H:%M")
       self._run(
         f"finished at iteration {iteration} (launched {self.since}, ended {now})",
@@ -556,5 +706,7 @@ class TrainingDoc:
       )
 
 
-if __name__ == "__main__":  # python -m mjlab.utils.training_doc <stairctl result file>
-  publish_bench(Path(sys.argv[1]))
+if (
+  __name__ == "__main__"
+):  # python -m mjlab.utils.training_doc <stairctl result file> [folder]
+  publish_bench(Path(sys.argv[1]), *sys.argv[2:3])
