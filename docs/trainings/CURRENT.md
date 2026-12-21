@@ -1,16 +1,17 @@
 # rhps1/stairs: 2026-12-21_17-42-46
 
-**Status: running, iteration 54000, launched 2026-12-21 17:42**
+**Status: running, iteration 55000, launched 2026-12-21 17:42**
 
 - Starts from: `avgtt_53000/model_53000.pt`
 - Iterations: 53000 → 59001, 4096 robots in parallel
-- Code: `ff72cbca`, recipe: `ds3`
+- Code: `40f77b67`, recipe: `ds3`
 
 ## Progress
 
 | Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
 |---:|---:|---:|---:|---:|---:|---:|
 | 54000 | 6.5 | 7.0 | 55 % | 43 % | 27 % | 182.6 |
+| 55000 | 6.2 | 6.3 | 47 % | 35 % | 33 % | 158.1 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
