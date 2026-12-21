@@ -1,6 +1,6 @@
 # rhps1/stairs: 2026-12-21_17-42-46
 
-**Status: running, iteration 58000, launched 2026-12-21 17:42**
+**Status: running, iteration 59000, launched 2026-12-21 17:42**
 
 - Starts from: `avgtt_53000/model_53000.pt`
 - Iterations: 53000 → 59001, 4096 robots in parallel
@@ -15,6 +15,7 @@
 | 56000 | 5.6 | 4.4 | 53 % | 37 % | 30 % | 190.7 |
 | 57000 | 6.0 | 6.8 | 57 % | 44 % | 28 % | 202.5 |
 | 58000 | 5.9 | 6.6 | 52 % | 41 % | 31 % | 195.3 |
+| 59000 | 5.8 | 6.3 | 57 % | 38 % | 30 % | 196.6 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
