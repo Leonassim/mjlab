@@ -1,6 +1,6 @@
 # rhps1/stairs: 2026-12-21_17-42-46
 
-**Status: running, iteration 59000, launched 2026-12-21 17:42**
+**Status: finished at iteration 59000 (launched 2026-12-21 17:42, ended 2026-12-21 22:52)**
 
 - Starts from: `avgtt_53000/model_53000.pt`
 - Iterations: 53000 → 59001, 4096 robots in parallel
