@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-21_17-42-46
+# rhps1/stairs: 2026-12-21_23-04-55
 
-**Status: finished at iteration 59000 (launched 2026-12-21 17:42, ended 2026-12-21 22:52)**
+**Status: running, launched 2026-12-21 23:04**
 
-- Starts from: `avgtt_53000/model_53000.pt`
-- Iterations: 53000 → 59001, 4096 robots in parallel
-- Code: `90de56fc`, recipe: `ds3`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 54000 | 6.5 | 7.0 | 55 % | 43 % | 27 % | 182.6 |
-| 55000 | 6.2 | 6.3 | 47 % | 35 % | 33 % | 158.1 |
-| 56000 | 5.6 | 4.4 | 53 % | 37 % | 30 % | 190.7 |
-| 57000 | 6.0 | 6.8 | 57 % | 44 % | 28 % | 202.5 |
-| 58000 | 5.9 | 6.6 | 52 % | 41 % | 31 % | 195.3 |
-| 59000 | 5.8 | 6.3 | 57 % | 38 % | 30 % | 196.6 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Starts from: `avguu_57500/model_57500.pt`
+- Iterations: 57500 → 75501, 4096 robots in parallel
+- Code: `5a3518d8`, recipe: `tVDS`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -49,41 +36,61 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-ds3: ds2 with higher steps and room to climb them. Steps up to 9.7 cm (ds2 stopped at 6 cm), tread depth 27 to 36 cm,
-the trunk may lean 15 deg forward or back on the stairs, the sole must stay 1.5 cm inside the edge of the step.
-DS_IT = 47006 when resuming ds2 (its reward ramps are then complete).
-Builds on recipe `ds2`.
+tVDS: vision student. The ds3 stairs teacher keeps learning with the height map rebuilt from the head camera instead of
+the exact one, with the defects measured on the robot (delay, lost frames, odometry drift, people walking by).
+Same map settings as the tVSF student of 2026-12-10; only the teacher changes. DS_IT = 47006 (ds2's reward ramps are complete).
+Builds on recipe `ds3`.
 
 | Recipe setting | Value |
 |---|---|
-| LVL_MAX | 10 |
-| TREADS | 0.27,0.30,0.33,0.36 |
-| TRUNK_FWD | 15 |
-| TRUNK_FWD_DESC | 15 |
-| OVERHANG_FREE | -0.015 |
-| TGT_VIB_RAMP | 1 |
+| VIS | 1 |
+| VIS_ODO_ZRW | 0.012 |
+| VIS_ODO_ZSCALE | 0.3 |
+| VIS_CAM_POS | 0.1190,0.0017,0.1825 |
+| VIS_CAM_RPY | 1.49513,-0.00503,-1.57095 |
+| VIS_PERIOD | 3 |
+| VIS_LAT_RANGE | 0.05,0.15 |
+| VIS_DROP | 0.06 |
+| VIS_OUT_P | 0.06 |
+| VIS_OUT_S | 0.2,3.0 |
+| VIS_MAX_AGE | 0 |
+| VIS_GATE | 1 |
+| VIS_GATE_AGE | 0.3 |
+| VIS_PERSON_P | 0.03 |
+| VIS_PERSON_S | 1.0,4.0 |
+| VIS_RAY_DROP | 0.15 |
+| VIS_PHANTOM_P | 0.05 |
+| VIS_PHANTOM_H | 0.15,0.6 |
+| VIS_PREFILL | 0.6 |
+| VIS_GATE_SKIP | 1 |
+| VIS_CLIP | 0.6 |
 
-<details><summary>Differences from the previous run (`2026-12-19_21-55-32`): 17</summary>
+<details><summary>Differences from the previous run (`2026-12-21_17-42-46`): 22</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| MJLAB_RESUME_LR | — | 1e-4 |
-| LVL_MAX | 6 | 10 |
-| OVERHANG_FREE | 0.03 | -0.015 |
-| TREADS | — | 0.27,0.30,0.33,0.36 |
-| TRUNK_FWD | — | 15 |
-| TRUNK_FWD_DESC | — | 15 |
-| TGT_VIB_RAMP | 48000 | 1 |
-| agent.algorithm.entropy_coef | 0.005 | 0.0 |
-| agent.algorithm.learning_rate | 0.001 | 0.0001 |
-| agent.algorithm.schedule | adaptive | fixed |
-| agent.clip_actions | — | 12.0 |
-| agent.max_iterations | 6000 | 6001 |
-| agent.save_interval | 500 | 250 |
-| agent.seed | 42 | 7 |
-| commands.motion.motion_file |  | /home/leomoussafir/mjlab-rhps1/docs/bwc_motion_v3.npz |
-| commands.motion.stairs_kinds | ['up', 'up', 'flat'] | ['up', 'up', 'up', 'up', 'flat'] |
-| commands.motion.stairs_treads | [0.27, 0.3, 0.0] | [0.27, 0.3, 0.33, 0.36, 0.0] |
+| VIS | — | 1 |
+| VIS_CAM_POS | — | 0.1190,0.0017,0.1825 |
+| VIS_CAM_RPY | — | 1.49513,-0.00503,-1.57095 |
+| VIS_CLIP | — | 0.6 |
+| VIS_DROP | — | 0.06 |
+| VIS_GATE | — | 1 |
+| VIS_GATE_AGE | — | 0.3 |
+| VIS_GATE_SKIP | — | 1 |
+| VIS_LAT_RANGE | — | 0.05,0.15 |
+| VIS_MAX_AGE | — | 0 |
+| VIS_ODO_ZRW | — | 0.012 |
+| VIS_ODO_ZSCALE | — | 0.3 |
+| VIS_OUT_P | — | 0.06 |
+| VIS_OUT_S | — | 0.2,3.0 |
+| VIS_PERIOD | — | 3 |
+| VIS_PERSON_P | — | 0.03 |
+| VIS_PERSON_S | — | 1.0,4.0 |
+| VIS_PHANTOM_H | — | 0.15,0.6 |
+| VIS_PHANTOM_P | — | 0.05 |
+| VIS_PREFILL | — | 0.6 |
+| VIS_RAY_DROP | — | 0.15 |
+| agent.max_iterations | 6001 | 18001 |
 
 </details>
 
@@ -406,6 +413,27 @@ RHPS1_TGT_VIB_W=12
 RHPS1_TORSO_VIB_RAMP=0
 RHPS1_TORSO_VIB_W=-20
 RHPS1_VEL_LIMITS=robot
+RHPS1_VIS=1
+RHPS1_VIS_CAM_POS=0.1190,0.0017,0.1825
+RHPS1_VIS_CAM_RPY=1.49513,-0.00503,-1.57095
+RHPS1_VIS_CLIP=0.6
+RHPS1_VIS_DROP=0.06
+RHPS1_VIS_GATE=1
+RHPS1_VIS_GATE_AGE=0.3
+RHPS1_VIS_GATE_SKIP=1
+RHPS1_VIS_LAT_RANGE=0.05,0.15
+RHPS1_VIS_MAX_AGE=0
+RHPS1_VIS_ODO_ZRW=0.012
+RHPS1_VIS_ODO_ZSCALE=0.3
+RHPS1_VIS_OUT_P=0.06
+RHPS1_VIS_OUT_S=0.2,3.0
+RHPS1_VIS_PERIOD=3
+RHPS1_VIS_PERSON_P=0.03
+RHPS1_VIS_PERSON_S=1.0,4.0
+RHPS1_VIS_PHANTOM_H=0.15,0.6
+RHPS1_VIS_PHANTOM_P=0.05
+RHPS1_VIS_PREFILL=0.6
+RHPS1_VIS_RAY_DROP=0.15
 RHPS1_WAIKO=1
 RHPS1_W_CLOCK=2.0
 RHPS1_W_DESCENT=-4.0
@@ -482,7 +510,7 @@ agent.critic.rnn_hidden_dim: 256
 agent.critic.rnn_num_layers: 1
 agent.experiment_name: rhps1_tracking
 agent.logger: wandb
-agent.max_iterations: 6001
+agent.max_iterations: 18001
 agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
