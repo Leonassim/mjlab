@@ -1,20 +1,10 @@
-# rhps1/stairs: 2026-12-22_05-25-40
+# rhps1/stairs: 2026-12-22_08-41-30_mdA
 
-**Status: running, iteration 60000, launched 2026-12-22 05:25**
+**Status: running, launched 2026-12-22 08:41**
 
-- Starts from: `avguu_57500/model_57500.pt`
-- Iterations: 57500 → 69501, 4096 robots in parallel
-- Code: `743bf418`, recipe: `tVDS2`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 58000 | 5.9 | 6.3 | 36 % | 19 % | 43 % | 52.4 |
-| 59000 | 5.9 | 6.3 | 35 % | 15 % | 41 % | 78.5 |
-| 60000 | 5.9 | 6.3 | 41 % | 3 % | 41 % | 72.2 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Starts from: `avguu57500/model_57500.pt`
+- Iterations: 57500 → 60500, 4096 robots in parallel
+- Code: `52865c09`, recipe: `tVDS2`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -48,12 +38,19 @@ Builds on recipe `tVDS`.
 |---|---|
 | LVL_FREEZE | 1 |
 
-<details><summary>Differences from the previous run (`2026-12-21_23-04-55`): 2</summary>
+<details><summary>Differences from the previous run (`2026-12-22_05-25-40`): 9</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| LVL_FREEZE | — | 1 |
-| agent.max_iterations | 18001 | 12001 |
+| MJLAB_RESUME_LR | 1e-4 | — |
+| agent.algorithm.entropy_coef | 0.0 | 0.005 |
+| agent.algorithm.learning_rate | 0.0001 | 0.001 |
+| agent.algorithm.schedule | fixed | adaptive |
+| agent.clip_actions | 12.0 | — |
+| agent.max_iterations | 12001 | 3000 |
+| agent.save_interval | 250 | 500 |
+| agent.seed | 7 | 42 |
+| commands.motion.motion_file | /home/leomoussafir/mjlab-rhps1/docs/bwc_motion_v3.npz | docs/bwc_motion_v3.npz |
 
 </details>
 
@@ -171,11 +168,10 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 
 <details><summary>All settings</summary>
 
-Learning: gamma 0.99, lambda 0.95, entropy 0.0, seed 7, 10 s episodes.
+Learning: gamma 0.99, lambda 0.95, entropy 0.005, seed 42, 10 s episodes.
 
 ```
 MJLAB_MOTION_FILE=docs/bwc_motion_v3.npz
-MJLAB_RESUME_LR=1e-4
 RHPS1_ABLATION=p0+hist5+mirror+masscom+prox+instr+swt+fclr+comshift+clock+steplen+swingbonus+descent
 RHPS1_ACTION_DELAY_MS=20
 RHPS1_ACTION_RATE_W=-0.00625
@@ -447,16 +443,16 @@ agent.actor.rnn_num_layers: 1
 agent.algorithm.class_name: mjlab.tasks.tracking.config.rhps1.rl_ext:RHPS1PPO
 agent.algorithm.clip_param: 0.2
 agent.algorithm.desired_kl: 0.01
-agent.algorithm.entropy_coef: 0.0
+agent.algorithm.entropy_coef: 0.005
 agent.algorithm.gamma: 0.99
 agent.algorithm.lam: 0.95
-agent.algorithm.learning_rate: 0.0001
+agent.algorithm.learning_rate: 0.001
 agent.algorithm.max_grad_norm: 1.0
 agent.algorithm.normalize_advantage_per_mini_batch: False
 agent.algorithm.num_learning_epochs: 5
 agent.algorithm.num_mini_batches: 4
 agent.algorithm.optimizer: adam
-agent.algorithm.schedule: fixed
+agent.algorithm.schedule: adaptive
 agent.algorithm.share_cnn_encoders: False
 agent.algorithm.symmetry_cfg.data_augmentation_func: mjlab.tasks.tracking.config.rhps1.rl_ext:rhps1_tracking_mirror
 agent.algorithm.symmetry_cfg.mirror_loss_coeff: 1.0
@@ -465,7 +461,6 @@ agent.algorithm.symmetry_cfg.use_mirror_loss: True
 agent.algorithm.use_clipped_value_loss: True
 agent.algorithm.value_loss_coef: 1.0
 agent.class_name: OnPolicyRunner
-agent.clip_actions: 12.0
 agent.critic.activation: elu
 agent.critic.class_name: MLPModel
 agent.critic.hidden_dims: [512, 256, 128]
@@ -474,12 +469,12 @@ agent.critic.rnn_hidden_dim: 256
 agent.critic.rnn_num_layers: 1
 agent.experiment_name: rhps1_tracking
 agent.logger: wandb
-agent.max_iterations: 12001
+agent.max_iterations: 3000
 agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
-agent.save_interval: 250
-agent.seed: 7
+agent.save_interval: 500
+agent.seed: 42
 agent.upload_model: True
 agent.wandb_project: mjlab
 agent.wandb_tags: []
@@ -490,7 +485,7 @@ commands.motion.adaptive_uniform_ratio: 0.1
 commands.motion.anchor_body_name: BODY
 commands.motion.entity_name: robot
 commands.motion.joint_position_range: [-0.025, 0.025]
-commands.motion.motion_file: /home/leomoussafir/mjlab-rhps1/docs/bwc_motion_v3.npz
+commands.motion.motion_file: docs/bwc_motion_v3.npz
 commands.motion.pose_range.pitch: [-0.025, 0.025]
 commands.motion.pose_range.roll: [-0.025, 0.025]
 commands.motion.pose_range.x: [-0.0125, 0.0125]
