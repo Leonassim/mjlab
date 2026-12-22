@@ -1,6 +1,6 @@
 # rhps1/stairs: 2026-12-23_02-10-00
 
-**Status: running, iteration 67000, launched 2026-12-23 02:10**
+**Status: running, iteration 68000, launched 2026-12-23 02:10**
 
 - Starts from: `avgob_62000/model_62000.pt`
 - Iterations: 62000 → 74001, 4096 robots in parallel
@@ -15,6 +15,7 @@
 | 65000 | 5.9 | 6.4 | 54 % | 43 % | 42 % | 26.0 |
 | 66000 | 6.1 | 6.5 | 55 % | 44 % | 41 % | 23.8 |
 | 67000 | 6.0 | 6.6 | 56 % | 40 % | 41 % | 33.8 |
+| 68000 | 6.1 | 6.7 | 62 % | 45 % | 37 % | 50.8 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
