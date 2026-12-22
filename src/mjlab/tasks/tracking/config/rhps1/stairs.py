@@ -121,7 +121,15 @@ SCAN_OFFSET = float(_env("SCAN_OFFSET", "0.84"))
 SCAN_FWD = float(_env("SCAN_FWD", "0"))  # m, grid centre ahead of the pelvis (0.3: -0.3 to +0.9 m)
 SCAN_NOISE = float(_env("SCAN_NOISE", "0.02"))  # actor-scan uniform noise, m; 0 = exact teacher map
 BW = 57.64 * 9.81
-GAP = tuple(float(x) for x in _env("GAP", "0.15,0.35").split(","))  # climb spawn distance from the first riser, m
+GAP = tuple(float(x) for x in _env("GAP", "0.15,0.35").split(","))
+# OBST_FRAC: share of the terrain given to obstacle fields (ObstacleFieldCfg), carved from the flat tiles (Leo 2026-12-22:
+# the stairs policy refused a lone 40x40 cm block on the robot and in mc_mujoco; generalise the climbing to any shape).
+OBST_FRAC = float(_env("OBST_FRAC", "0"))
+OBST_H = tuple(float(x) for x in _env("OBST_H", "0.03,0.12").split(","))  # riser height at level 0 and at the top level
+OBST_N = int(_env("OBST_N", "14"))  # obstacles per tile
+OBST_R = float(_env("OBST_R", "1.65"))  # obstacles fill the disk of this radius around the tile centre, m
+OBST_SPAWN = float(_env("OBST_SPAWN", "2.0"))  # spawn this far from the centre facing it, m
+OBST_PAST = float(_env("OBST_PAST", "0.5"))  # goal: this far past the centre (arrival = crossed the field), m  # climb spawn distance from the first riser, m
 # Leo 2026-11-14: approach from flat ground at an angle, place the feet before the first step. Spawn heading
 # spread around the stairs axis (+-, deg) and a yaw command (sign, as the direction command) toward that axis.
 YAW_SPAWN = math.radians(float(_env("YAW_SPAWN", str(math.degrees(0.15)))))
@@ -318,6 +326,99 @@ class StepPyramidCfg(SubTerrainCfg):
     return TerrainOutput(origin=np.array((cx, cy, self.num_steps * h)), geometries=geoms)
 
 
+@dataclass(kw_only=True)
+class ObstacleFieldCfg(SubTerrainCfg):
+  """Plane plus OBST_N random obstacles around a clear centre: boxes at any yaw (some tilted into shallow ramps),
+  round blocks, two-step stacks (square or round) and short flights of 3-4 steps up and down, risers of up to
+  height_range scaled by difficulty."""
+
+  height_range: tuple[float, float]
+  num_obstacles: int = 14
+  radius: float = 1.65
+
+  def function(self, difficulty, spec, rng) -> TerrainOutput:
+    hmax = self.height_range[0] + difficulty * (self.height_range[1] - self.height_range[0])
+    body = spec.body("terrain")
+    geoms = []
+    if not any(g.type == mujoco.mjtGeom.mjGEOM_PLANE for g in body.geoms):
+      g = body.add_geom(type=mujoco.mjtGeom.mjGEOM_PLANE, size=(0, 0, 0.01))
+      g.rgba[:] = (0.55, 0.55, 0.55, 1.0)
+      geoms.append(TerrainGeometry(geom=g))
+    cx, cy = self.size[0] / 2, self.size[1] / 2
+    placed: list[tuple[float, float, float]] = []
+
+    def add(gtype, size, pos, quat, z_top):
+      g = body.add_geom(type=gtype, size=size, pos=pos)
+      g.quat[:] = quat
+      shade = 0.35 + 0.6 * min(1.0, z_top / max(self.height_range[1] * 2, 1e-3))
+      g.rgba[:] = (0.95 * shade, 0.55 * shade, 0.2 * shade, 1.0)
+      geoms.append(TerrainGeometry(geom=g))
+
+    for _ in range(40 * self.num_obstacles):
+      if len(placed) >= self.num_obstacles:
+        break
+      kind = rng.choice(4, p=(0.35, 0.15, 0.25, 0.25))  # box/ramp, round, two-step, flight
+      h = lambda: hmax * rng.uniform(0.6, 1.0)  # noqa: E731
+      yaw = rng.uniform(0, np.pi)
+      if kind == 0:
+        L, W = rng.uniform(0.3, 1.2), rng.uniform(0.3, 1.5)
+        R = 0.5 * np.hypot(L, W)
+      elif kind == 1:
+        rad = rng.uniform(0.2, 0.7)
+        R = rad
+      elif kind == 2:
+        t = rng.uniform(0.27, 0.45)
+        round_ = rng.random() < 0.4
+        top = rng.uniform(0.3, 0.8)
+        L, W = top + 2 * t, rng.uniform(0.6, 1.6)
+        R = 0.5 * np.hypot(L, W) if not round_ else L / 2
+      else:
+        t = rng.uniform(0.27, 0.45)
+        n = int(rng.integers(3, 5))
+        top = rng.uniform(0.3, 0.6)
+        L, W = top + 2 * (n - 1) * t, rng.uniform(0.6, 1.4)
+        R = 0.5 * np.hypot(L, W)
+      if R > self.radius:
+        continue
+      r = self.radius * np.sqrt(rng.random()) * (1 - R / self.radius)
+      th = rng.uniform(0, 2 * np.pi)
+      px, py = cx + r * np.cos(th), cy + r * np.sin(th)
+      if any(np.hypot(px - x, py - y) < R + Rj + 0.3 for x, y, Rj in placed):
+        continue
+      placed.append((px, py, R))
+      qy = (np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2))
+      B, C = mujoco.mjtGeom.mjGEOM_BOX, mujoco.mjtGeom.mjGEOM_CYLINDER
+      if kind == 0:
+        hz = h()
+        if rng.random() < 0.4:  # shallow ramp: the top rises by at most 40 % of the riser along L
+          a = rng.uniform(-1, 1) * np.arcsin(min(1.0, 0.4 * hz / L))
+          qp = (np.cos(a / 2), 0.0, np.sin(a / 2), 0.0)
+          q = (qy[0] * qp[0], -qy[3] * qp[2], qy[0] * qp[2], qy[3] * qp[0])
+          hh = hz / 2 + 0.5 * L * abs(np.sin(a))
+          add(B, (L / 2, W / 2, hh), (px, py, hz / 2), q, hz)
+        else:
+          add(B, (L / 2, W / 2, hz / 2), (px, py, hz / 2), qy, hz)
+      elif kind == 1:
+        hz = h()
+        add(C, (rad, hz / 2, 0), (px, py, hz / 2), (1.0, 0.0, 0.0, 0.0), hz)
+      elif kind == 2:
+        z1 = h()
+        z2 = z1 + h()
+        if round_:
+          add(C, (L / 2, z1 / 2, 0), (px, py, z1 / 2), (1.0, 0.0, 0.0, 0.0), z1)
+          add(C, (top / 2, z2 / 2, 0), (px, py, z2 / 2), (1.0, 0.0, 0.0, 0.0), z2)
+        else:
+          add(B, (L / 2, W / 2, z1 / 2), (px, py, z1 / 2), qy, z1)
+          add(B, (top / 2, W / 2, z2 / 2), (px, py, z2 / 2), qy, z2)
+      else:
+        z = 0.0
+        for k in range(n):
+          z += h()
+          lk = top + 2 * (n - 1 - k) * t
+          add(B, (lk / 2, W / 2, z / 2), (px, py, z / 2), qy, z)
+    return TerrainOutput(origin=np.array((cx, cy, 0.0)), geometries=geoms)
+
+
 class _State:
   """Per-env stairs task state, shared by the command, rewards and terminations."""
 
@@ -326,7 +427,9 @@ class _State:
     n = env.num_envs
     terrain = env.scene.terrain
     types = terrain.terrain_types.to(dev)
-    kind = torch.tensor([{"flat": 0, "up": 1}[k] for k in kinds], device=dev)
+    kind = torch.tensor([{"flat": 0, "up": 1, "obst": 0}[k] for k in kinds], device=dev)
+    self.obst = torch.tensor([k == "obst" for k in kinds], device=dev)[terrain.terrain_types.to(dev)]
+    self.xy0 = torch.zeros(n, 2, device=dev)  # spawn position (obstacle-field promotion)
     tread = torch.tensor(treads, device=dev)
     self.kind = kind[types]
     self.pyr = self.kind > 0  # pyramid tiles (stair geometry)
@@ -497,6 +600,23 @@ class _State:
     self.oseq[ids] = False
     if OSEQ_P > 0:
       self._seq_spawn(env, ids)
+    if OBST_FRAC > 0 and self.obst[ids].any():
+      # Obstacle fields: walk to a goal across the field, as a climb (no omni, no sequence).
+      o = self.obst[ids]
+      s_o = OBST_SPAWN + torch.rand(k, device=dev) * 0.2
+      lat_o = torch.stack([-u[:, 1], u[:, 0]], 1) * (torch.rand(k, 1, device=dev) - 0.5) * 0.6
+      xy = torch.where(o[:, None], c + u * s_o[:, None] + lat_o, xy)
+      ground = torch.where(o, torch.zeros_like(ground), ground)
+      self.face[ids] = torch.where(o[:, None], -u, self.face[ids])
+      self.goal[ids] = torch.where(o, torch.full_like(s_o, -OBST_PAST), self.goal[ids])
+      self.sign[ids] = torch.where(o, -torch.ones_like(s_o), self.sign[ids])
+      self.climb[ids] = self.climb[ids] | o
+      self.s0[ids] = torch.where(o, s_o, self.s0[ids])
+      self.omni[ids] = torch.where(o, torch.zeros_like(self.omni[ids]), self.omni[ids])
+      self.oseq[ids] = self.oseq[ids] & ~o
+      y_o = torch.atan2(-u[:, 1], -u[:, 0]) + (torch.rand(k, device=dev) * 2 - 1) * 0.15
+      yaw = torch.where(o, y_o, yaw)
+    self.xy0[ids] = xy
     return xy, ground, yaw
 
   def _seq_spawn(self, env, ids: torch.Tensor):
@@ -2009,6 +2129,12 @@ def stairs_levels(env, env_ids: torch.Tensor) -> dict:
   held = st.arrived[env_ids] & ~env.termination_manager.terminated[env_ids]
   up = (held if HELD_ARRIVAL else st.arrived[env_ids]) & s
   down = ~st.arrived[env_ids] & (st.progress[env_ids] < 0.5) & s
+  if OBST_FRAC > 0:
+    # Obstacle fields: up on an arrival across the field without a fall, down on a fall.
+    o = st.obst[env_ids]
+    fell = env.termination_manager.terminated[env_ids]
+    up = up | (o & st.arrived[env_ids] & ~fell)
+    down = down | (o & fell)
   if env.common_step_counter == 0 or LVL_FREEZE:
     up = torch.zeros_like(up)
     down = torch.zeros_like(down)
@@ -2046,6 +2172,9 @@ def stairs_levels(env, env_ids: torch.Tensor) -> dict:
     terrain.update_env_origins(env_ids, up, down)
   lv = (st.lvl_cur if st.lvl_cur is not None else terrain.terrain_levels).float()
   out = {}
+  if OBST_FRAC > 0 and st.obst.any():
+    out["obst_level"] = lv[st.obst].mean()
+    out["obst_height"] = (OBST_H[0] + lv[st.obst] / max(ROWS - 1, 1) * (OBST_H[1] - OBST_H[0])).mean()
   m = st.kind == 1
   if m.any():
     out["level"] = lv[m].mean()
@@ -2191,11 +2320,15 @@ def apply(cfg, play: bool = False) -> None:
   if _env("FLATBOX", "0") == "1":
     from mjlab.terrains import BoxFlatTerrainCfg
 
-    subs["flat"] = BoxFlatTerrainCfg(proportion=max(1.0 - FRAC, 1e-3))
+    subs["flat"] = BoxFlatTerrainCfg(proportion=max(1.0 - FRAC - OBST_FRAC, 1e-3))
   else:
-    subs["flat"] = GroundPlaneCfg(proportion=max(1.0 - FRAC, 1e-3))
+    subs["flat"] = GroundPlaneCfg(proportion=max(1.0 - FRAC - OBST_FRAC, 1e-3))
   kinds.append("flat")
   treads.append(0.0)
+  if OBST_FRAC > 0:  # after the flat column: the pyramid and flat tiles keep their type index (LVL_FILE)
+    subs["obst"] = ObstacleFieldCfg(proportion=OBST_FRAC, height_range=OBST_H, num_obstacles=OBST_N, radius=OBST_R)
+    kinds.append("obst")
+    treads.append(0.0)
   cfg.scene.terrain = TerrainEntityCfg(
     terrain_type="generator",
     terrain_generator=TerrainGeneratorCfg(
