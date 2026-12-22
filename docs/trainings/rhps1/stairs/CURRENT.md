@@ -1,10 +1,10 @@
-# rhps1/stairs: 2026-12-22_08-41-30_mdA
+# rhps1/stairs: 2026-12-22_18-44-50
 
-**Status: finished at iteration 60500 (launched 2026-12-22 08:41, ended 2026-12-22 11:20)**
+**Status: running, launched 2026-12-22 18:44**
 
-- Starts from: `avguu57500/model_57500.pt`
-- Iterations: 57500 → 60500, 4096 robots in parallel
-- Code: `26f5c710`, recipe: `tVDS2`
+- Starts from: `avguu_57500/model_57500.pt`
+- Iterations: 57500 → 69501, 4096 robots in parallel
+- Code: `e95c4021`, recipe: `ob1`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -30,27 +30,56 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-tVDS2: tVDS with the stair heights frozen at the teacher's (ds3's final levels). In tVDS the camera defects made the
-descents fail, the curriculum answered with lower steps (descents 5.2 -> 1.4 cm in 4000 its) and the student forgot how to go down.
-Builds on recipe `tVDS`.
+ob1: ds3 plus obstacle fields on 30 % of the terrain (the flat share drops from 50 to 20 %). Each field: up to 14
+random obstacles in a 1.65 m disk, crossed from 2 m away to 0.5 m past the centre: boxes at any yaw (some tilted
+into shallow ramps), round blocks, two-step stacks (square or round), flights of 3-4 steps. Riser 3 cm at level 0
+to 12 cm at the top level; up a level on a crossing without a fall, down on a fall (Leo 2026-12-22: the stairs
+policy refused a lone 40x40 cm block on the robot and in mc_mujoco).
+DS_IT = 47006 when resuming ds3 (its reward ramps are then complete).
+Builds on recipe `ds3`.
 
 | Recipe setting | Value |
 |---|---|
-| LVL_FREEZE | 1 |
+| OBST_FRAC | 0.3 |
 
-<details><summary>Differences from the previous run (`2026-12-22_05-25-40`): 9</summary>
+<details><summary>Differences from the previous run (`2026-12-22_08-41-30_mdA`): 34</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| MJLAB_RESUME_LR | 1e-4 | — |
-| agent.algorithm.entropy_coef | 0.0 | 0.005 |
-| agent.algorithm.learning_rate | 0.0001 | 0.001 |
-| agent.algorithm.schedule | fixed | adaptive |
-| agent.clip_actions | 12.0 | — |
-| agent.max_iterations | 12001 | 3000 |
-| agent.save_interval | 250 | 500 |
-| agent.seed | 7 | 42 |
-| commands.motion.motion_file | /home/leomoussafir/mjlab-rhps1/docs/bwc_motion_v3.npz | docs/bwc_motion_v3.npz |
+| MJLAB_RESUME_LR | — | 1e-4 |
+| LVL_FREEZE | 1 | — |
+| OBST_FRAC | — | 0.3 |
+| VIS | 1 | — |
+| VIS_CAM_POS | 0.1190,0.0017,0.1825 | — |
+| VIS_CAM_RPY | 1.49513,-0.00503,-1.57095 | — |
+| VIS_CLIP | 0.6 | — |
+| VIS_DROP | 0.06 | — |
+| VIS_GATE | 1 | — |
+| VIS_GATE_AGE | 0.3 | — |
+| VIS_GATE_SKIP | 1 | — |
+| VIS_LAT_RANGE | 0.05,0.15 | — |
+| VIS_MAX_AGE | 0 | — |
+| VIS_ODO_ZRW | 0.012 | — |
+| VIS_ODO_ZSCALE | 0.3 | — |
+| VIS_OUT_P | 0.06 | — |
+| VIS_OUT_S | 0.2,3.0 | — |
+| VIS_PERIOD | 3 | — |
+| VIS_PERSON_P | 0.03 | — |
+| VIS_PERSON_S | 1.0,4.0 | — |
+| VIS_PHANTOM_H | 0.15,0.6 | — |
+| VIS_PHANTOM_P | 0.05 | — |
+| VIS_PREFILL | 0.6 | — |
+| VIS_RAY_DROP | 0.15 | — |
+| agent.algorithm.entropy_coef | 0.005 | 0.0 |
+| agent.algorithm.learning_rate | 0.001 | 0.0001 |
+| agent.algorithm.schedule | adaptive | fixed |
+| agent.clip_actions | — | 12.0 |
+| agent.max_iterations | 3000 | 12001 |
+| agent.save_interval | 500 | 250 |
+| agent.seed | 42 | 7 |
+| commands.motion.motion_file | docs/bwc_motion_v3.npz | /home/leomoussafir/mjlab-rhps1/docs/bwc_motion_v3.npz |
+| commands.motion.stairs_kinds | ['up', 'up', 'up', 'up', 'flat'] | ['up', 'up', 'up', 'up', 'flat', 'obst'] |
+| commands.motion.stairs_treads | [0.27, 0.3, 0.33, 0.36, 0.0] | [0.27, 0.3, 0.33, 0.36, 0.0, 0.0] |
 
 </details>
 
@@ -168,10 +197,11 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 
 <details><summary>All settings</summary>
 
-Learning: gamma 0.99, lambda 0.95, entropy 0.005, seed 42, 10 s episodes.
+Learning: gamma 0.99, lambda 0.95, entropy 0.0, seed 7, 10 s episodes.
 
 ```
 MJLAB_MOTION_FILE=docs/bwc_motion_v3.npz
+MJLAB_RESUME_LR=1e-4
 RHPS1_ABLATION=p0+hist5+mirror+masscom+prox+instr+swt+fclr+comshift+clock+steplen+swingbonus+descent
 RHPS1_ACTION_DELAY_MS=20
 RHPS1_ACTION_RATE_W=-0.00625
@@ -255,10 +285,10 @@ RHPS1_STAIRS_LAND_CAP=3
 RHPS1_STAIRS_LAND_RAMP=72000
 RHPS1_STAIRS_LAND_RAMP_OFF=72000
 RHPS1_STAIRS_LAND_SHAPE=lin
-RHPS1_STAIRS_LVL_FREEZE=1
 RHPS1_STAIRS_LVL_MAX=10
 RHPS1_STAIRS_MID_DESC_P=0.5
 RHPS1_STAIRS_MODE_FIXED=1
+RHPS1_STAIRS_OBST_FRAC=0.3
 RHPS1_STAIRS_ONE_LEG_T=2.0
 RHPS1_STAIRS_OSEQ_FWD_STEPS=0
 RHPS1_STAIRS_OSEQ_N=3,4
@@ -373,27 +403,6 @@ RHPS1_TGT_VIB_W=12
 RHPS1_TORSO_VIB_RAMP=0
 RHPS1_TORSO_VIB_W=-20
 RHPS1_VEL_LIMITS=robot
-RHPS1_VIS=1
-RHPS1_VIS_CAM_POS=0.1190,0.0017,0.1825
-RHPS1_VIS_CAM_RPY=1.49513,-0.00503,-1.57095
-RHPS1_VIS_CLIP=0.6
-RHPS1_VIS_DROP=0.06
-RHPS1_VIS_GATE=1
-RHPS1_VIS_GATE_AGE=0.3
-RHPS1_VIS_GATE_SKIP=1
-RHPS1_VIS_LAT_RANGE=0.05,0.15
-RHPS1_VIS_MAX_AGE=0
-RHPS1_VIS_ODO_ZRW=0.012
-RHPS1_VIS_ODO_ZSCALE=0.3
-RHPS1_VIS_OUT_P=0.06
-RHPS1_VIS_OUT_S=0.2,3.0
-RHPS1_VIS_PERIOD=3
-RHPS1_VIS_PERSON_P=0.03
-RHPS1_VIS_PERSON_S=1.0,4.0
-RHPS1_VIS_PHANTOM_H=0.15,0.6
-RHPS1_VIS_PHANTOM_P=0.05
-RHPS1_VIS_PREFILL=0.6
-RHPS1_VIS_RAY_DROP=0.15
 RHPS1_WAIKO=1
 RHPS1_W_CLOCK=2.0
 RHPS1_W_DESCENT=-4.0
@@ -443,16 +452,16 @@ agent.actor.rnn_num_layers: 1
 agent.algorithm.class_name: mjlab.tasks.tracking.config.rhps1.rl_ext:RHPS1PPO
 agent.algorithm.clip_param: 0.2
 agent.algorithm.desired_kl: 0.01
-agent.algorithm.entropy_coef: 0.005
+agent.algorithm.entropy_coef: 0.0
 agent.algorithm.gamma: 0.99
 agent.algorithm.lam: 0.95
-agent.algorithm.learning_rate: 0.001
+agent.algorithm.learning_rate: 0.0001
 agent.algorithm.max_grad_norm: 1.0
 agent.algorithm.normalize_advantage_per_mini_batch: False
 agent.algorithm.num_learning_epochs: 5
 agent.algorithm.num_mini_batches: 4
 agent.algorithm.optimizer: adam
-agent.algorithm.schedule: adaptive
+agent.algorithm.schedule: fixed
 agent.algorithm.share_cnn_encoders: False
 agent.algorithm.symmetry_cfg.data_augmentation_func: mjlab.tasks.tracking.config.rhps1.rl_ext:rhps1_tracking_mirror
 agent.algorithm.symmetry_cfg.mirror_loss_coeff: 1.0
@@ -461,6 +470,7 @@ agent.algorithm.symmetry_cfg.use_mirror_loss: True
 agent.algorithm.use_clipped_value_loss: True
 agent.algorithm.value_loss_coef: 1.0
 agent.class_name: OnPolicyRunner
+agent.clip_actions: 12.0
 agent.critic.activation: elu
 agent.critic.class_name: MLPModel
 agent.critic.hidden_dims: [512, 256, 128]
@@ -469,12 +479,12 @@ agent.critic.rnn_hidden_dim: 256
 agent.critic.rnn_num_layers: 1
 agent.experiment_name: rhps1_tracking
 agent.logger: wandb
-agent.max_iterations: 3000
+agent.max_iterations: 12001
 agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
-agent.save_interval: 500
-agent.seed: 42
+agent.save_interval: 250
+agent.seed: 7
 agent.upload_model: True
 agent.wandb_project: mjlab
 agent.wandb_tags: []
@@ -485,7 +495,7 @@ commands.motion.adaptive_uniform_ratio: 0.1
 commands.motion.anchor_body_name: BODY
 commands.motion.entity_name: robot
 commands.motion.joint_position_range: [-0.025, 0.025]
-commands.motion.motion_file: docs/bwc_motion_v3.npz
+commands.motion.motion_file: /home/leomoussafir/mjlab-rhps1/docs/bwc_motion_v3.npz
 commands.motion.pose_range.pitch: [-0.025, 0.025]
 commands.motion.pose_range.roll: [-0.025, 0.025]
 commands.motion.pose_range.x: [-0.0125, 0.0125]
@@ -494,8 +504,8 @@ commands.motion.pose_range.yaw: [-0.05, 0.05]
 commands.motion.pose_range.z: [-0.0025, 0.0025]
 commands.motion.resampling_time_range: [1000000000.0, 1000000000.0]
 commands.motion.sampling_mode: adaptive
-commands.motion.stairs_kinds: ['up', 'up', 'up', 'up', 'flat']
-commands.motion.stairs_treads: [0.27, 0.3, 0.33, 0.36, 0.0]
+commands.motion.stairs_kinds: ['up', 'up', 'up', 'up', 'flat', 'obst']
+commands.motion.stairs_treads: [0.27, 0.3, 0.33, 0.36, 0.0, 0.0]
 commands.motion.standing_start_prob: 0.8
 commands.motion.velocity_range.pitch: [-0.13, 0.13]
 commands.motion.velocity_range.roll: [-0.13, 0.13]
