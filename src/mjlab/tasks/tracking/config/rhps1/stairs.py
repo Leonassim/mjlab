@@ -127,6 +127,11 @@ GAP = tuple(float(x) for x in _env("GAP", "0.15,0.35").split(","))
 OBST_FRAC = float(_env("OBST_FRAC", "0"))
 OBST_H = tuple(float(x) for x in _env("OBST_H", "0.03,0.12").split(","))  # riser height at level 0 and at the top level
 OBST_N = int(_env("OBST_N", "14"))  # obstacles per tile
+OBST_P = tuple(float(x) for x in _env("OBST_P", "0.35,0.15,0.25,0.25").split(","))  # shares: box, round, two-step, flight
+OBST_TILT = math.radians(float(_env("OBST_TILT", "0")))  # tilted tops: up to this slope whatever the riser (0: ob1's, 40 % of the riser)
+OBST_TILT_P = float(_env("OBST_TILT_P", "0.4"))  # share of the boxes (and rounds when OBST_TILT > 0) with a tilted top
+# 1: on obstacle tiles W_SOLEFLAT reads the sole's tilt against the ground under it, not the horizontal.
+SOLEFLAT_REL = _env("SOLEFLAT_REL", "0") == "1"
 OBST_R = float(_env("OBST_R", "1.65"))  # obstacles fill the disk of this radius around the tile centre, m
 OBST_SPAWN = float(_env("OBST_SPAWN", "2.0"))  # spawn this far from the centre facing it, m
 OBST_PAST = float(_env("OBST_PAST", "0.5"))  # goal: this far past the centre (arrival = crossed the field), m  # climb spawn distance from the first riser, m
@@ -357,7 +362,7 @@ class ObstacleFieldCfg(SubTerrainCfg):
     for _ in range(40 * self.num_obstacles):
       if len(placed) >= self.num_obstacles:
         break
-      kind = rng.choice(4, p=(0.35, 0.15, 0.25, 0.25))  # box/ramp, round, two-step, flight
+      kind = rng.choice(4, p=OBST_P)  # box/ramp, round, two-step, flight
       h = lambda: hmax * rng.uniform(0.6, 1.0)  # noqa: E731
       yaw = rng.uniform(0, np.pi)
       if kind == 0:
@@ -390,8 +395,10 @@ class ObstacleFieldCfg(SubTerrainCfg):
       B, C = mujoco.mjtGeom.mjGEOM_BOX, mujoco.mjtGeom.mjGEOM_CYLINDER
       if kind == 0:
         hz = h()
-        if rng.random() < 0.4:  # shallow ramp: the top rises by at most 40 % of the riser along L
+        if rng.random() < OBST_TILT_P:  # shallow ramp: the top rises by at most 40 % of the riser along L
           a = rng.uniform(-1, 1) * np.arcsin(min(1.0, 0.4 * hz / L))
+          if OBST_TILT > 0:  # the low edge keeps the riser, the top gains at most 5 cm
+            a = rng.uniform(-1, 1) * min(OBST_TILT, np.arcsin(0.05 / L) if L > 0.05 else OBST_TILT)
           qp = (np.cos(a / 2), 0.0, np.sin(a / 2), 0.0)
           q = (qy[0] * qp[0], -qy[3] * qp[2], qy[0] * qp[2], qy[3] * qp[0])
           hh = hz / 2 + 0.5 * L * abs(np.sin(a))
@@ -400,7 +407,13 @@ class ObstacleFieldCfg(SubTerrainCfg):
           add(B, (L / 2, W / 2, hz / 2), (px, py, hz / 2), qy, hz)
       elif kind == 1:
         hz = h()
-        add(C, (rad, hz / 2, 0), (px, py, hz / 2), (1.0, 0.0, 0.0, 0.0), hz)
+        if OBST_TILT > 0 and rng.random() < OBST_TILT_P:
+          a = rng.uniform(-1, 1) * min(OBST_TILT, np.arcsin(min(1.0, 0.025 / rad)))
+          qp = (np.cos(a / 2), 0.0, np.sin(a / 2), 0.0)
+          q = (qy[0] * qp[0], -qy[3] * qp[2], qy[0] * qp[2], qy[3] * qp[0])
+          add(C, (rad, hz / 2 + rad * abs(np.sin(a)), 0), (px, py, hz / 2), q, hz)
+        else:
+          add(C, (rad, hz / 2, 0), (px, py, hz / 2), (1.0, 0.0, 0.0, 0.0), hz)
       elif kind == 2:
         z1 = h()
         z2 = z1 + h()
@@ -1424,6 +1437,10 @@ def stairs_sole_flat(env) -> torch.Tensor:
   and stand on the sole's edge (Léo 2026-11-27: feet not flat at rest, poor foot placement)."""
   st = env._stairs
   pit, rol = _foot_tilt(env)
+  if SOLEFLAT_REL and OBST_FRAC > 0:
+    rp, rr, ok = _sole_ground_tilt(env)
+    ok = ok & st.obst[:, None]
+    pit, rol = torch.where(ok, rp, pit), torch.where(ok, rr, rol)
   e = (torch.relu(rol.abs() - SOLEFLAT_DEAD_R) / SOLEFLAT_STD) ** 2 + (torch.relu(pit.abs() - SOLEFLAT_DEAD_P) / SOLEFLAT_STD) ** 2
   thr = torch.where(st.pyr, SOLEFLAT_LOAD_ST, 0.1)[:, None] * BW
   on = st.load > thr
@@ -1761,6 +1778,27 @@ def _foot_tilt(env):
   q = env.scene["robot"].data.body_link_quat_w[:, env._stairs.foot_ids]  # wxyz
   w, x, y, z = q.unbind(-1)
   return torch.asin((2 * (x * z - w * y)).clamp(-1, 1)), torch.asin((2 * (y * z + w * x)).clamp(-1, 1))
+
+
+def _sole_ground_tilt(env):
+  """(n, 2) pitch and roll (rad) of each sole against the plane under it, least squares on its 6 rays in the foot frame,
+  and whether these hits are one plane within 4 mm (False over an edge)."""
+  d = env.scene["stairs_soles"].data
+  b = d.distances.shape[0]
+  rob = env.scene["robot"].data
+  p, q = rob.body_link_pos_w[:, env._stairs.foot_ids], rob.body_link_quat_w[:, env._stairs.foot_ids]
+  h = d.hit_pos_w.view(b, 2, -1, 3) - p[:, :, None]
+  qi = torch.cat((q[..., :1], -q[..., 1:]), -1)[:, :, None].expand(-1, -1, h.shape[2], -1)
+  v = _rotate(qi, h)  # hits in the foot frame
+  v = v - v.mean(2, keepdim=True)
+  x, y, z = v.unbind(-1)
+  xx, yy, xy = (x * x).sum(-1), (y * y).sum(-1), (x * y).sum(-1)
+  det = (xx * yy - xy * xy).clamp(min=1e-9)
+  gx = ((x * z).sum(-1) * yy - (y * z).sum(-1) * xy) / det
+  gy = ((y * z).sum(-1) * xx - (x * z).sum(-1) * xy) / det
+  res = (z - gx[..., None] * x - gy[..., None] * y).abs().max(-1).values
+  ok = (res < 0.004) & (d.distances.view(b, 2, -1) >= 0).all(-1)
+  return torch.atan(gx), torch.atan(gy), ok
 
 
 def stairs_bwc_swing_foot(env) -> torch.Tensor:

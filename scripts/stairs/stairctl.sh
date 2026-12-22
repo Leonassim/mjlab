@@ -11,7 +11,7 @@ cell() {
   r=$(RHPS1_RUNS="$W/runs" RLQP_STAIRS_GAP=$gap RLQP_STAIRS_YAW_DEG=$yaw HS=$h VSTS=2.0 bwrap --dev-bind / / --bind "$W/tmp" /tmp \
     --tmpfs /dev/shm --bind "$W/u" "$U" --bind "$W/log" "$HOME/logs/mc_rtc" --unshare-net --unshare-pid --proc /proc --die-with-parent \
     bash scripts/stairs/relbench.sh "$o" x 2>&1 | tee "$W/out" |
-    grep -E '^  20|^EDGE' | grep -oE 'landings [0-9]+|nosing [0-9]+|fall +(none|[0-9.]+)|platform [01]|down [01]' | tr -s ' ' | tr '\n' ' ')
+    grep -E '^  20|^EDGE' | grep -oE 'landings [0-9]+|nosing [0-9]+|fall +(none|[0-9.]+)|max x [0-9.-]+|platform [01]|down [01]|rise [0-9.-]+ cm|offy [0-9.-]+ cm' | tr -s ' ' | tr '\n' ' ')
   echo "$n h$h gap$gap yaw$yaw: ${r:-NO RESULT ($W/out)}"
   [ -n "$r" ] && rm -rf "${W:?}"
 }
