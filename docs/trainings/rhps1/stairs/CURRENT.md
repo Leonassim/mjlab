@@ -11,6 +11,8 @@
 
 | Policy | Date | Steps | Reaches the top | Then the bottom | No fall |
 |---|---|---:|---:|---:|---:|
+| mdA59000_vis | 2026-12-22 | 6 cm | 5/5 | 4/5 | 4/5 |
+| mdA59000_vis | 2026-12-22 | 8 cm | 5/5 | 5/5 | 5/5 |
 | mdA58000_vis | 2026-12-22 | 6 cm | 5/5 | 4/5 | 4/5 |
 | mdA58000_vis | 2026-12-22 | 8 cm | 5/5 | 5/5 | 5/5 |
 | avgww60500_vis | 2026-12-22 | 6 cm | 4/5 | 0/5 | 5/5 |
@@ -21,8 +23,6 @@
 | avgvv63500_vis | 2026-12-22 | 8 cm | 4/5 | 0/5 | 5/5 |
 | avgvv62000_vis | 2026-12-22 | 6 cm | 5/5 | 0/5 | 4/5 |
 | avgvv62000_vis | 2026-12-22 | 8 cm | 5/5 | 0/5 | 1/5 |
-| avgvv60500_vis | 2026-12-22 | 6 cm | 4/5 | 0/5 | 4/5 |
-| avgvv60500_vis | 2026-12-22 | 8 cm | 4/5 | 0/5 | 5/5 |
 
 All policies tested: `bench.md` in this folder.
 
