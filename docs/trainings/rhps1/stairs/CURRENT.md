@@ -1,10 +1,18 @@
 # rhps1/stairs: 2026-12-22_22-50-59
 
-**Status: running, launched 2026-12-22 22:50**
+**Status: running, iteration 63000, launched 2026-12-22 22:50**
 
 - Starts from: `avgob_62000/model_62000.pt`
 - Iterations: 62000 → 74001, 4096 robots in parallel
-- Code: `0549b9cf`, recipe: `ob2`
+- Code: `f67f58c4`, recipe: `ob2`
+
+## Progress
+
+| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
+|---:|---:|---:|---:|---:|---:|---:|
+| 63000 | 5.8 | 6.4 | 58 % | 41 % | 41 % | 3.2 |
+
+Early end: share of the episodes that did not last until the end, mostly falls.
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
