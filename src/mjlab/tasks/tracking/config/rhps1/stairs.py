@@ -130,6 +130,10 @@ OBST_N = int(_env("OBST_N", "14"))  # obstacles per tile
 OBST_P = tuple(float(x) for x in _env("OBST_P", "0.35,0.15,0.25,0.25").split(","))  # shares: box, round, two-step, flight
 OBST_TILT = math.radians(float(_env("OBST_TILT", "0")))  # tilted tops: up to this slope whatever the riser (0: ob1's, 40 % of the riser)
 OBST_TILT_P = float(_env("OBST_TILT_P", "0.4"))  # share of the boxes (and rounds when OBST_TILT > 0) with a tilted top
+# Share of the obstacle tiles that hold one gable (a slope up then down, no riser) instead of the field; its slope and the
+# tilted tops then grow with the level, from OBST_SLOPE_DEG[0] to [1]. Spawns face the gable within 50 deg of its slope.
+OBST_SLOPE = float(_env("OBST_SLOPE", "0"))
+OBST_SLOPE_DEG = tuple(math.radians(float(x)) for x in _env("OBST_SLOPE_DEG", "1,6").split(","))
 # 1: on obstacle tiles W_SOLEFLAT reads the sole's tilt against the ground under it, not the horizontal.
 SOLEFLAT_REL = _env("SOLEFLAT_REL", "0") == "1"
 OBST_R = float(_env("OBST_R", "1.65"))  # obstacles fill the disk of this radius around the tile centre, m
@@ -359,6 +363,17 @@ class ObstacleFieldCfg(SubTerrainCfg):
       g.rgba[:] = (0.95 * shade, 0.55 * shade, 0.2 * shade, 1.0)
       geoms.append(TerrainGeometry(geom=g))
 
+    grow = 1.0 if OBST_SLOPE <= 0 else 0.25 + 0.75 * difficulty  # tilted tops
+    if OBST_SLOPE > 0 and rng.random() < OBST_SLOPE:
+      a = OBST_SLOPE_DEG[0] + difficulty * (OBST_SLOPE_DEG[1] - OBST_SLOPE_DEG[0])
+      run, half_w, th = 1.5, 1.9, 0.15  # horizontal run of each side, half width, half thickness (sunk)
+      yaw, top = rng.uniform(-1, 1) * np.radians(50), run * np.tan(a)
+      for side in (1.0, -1.0):
+        x, z = side * (run / 2 - th * np.sin(a)), top / 2 - th * np.cos(a)
+        cq, sq, cp, sp = np.cos(yaw / 2), np.sin(yaw / 2), np.cos(a / 2), side * np.sin(a / 2)
+        add(mujoco.mjtGeom.mjGEOM_BOX, (run / 2 / np.cos(a), half_w, th),
+            (cx + x * np.cos(yaw), cy + x * np.sin(yaw), z), (cq * cp, -sq * sp, cq * sp, sq * cp), top)
+      return TerrainOutput(origin=np.array((cx, cy, 0.0)), geometries=geoms)
     for _ in range(40 * self.num_obstacles):
       if len(placed) >= self.num_obstacles:
         break
@@ -398,7 +413,7 @@ class ObstacleFieldCfg(SubTerrainCfg):
         if rng.random() < OBST_TILT_P:  # shallow ramp: the top rises by at most 40 % of the riser along L
           a = rng.uniform(-1, 1) * np.arcsin(min(1.0, 0.4 * hz / L))
           if OBST_TILT > 0:  # the low edge keeps the riser, the top gains at most 5 cm
-            a = rng.uniform(-1, 1) * min(OBST_TILT, np.arcsin(0.05 / L) if L > 0.05 else OBST_TILT)
+            a = rng.uniform(-1, 1) * min(OBST_TILT * grow, np.arcsin(0.05 / L) if L > 0.05 else OBST_TILT)
           qp = (np.cos(a / 2), 0.0, np.sin(a / 2), 0.0)
           q = (qy[0] * qp[0], -qy[3] * qp[2], qy[0] * qp[2], qy[3] * qp[0])
           hh = hz / 2 + 0.5 * L * abs(np.sin(a))
@@ -408,7 +423,7 @@ class ObstacleFieldCfg(SubTerrainCfg):
       elif kind == 1:
         hz = h()
         if OBST_TILT > 0 and rng.random() < OBST_TILT_P:
-          a = rng.uniform(-1, 1) * min(OBST_TILT, np.arcsin(min(1.0, 0.025 / rad)))
+          a = rng.uniform(-1, 1) * min(OBST_TILT * grow, np.arcsin(min(1.0, 0.025 / rad)))
           qp = (np.cos(a / 2), 0.0, np.sin(a / 2), 0.0)
           q = (qy[0] * qp[0], -qy[3] * qp[2], qy[0] * qp[2], qy[3] * qp[0])
           add(C, (rad, hz / 2 + rad * abs(np.sin(a)), 0), (px, py, hz / 2), q, hz)
@@ -546,6 +561,7 @@ class _State:
     c = origin[:, :2]
     ax = torch.randint(0, 4, (k,), device=dev)
     ang = ax.float() * (math.pi / 2)
+    quarter = ax
     u = torch.stack([torch.cos(ang), torch.sin(ang)], 1)
     climb = self.mode_climb[ids] if MODE_FIXED else torch.rand(k, device=dev) < CLIMB_FRAC
     span = PLATFORM / 2 + (self.nsteps[ids] - 1) * self.tread[ids]  # outer riser
@@ -617,6 +633,9 @@ class _State:
       # Obstacle fields: walk to a goal across the field, as a climb (no omni, no sequence).
       o = self.obst[ids]
       s_o = OBST_SPAWN + torch.rand(k, device=dev) * 0.2
+      if OBST_SLOPE > 0:  # from +-x only: a gable is met on its slopes, never on its flank
+        u = torch.where(o[:, None], torch.stack([torch.where(quarter < 2, 1.0, -1.0), torch.zeros_like(s_o)], 1), u)
+        self.u[ids] = u
       lat_o = torch.stack([-u[:, 1], u[:, 0]], 1) * (torch.rand(k, 1, device=dev) - 0.5) * 0.6
       xy = torch.where(o[:, None], c + u * s_o[:, None] + lat_o, xy)
       ground = torch.where(o, torch.zeros_like(ground), ground)
