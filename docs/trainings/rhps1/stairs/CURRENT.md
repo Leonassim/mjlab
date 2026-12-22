@@ -1,10 +1,10 @@
 # rhps1/stairs: 2026-12-22_08-41-30_mdA
 
-**Status: running, launched 2026-12-22 08:41**
+**Status: finished at iteration 60500 (launched 2026-12-22 08:41, ended 2026-12-22 11:20)**
 
 - Starts from: `avguu57500/model_57500.pt`
 - Iterations: 57500 → 60500, 4096 robots in parallel
-- Code: `52865c09`, recipe: `tVDS2`
+- Code: `26f5c710`, recipe: `tVDS2`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
