@@ -1,20 +1,10 @@
-# rhps1/stairs: 2026-12-22_22-50-59
+# rhps1/stairs: 2026-12-23_02-10-00
 
-**Status: running, iteration 65000, launched 2026-12-22 22:50**
+**Status: running, launched 2026-12-23 02:10**
 
 - Starts from: `avgob_62000/model_62000.pt`
 - Iterations: 62000 → 74001, 4096 robots in parallel
-- Code: `94fdfbb4`, recipe: `ob2`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 63000 | 5.8 | 6.4 | 58 % | 41 % | 41 % | 3.2 |
-| 64000 | 5.8 | 6.2 | 51 % | 32 % | 45 % | -3.2 |
-| 65000 | 5.7 | 6.3 | 58 % | 42 % | 39 % | 31.5 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `f2350ca2`, recipe: `ob3`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -40,29 +30,24 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-ob2: ob1 with real slopes and a sole term that accepts them. mc_mujoco, ob1 60500, lone 40x40 cm block: flat top 6/6,
-top tilted by 3 deg (2 cm over 40, Leo's real block) 0/9; the slope under the foot alone is enough (0/6 with a flat
-map, 6/6 with only the map tilted). Two changes:
-- SOLEFLAT_REL: on obstacle tiles W_SOLEFLAT reads the sole's tilt against the ground under it. Against the
-horizontal it billed a foot resting flat on a tilted top (-6 per sole and per 2 deg squared).
-- OBST_TILT: half of the boxes and round blocks get a top tilted by up to 4 deg at every level (at most 5 cm of rise);
-ob1's slope was bound to the riser and near 1 deg at the low levels.
-DS_IT = 47006 as ob1.
-Builds on recipe `ob1`.
+ob3: ob2 plus slopes on their own. mc_mujoco, ob2 65000: long 3 deg slopes 0/6 (up, down, sideways), ds3's teacher 2/6: the
+policy had only ever walked on level ground, and ob2 asked for the block and the slope at once (sloped block 0/18 over
+two means). The estimator is right on the slope (within 0.5 deg before the fall).
+- OBST_SLOPE: half of the obstacle tiles hold one gable, a slope up then down with no riser, met at up to 50 deg from its
+axis (so sideways slope too), 1 deg at level 0 to 6 deg at the top level.
+- the tilted block tops grow with the level as well, from 1 to 4 deg.
+Terrain shares unchanged. Starts again from ob1's 62000, before ob2. DS_IT = 47006 as ob1.
+Builds on recipe `ob2`.
 
 | Recipe setting | Value |
 |---|---|
-| SOLEFLAT_REL | 1 |
-| OBST_TILT | 4 |
-| OBST_TILT_P | 0.5 |
+| OBST_SLOPE | 0.5 |
 
-<details><summary>Differences from the previous run (`2026-12-22_18-44-50`): 3</summary>
+<details><summary>Differences from the previous run (`2026-12-22_22-50-59`): 1</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| OBST_TILT | — | 4 |
-| OBST_TILT_P | — | 0.5 |
-| SOLEFLAT_REL | — | 1 |
+| OBST_SLOPE | — | 0.5 |
 
 </details>
 
@@ -272,6 +257,7 @@ RHPS1_STAIRS_LVL_MAX=10
 RHPS1_STAIRS_MID_DESC_P=0.5
 RHPS1_STAIRS_MODE_FIXED=1
 RHPS1_STAIRS_OBST_FRAC=0.3
+RHPS1_STAIRS_OBST_SLOPE=0.5
 RHPS1_STAIRS_OBST_TILT=4
 RHPS1_STAIRS_OBST_TILT_P=0.5
 RHPS1_STAIRS_ONE_LEG_T=2.0
