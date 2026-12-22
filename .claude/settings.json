@@ -6,11 +6,26 @@
       "Bash(uv lock:*)",
       "Bash(uv sync:*)",
       "Bash(uv add:*)",
-      "Bash(git:*)",
-      "Bash(gh:*)",
-      "Bash(git push:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git pull:*)",
+      "Bash(git fetch:*)",
+      "Bash(git blame:*)",
+      "Bash(git ls-files:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr diff:*)",
+      "Bash(gh pr checks:*)",
+      "Bash(gh issue view:*)",
+      "Bash(gh issue list:*)",
+      "Bash(gh run view:*)",
+      "Bash(gh run list:*)",
       "WebSearch",
-      "Skill(commit-push-pr)",
       "Skill(pr-review-toolkit:review-pr)"
     ]
   },
@@ -21,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run ruff format"
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in \"$CLAUDE_PROJECT_DIR\"/*.py) r=\"$CLAUDE_PROJECT_DIR/.venv/bin/ruff\"; [ -x \"$r\" ] && \"$r\" format -q \"$f\";; esac; exit 0"
           }
         ]
       }
