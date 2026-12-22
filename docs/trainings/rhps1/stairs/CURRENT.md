@@ -1,22 +1,10 @@
-# rhps1/stairs: 2026-12-22_18-44-50
+# rhps1/stairs: 2026-12-22_22-50-59
 
-**Status: running, iteration 62000, launched 2026-12-22 18:44**
+**Status: running, launched 2026-12-22 22:50**
 
-- Starts from: `avguu_57500/model_57500.pt`
-- Iterations: 57500 → 69501, 4096 robots in parallel
-- Code: `b37f8df6`, recipe: `ob1`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 58000 | 6.0 | 6.4 | 57 % | 40 % | 48 % | -25.7 |
-| 59000 | 5.6 | 6.2 | 57 % | 35 % | 46 % | -2.9 |
-| 60000 | 5.9 | 6.1 | 56 % | 38 % | 46 % | 12.5 |
-| 61000 | 6.0 | 6.4 | 56 % | 38 % | 45 % | 35.0 |
-| 62000 | 6.2 | 6.4 | 58 % | 41 % | 44 % | 29.9 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Starts from: `avgob_62000/model_62000.pt`
+- Iterations: 62000 → 74001, 4096 robots in parallel
+- Code: `0549b9cf`, recipe: `ob2`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -42,56 +30,29 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-ob1: ds3 plus obstacle fields on 30 % of the terrain (the flat share drops from 50 to 20 %). Each field: up to 14
-random obstacles in a 1.65 m disk, crossed from 2 m away to 0.5 m past the centre: boxes at any yaw (some tilted
-into shallow ramps), round blocks, two-step stacks (square or round), flights of 3-4 steps. Riser 3 cm at level 0
-to 12 cm at the top level; up a level on a crossing without a fall, down on a fall (Leo 2026-12-22: the stairs
-policy refused a lone 40x40 cm block on the robot and in mc_mujoco).
-DS_IT = 47006 when resuming ds3 (its reward ramps are then complete).
-Builds on recipe `ds3`.
+ob2: ob1 with real slopes and a sole term that accepts them. mc_mujoco, ob1 60500, lone 40x40 cm block: flat top 6/6,
+top tilted by 3 deg (2 cm over 40, Leo's real block) 0/9; the slope under the foot alone is enough (0/6 with a flat
+map, 6/6 with only the map tilted). Two changes:
+- SOLEFLAT_REL: on obstacle tiles W_SOLEFLAT reads the sole's tilt against the ground under it. Against the
+horizontal it billed a foot resting flat on a tilted top (-6 per sole and per 2 deg squared).
+- OBST_TILT: half of the boxes and round blocks get a top tilted by up to 4 deg at every level (at most 5 cm of rise);
+ob1's slope was bound to the riser and near 1 deg at the low levels.
+DS_IT = 47006 as ob1.
+Builds on recipe `ob1`.
 
 | Recipe setting | Value |
 |---|---|
-| OBST_FRAC | 0.3 |
+| SOLEFLAT_REL | 1 |
+| OBST_TILT | 4 |
+| OBST_TILT_P | 0.5 |
 
-<details><summary>Differences from the previous run (`2026-12-22_08-41-30_mdA`): 34</summary>
+<details><summary>Differences from the previous run (`2026-12-22_18-44-50`): 3</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| MJLAB_RESUME_LR | — | 1e-4 |
-| LVL_FREEZE | 1 | — |
-| OBST_FRAC | — | 0.3 |
-| VIS | 1 | — |
-| VIS_CAM_POS | 0.1190,0.0017,0.1825 | — |
-| VIS_CAM_RPY | 1.49513,-0.00503,-1.57095 | — |
-| VIS_CLIP | 0.6 | — |
-| VIS_DROP | 0.06 | — |
-| VIS_GATE | 1 | — |
-| VIS_GATE_AGE | 0.3 | — |
-| VIS_GATE_SKIP | 1 | — |
-| VIS_LAT_RANGE | 0.05,0.15 | — |
-| VIS_MAX_AGE | 0 | — |
-| VIS_ODO_ZRW | 0.012 | — |
-| VIS_ODO_ZSCALE | 0.3 | — |
-| VIS_OUT_P | 0.06 | — |
-| VIS_OUT_S | 0.2,3.0 | — |
-| VIS_PERIOD | 3 | — |
-| VIS_PERSON_P | 0.03 | — |
-| VIS_PERSON_S | 1.0,4.0 | — |
-| VIS_PHANTOM_H | 0.15,0.6 | — |
-| VIS_PHANTOM_P | 0.05 | — |
-| VIS_PREFILL | 0.6 | — |
-| VIS_RAY_DROP | 0.15 | — |
-| agent.algorithm.entropy_coef | 0.005 | 0.0 |
-| agent.algorithm.learning_rate | 0.001 | 0.0001 |
-| agent.algorithm.schedule | adaptive | fixed |
-| agent.clip_actions | — | 12.0 |
-| agent.max_iterations | 3000 | 12001 |
-| agent.save_interval | 500 | 250 |
-| agent.seed | 42 | 7 |
-| commands.motion.motion_file | docs/bwc_motion_v3.npz | /home/leomoussafir/mjlab-rhps1/docs/bwc_motion_v3.npz |
-| commands.motion.stairs_kinds | ['up', 'up', 'up', 'up', 'flat'] | ['up', 'up', 'up', 'up', 'flat', 'obst'] |
-| commands.motion.stairs_treads | [0.27, 0.3, 0.33, 0.36, 0.0] | [0.27, 0.3, 0.33, 0.36, 0.0, 0.0] |
+| OBST_TILT | — | 4 |
+| OBST_TILT_P | — | 0.5 |
+| SOLEFLAT_REL | — | 1 |
 
 </details>
 
@@ -301,6 +262,8 @@ RHPS1_STAIRS_LVL_MAX=10
 RHPS1_STAIRS_MID_DESC_P=0.5
 RHPS1_STAIRS_MODE_FIXED=1
 RHPS1_STAIRS_OBST_FRAC=0.3
+RHPS1_STAIRS_OBST_TILT=4
+RHPS1_STAIRS_OBST_TILT_P=0.5
 RHPS1_STAIRS_ONE_LEG_T=2.0
 RHPS1_STAIRS_OSEQ_FWD_STEPS=0
 RHPS1_STAIRS_OSEQ_N=3,4
@@ -333,6 +296,7 @@ RHPS1_STAIRS_SETTLE_T=0.3
 RHPS1_STAIRS_SETTLE_V=0.12
 RHPS1_STAIRS_SOLEFLAT_LEAD=1
 RHPS1_STAIRS_SOLEFLAT_LOAD_ST=0.6
+RHPS1_STAIRS_SOLEFLAT_REL=1
 RHPS1_STAIRS_STAIR_PAUSE_P=0.5
 RHPS1_STAIRS_STALL_DESC_X=2
 RHPS1_STAIRS_STALL_S=2
