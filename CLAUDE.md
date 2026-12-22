@@ -29,10 +29,11 @@ make test       # Run the full test suite
 make docs       # Build documentation
 ```
 
-Always run `make check` before committing. This runs formatting, linting,
-and type checking. Do not commit code that fails type checking.
+Before committing Python, run `uv run ruff check` and `uv run ty check` on the
+files you changed, once; new errors block the commit. Recipes (`.env`) and
+scripts outside `src/` need no type check.
 
-Before creating a PR, ensure all checks pass with `make test`.
+Before creating a PR, run `make check` and `make test`.
 
 When making user-facing changes, add an entry to `docs/source/changelog.rst`
 under the "Upcoming version (not yet released)" section using
