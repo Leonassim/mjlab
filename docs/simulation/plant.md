@@ -50,6 +50,9 @@ Normal walking, 0.5 s replayed on logs never used to fit anything (`scripts/wm/r
 | Unseen logs: joints, pelvis (deg) | 0.19, 1.31 | 0.20, 1.32 | | 0.20, 1.37 |
 | Quiet walk with 50 000 N.m/rad hips | 9 | 9 | 816 | 1934 |
 
+**This holds for the K 1000 posture task only.** In direct mode (`RHPS1_POSTURE_DIRECT`), avgpnb3500 with the robot's hips falls 14 times at 2.5 ms and 21 at 5 ms, 22 and 36
+with exploration noise (93 robots, 20 s): train the direct mode at 2.5 ms.
+
 The last line is the hip stiffness of cz0g and pn1 to pn3: they need 2.5 ms. Before the rotors moved to the motor side, 5 ms also distorted the landings
 (force rise 375 N).
 
