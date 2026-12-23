@@ -37,18 +37,21 @@ Normal walking, 0.5 s replayed on logs never used to fit anything (`scripts/wm/r
 
 ## Physics step
 
-Landings: 160 real ones against the robot (`scripts/wm/impact.py`). Policy: 93 robots walking 20 s on this plant, falls quiet / with exploration noise
-(`scripts/wm/dt4.sh`).
+**5 ms, four steps per policy step instead of eight, provided the hips have the robot's own stiffness** (5800 to 8500 N.m/rad). 93 robots on this plant, falls in 20 s
+(`scripts/wm/dt4.sh`, `scripts/wm/dt5.sh`); landings and replay against the robot's logs.
 
-| Step | Landing, force rise (robot 67 N) | Policy | Verdict |
-|---|---:|---|---|
-| 1 ms | 78 N | 9 / 43 | reference |
-| **2.5 ms** | 80 N | 9 / 43 | **kept, same as 1 ms** |
-| 4 ms | 86 N | 816 / 613 | rejected: the hip springs become unstable |
-| 5 ms | 92 N | 1934 / 1738 | rejected |
+| | 1 ms | 2.5 ms | 4 ms | 5 ms |
+|---|---:|---:|---:|---:|
+| Quiet walk | 2 | 3 | 3 | 4 |
+| Exploration noise | 20 | 19 | 14 | 19 |
+| Double pushes | | 4 | | 4 |
+| Step edges, trained climber | | 29 | | 28 |
+| Landing: force rise in 5 ms (robot 67 N) | 78 N | 80 N | 86 N | 92 N |
+| Unseen logs: joints, pelvis (deg) | 0.19, 1.31 | 0.20, 1.32 | | 0.20, 1.37 |
+| Quiet walk with 50 000 N.m/rad hips | 9 | 9 | 816 | 1934 |
 
-With the rotors on the motor side, landings no longer limit the step; the stiff hip springs (50 000 N.m/rad, first training stage) do. Solving those springs
-implicitly was tried and dropped: more falls at every step (26 at 1 ms, 88 at 2.5 ms).
+The last line is the hip stiffness of cz0g and pn1 to pn3: they need 2.5 ms. Before the rotors moved to the motor side, 5 ms also distorted the landings
+(force rise 375 N).
 
 The link side keeps 0.03 kg.m2: with 0 the explicit springs become unstable over the training ranges, and 0.02 to 0.05 leaves the landings unchanged
 (`scripts/wm/linkarm.sh`).
