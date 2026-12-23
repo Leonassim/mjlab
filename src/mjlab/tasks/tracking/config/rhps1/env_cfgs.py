@@ -1170,6 +1170,10 @@ def _reference_velocity_command(env, command_name: str) -> "torch.Tensor":
   return cmd._dir_cmd[cmd.time_steps]
 
 
+def _zero_lin_vel(env) -> torch.Tensor:
+  return torch.zeros(env.num_envs, 3, device=env.device)
+
+
 def rhps1_flat_tracking_env_cfg(
   has_state_estimation: bool = True,
   play: bool = False,
@@ -2227,5 +2231,13 @@ def rhps1_flat_tracking_env_cfg(
     play_cmd.pose_range = {}
     play_cmd.velocity_range = {}
     play_cmd.sampling_mode = "start"
+
+  # RHPS1_NO_LINVEL=1: the policy no longer sees Waiko's base speed (zeros, same layout); the critic keeps the true one. The controller
+  # must feed zeros too: the normaliser has seen nothing else.
+  if os.environ.get("RHPS1_NO_LINVEL", "0") == "1" and "base_lin_vel" in cfg.observations["actor"].terms:
+    from dataclasses import replace as _nrep
+
+    _nt = cfg.observations["actor"].terms
+    _nt["base_lin_vel"] = _nrep(_nt["base_lin_vel"], func=_zero_lin_vel, params={}, noise=None)
 
   return cfg

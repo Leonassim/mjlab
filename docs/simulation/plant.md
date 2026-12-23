@@ -37,17 +37,25 @@ Normal walking, 0.5 s replayed on logs never used to fit anything (`scripts/wm/r
 
 ## Physics step
 
-| Step | Landings | Verdict |
-|---|---|---|
-| 0.5 and 1 ms | reference | no gain over 2.5 ms |
-| **2.5 ms** | same as 0.5 ms | **kept** |
-| 5 ms | force rise 375 N instead of 100, joint error doubled | rejected |
+Landings: 160 real ones against the robot (`scripts/wm/impact.py`). Policy: 93 robots walking 20 s on this plant, falls quiet / with exploration noise
+(`scripts/wm/dt4.sh`).
+
+| Step | Landing, force rise (robot 67 N) | Policy | Verdict |
+|---|---:|---|---|
+| 1 ms | 78 N | 9 / 43 | reference |
+| **2.5 ms** | 80 N | 9 / 43 | **kept, same as 1 ms** |
+| 4 ms | 86 N | 816 / 613 | rejected: the hip springs become unstable |
+| 5 ms | 92 N | 1934 / 1738 | rejected |
+
+With the rotors on the motor side, landings no longer limit the step; the stiff hip springs (50 000 N.m/rad, first training stage) do. Solving those springs
+implicitly was tried and dropped: more falls at every step (26 at 1 ms, 88 at 2.5 ms).
 
 The link side keeps 0.03 kg.m2: with 0 the explicit springs become unstable over the training ranges, and 0.02 to 0.05 leaves the landings unchanged
 (`scripts/wm/linkarm.sh`).
 
 ## Known limits
 
+- The left foot sensor of the robot is unreliable (zero jumps since 2026-12-11). On the right foot alone the peak is 714 N on the robot, 759 N here.
 - The foot force sensor may be filtered; even with a simulated filter the new model stays closer to the robot.
 - The replay lasts 0.5 s: it checks the motors and the landings, not a whole walk.
 - Joint positions come from the motor side, so the hidden flexibility is only seen through the pelvis and the forces.

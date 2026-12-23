@@ -14,11 +14,22 @@ def landings(L,I):
         tau,b,R=I(l,i-PRE)
         if np.abs(b[:3]).max()<100 and np.abs(b[3:5]).max()<45: out.append((n,i-PRE,tau,R,a))
   return out
+def rungrid(S,H,sens,ref,put,ft,hist):
+  """Physics step that does not divide the log's 5 ms (4 ms): same test on a time grid, forces averaged back over 5 ms by impulse."""
+  r,e=S.r,S.e; h=e.physics_dt; n0=int(round(hist/W.FS/h)); F,V,E,T=[],[],[],[0.]
+  for n in range(n0+int(np.ceil(H/W.FS/h-1e-6))):
+    r.set_joint_position_target(ref[:,min(int((hist/W.FS+(n-n0)*h)*W.FS+1e-6),hist+H-1)].clone()); e.scene.write_data_to_sim()
+    if n<n0: e.scene.update(dt=h); put(); S.prime(); continue
+    V.append(r.data.body_link_lin_vel_w[:,ft,2].numpy().copy()); e.sim.step(); e.scene.update(dt=h); T.append((n-n0+1)*h)
+    F.append(sens.data.force.reshape(S.n,2,-1,3).sum(2)[...,2].abs().numpy().copy()); E.append((r.data.joint_pos+S.deflection())[:,S.leg].numpy().copy())
+  g=np.arange(H+1)/W.FS; at=lambda x,y,t:np.apply_along_axis(lambda c:np.interp(t,x,c),0,np.stack(y)).swapaxes(0,1)
+  C=[np.zeros_like(F[0])]+list(np.cumsum(np.stack(F)*h,0)); return np.diff(at(T,C,g),axis=1)*W.FS,at(T[:-1],V,g[:-1]),at(T[1:],E,g[1:]),1
 def run(S,H,sens):
   r,e=S.r,S.e; N=S.n; hist=12; r.reset(); o=e.scene.env_origins; rp=S.root.clone(); rp[:,:3]+=o
   def put(): r.write_root_state_to_sim(torch.cat([rp,S.vel],1)); r.write_joint_state_to_sim(S.Q,S.V); e.sim.forward()
   ref=torch.tensor(np.stack([S.L[w[0]]['ref'][w[1]-hist:w[1]+H+1] for w in S.ws]),dtype=torch.float32)
   put(); F,V,E=[],[],[]; sub=int(round(1/W.FS/e.physics_dt)); ft=[next(i for i,b in enumerate(r.body_names) if b.endswith(x)) for x in ('L_ANKLE_P_LINK','R_ANKLE_P_LINK')]
+  if abs(sub*e.physics_dt*W.FS-1)>1e-6: return rungrid(S,H,sens,ref,put,ft,hist)
   for k in range(hist+H):
     for _ in range(sub):
       r.set_joint_position_target(ref[:,k].clone()); e.scene.write_data_to_sim()
