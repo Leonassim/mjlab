@@ -134,6 +134,13 @@ OBST_TILT_P = float(_env("OBST_TILT_P", "0.4"))  # share of the boxes (and round
 # tilted tops then grow with the level, from OBST_SLOPE_DEG[0] to [1]. Spawns face the gable within 50 deg of its slope.
 OBST_SLOPE = float(_env("OBST_SLOPE", "0"))
 OBST_SLOPE_DEG = tuple(math.radians(float(x)) for x in _env("OBST_SLOPE_DEG", "1,6").split(","))
+# OBST_COLS / OBST_SLOPE_COLS: the generator makes one column per sub-terrain, so one "obst" entry is a single layout per
+# level, shared by every robot on it. OBST_COLS > 0: that many field columns, and OBST_SLOPE_COLS gable columns for the
+# OBST_SLOPE share; a robot keeps its family (its level is a field level or a slope level) and draws a column per episode.
+OBST_COLS = int(_env("OBST_COLS", "0"))
+OBST_SLOPE_COLS = int(_env("OBST_SLOPE_COLS", "4"))
+OBST_N0 = int(_env("OBST_N0", "0"))  # > 0: obstacles per field at level 0, growing to OBST_N at mid level
+OBST_LVL_MAX = int(_env("OBST_LVL_MAX", "-1"))  # level cap on obstacle tiles; -1: LVL_MAX
 # 1: on obstacle tiles W_SOLEFLAT reads the sole's tilt against the ground under it, not the horizontal.
 SOLEFLAT_REL = _env("SOLEFLAT_REL", "0") == "1"
 OBST_R = float(_env("OBST_R", "1.65"))  # obstacles fill the disk of this radius around the tile centre, m
@@ -344,6 +351,7 @@ class ObstacleFieldCfg(SubTerrainCfg):
   height_range: tuple[float, float]
   num_obstacles: int = 14
   radius: float = 1.65
+  gable: bool | None = None  # None: drawn with OBST_SLOPE
 
   def function(self, difficulty, spec, rng) -> TerrainOutput:
     hmax = self.height_range[0] + difficulty * (self.height_range[1] - self.height_range[0])
@@ -364,7 +372,7 @@ class ObstacleFieldCfg(SubTerrainCfg):
       geoms.append(TerrainGeometry(geom=g))
 
     grow = 1.0 if OBST_SLOPE <= 0 else 0.25 + 0.75 * difficulty  # tilted tops
-    if OBST_SLOPE > 0 and rng.random() < OBST_SLOPE:
+    if (OBST_SLOPE > 0 and rng.random() < OBST_SLOPE) if self.gable is None else self.gable:
       a = OBST_SLOPE_DEG[0] + difficulty * (OBST_SLOPE_DEG[1] - OBST_SLOPE_DEG[0])
       run, half_w, th = 1.5, 1.9, 0.15  # horizontal run of each side, half width, half thickness (sunk)
       yaw, top = rng.uniform(-1, 1) * np.radians(50), run * np.tan(a)
@@ -374,8 +382,11 @@ class ObstacleFieldCfg(SubTerrainCfg):
         add(mujoco.mjtGeom.mjGEOM_BOX, (run / 2 / np.cos(a), half_w, th),
             (cx + x * np.cos(yaw), cy + x * np.sin(yaw), z), (cq * cp, -sq * sp, cq * sp, sq * cp), top)
       return TerrainOutput(origin=np.array((cx, cy, 0.0)), geometries=geoms)
+    count = self.num_obstacles
+    if OBST_N0 > 0:
+      count = round(OBST_N0 + (count - OBST_N0) * min(1.0, 2 * difficulty))
     for _ in range(40 * self.num_obstacles):
-      if len(placed) >= self.num_obstacles:
+      if len(placed) >= count:
         break
       kind = rng.choice(4, p=OBST_P)  # box/ramp, round, two-step, flight
       h = lambda: hmax * rng.uniform(0.6, 1.0)  # noqa: E731
@@ -455,8 +466,11 @@ class _State:
     n = env.num_envs
     terrain = env.scene.terrain
     types = terrain.terrain_types.to(dev)
-    kind = torch.tensor([{"flat": 0, "up": 1, "obst": 0}[k] for k in kinds], device=dev)
-    self.obst = torch.tensor([k == "obst" for k in kinds], device=dev)[terrain.terrain_types.to(dev)]
+    kind = torch.tensor([{"flat": 0, "up": 1, "obst": 0, "slope": 0}[k] for k in kinds], device=dev)
+    self.obst = torch.tensor([k in ("obst", "slope") for k in kinds], device=dev)[types]
+    self.gable = torch.tensor([k == "slope" for k in kinds], device=dev)[types]
+    self.obst_cols = [(m, kinds.index(k), kinds.count(k)) for k, m in (("obst", self.obst & ~self.gable), ("slope", self.gable))
+                      if k in kinds]  # (robots, first column, columns) of each family
     self.xy0 = torch.zeros(n, 2, device=dev)  # spawn position (obstacle-field promotion)
     tread = torch.tensor(treads, device=dev)
     self.kind = kind[types]
@@ -2218,7 +2232,15 @@ def stairs_levels(env, env_ids: torch.Tensor) -> dict:
       st.streak[env_ids] = torch.where(up, torch.zeros_like(k), k)
     cur = st.lvl_cur[env_ids] + (up & ~keep).long() - (down & ~keep).long()
     top = terrain.max_terrain_level if LVL_MAX < 0 else min(terrain.max_terrain_level, LVL_MAX + 1)
-    cur = torch.where(cur >= top, torch.randint_like(cur, top), cur.clamp(min=0))
+    over = cur >= top
+    if OBST_LVL_MAX >= 0:
+      over = torch.where(st.obst[env_ids], cur >= min(terrain.max_terrain_level, OBST_LVL_MAX + 1), over)
+    redraw = torch.randint_like(cur, top)
+    cur = torch.where(over, redraw, cur.clamp(min=0))
+    if OBST_COLS > 0:
+      for m, c0, nc in st.obst_cols:
+        i = env_ids[m[env_ids]]
+        terrain.terrain_types[i] = torch.randint(c0, c0 + nc, (len(i),), device=env.device).to(terrain.terrain_types.dtype)
     st.lvl_cur[env_ids] = cur
     rep = (torch.rand(len(env_ids), device=env.device) < REPLAY_P) & s
     lvl = torch.where(rep, (torch.rand(len(env_ids), device=env.device) * (cur + 1).float()).long(), cur)
@@ -2231,6 +2253,8 @@ def stairs_levels(env, env_ids: torch.Tensor) -> dict:
   out = {}
   if OBST_FRAC > 0 and st.obst.any():
     out["obst_level"] = lv[st.obst].mean()
+    if st.gable.any():
+      out["slope_level"], out["field_level"] = lv[st.gable].mean(), lv[st.obst & ~st.gable].mean()
     out["obst_height"] = (OBST_H[0] + lv[st.obst] / max(ROWS - 1, 1) * (OBST_H[1] - OBST_H[0])).mean()
   m = st.kind == 1
   if m.any():
@@ -2383,9 +2407,15 @@ def apply(cfg, play: bool = False) -> None:
   kinds.append("flat")
   treads.append(0.0)
   if OBST_FRAC > 0:  # after the flat column: the pyramid and flat tiles keep their type index (LVL_FILE)
-    subs["obst"] = ObstacleFieldCfg(proportion=OBST_FRAC, height_range=OBST_H, num_obstacles=OBST_N, radius=OBST_R)
-    kinds.append("obst")
-    treads.append(0.0)
+    fam = [("obst", OBST_FRAC, None)]
+    if OBST_COLS > 0:
+      ns = OBST_SLOPE_COLS if OBST_SLOPE > 0 else 0
+      fam = [(f"obst{i}", OBST_FRAC * (1 - OBST_SLOPE) / OBST_COLS, False) for i in range(OBST_COLS)]
+      fam += [(f"slope{i}", OBST_FRAC * OBST_SLOPE / ns, True) for i in range(ns)]
+    for name, share, gable in fam:
+      subs[name] = ObstacleFieldCfg(proportion=share, height_range=OBST_H, num_obstacles=OBST_N, radius=OBST_R, gable=gable)
+      kinds.append("slope" if gable else "obst")
+      treads.append(0.0)
   cfg.scene.terrain = TerrainEntityCfg(
     terrain_type="generator",
     terrain_generator=TerrainGeneratorCfg(
