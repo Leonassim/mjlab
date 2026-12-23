@@ -1,19 +1,10 @@
-# rhps1/stairs: 2026-12-23_19-20-46
+# rhps1/stairs: 2026-12-23_21-19-12
 
-**Status: running, iteration 2000, launched 2026-12-23 19:20**
+**Status: running, launched 2026-12-23 21:19**
 
 - Starts from: scratch
 - Iterations: 0 → 3501, 4096 robots in parallel
-- Code: `4b8c8a71`, recipe: `pd2`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 100 % | -44.0 |
-| 2000 | — | — | — | — | 86 % | 64.3 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `33d79763`, recipe: `pn1`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -39,19 +30,31 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pd2: pd1 plus the reference's speed sent to the drives (the IOB's velocity offset, x0 on the robot today): the position loops
-lose their 21-33 ms lag as well. Simulation only until the IOB has a switch for it.
-Builds on recipe `pd1`.
+pn1: cz0g (walking from scratch at 50 Hz, posture task K 1000) on the plant that matches the robot's landings, nothing else changed: rotor
+inertia on the motor side instead of 1.0 kg.m2 on every leg joint, the knee as its own drive cascade behind the TwinSpin TS 050-63-M
+(2.5 N.m/arcmin = 8600 N.m/rad, +-20 %). 160 real landings, scripts/wm/impact.py: force peak robot 606 N, before 806, now 650-670.
+The new reference for the direct (pd1) and drive-speed (pd2) modes. Compare with cz0g, run 2026-12-17_17-12-50.
+Builds on recipe `cz0g`.
 
 | Recipe setting | Value |
 |---|---|
-| VEL_FF | 1 |
+| DRIVE_ROT | KNEE |
+| DRIVE_ROTOR | 1 |
+| LINK_ARMATURE | 0.03 |
+| SERIES_K_KNEE | 7000,10300 |
+| SERIES_DAMP_KNEE | 0.01,0.04 |
 
-<details><summary>Differences from the previous run (`2026-12-23_16-30-49`): 1</summary>
+<details><summary>Differences from the previous run (`2026-12-23_19-20-46`): 7</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| VEL_FF | — | 1 |
+| DRIVE_ROT | — | KNEE |
+| DRIVE_ROTOR | — | 1 |
+| LINK_ARMATURE | — | 0.03 |
+| POSTURE_DIRECT | 0.02 | — |
+| SERIES_DAMP_KNEE | — | 0.01,0.04 |
+| SERIES_K_KNEE | — | 7000,10300 |
+| VEL_FF | 1 | — |
 
 </details>
 
@@ -187,6 +190,8 @@ RHPS1_DECIMATION=8
 RHPS1_DESCENT_LIMIT=0.12
 RHPS1_DOUBLE_SUPPORT_W=2
 RHPS1_DRIVE=cyl
+RHPS1_DRIVE_ROT=KNEE
+RHPS1_DRIVE_ROTOR=1
 RHPS1_DRIVE_SCALE=0.35,0.8
 RHPS1_FEET_HEIGHT_STD=0.015
 RHPS1_FEET_HEIGHT_W=5
@@ -199,10 +204,10 @@ RHPS1_KL_CLIP=10
 RHPS1_LEG_VIB_RAMP=24000
 RHPS1_LEG_VIB_RAMP_OFF=24000
 RHPS1_LEG_VIB_W=-15
+RHPS1_LINK_ARMATURE=0.03
 RHPS1_LOWLEVEL_LAG=1
 RHPS1_MIRROR=1
 RHPS1_NOSLIP_W=3
-RHPS1_POSTURE_DIRECT=0.02
 RHPS1_POSTURE_K=1000
 RHPS1_POSTURE_K_HI=0
 RHPS1_PUSH_SCALE=0.2
@@ -212,9 +217,11 @@ RHPS1_SCAN_ENC=128,32
 RHPS1_SERIES_DAMP_ANKLE_P=0.003,0.03
 RHPS1_SERIES_DAMP_ANKLE_R=0.001,0.02
 RHPS1_SERIES_DAMP_CROTCH_Y=0.001,0.02
+RHPS1_SERIES_DAMP_KNEE=0.01,0.04
 RHPS1_SERIES_K_ANKLE_P=1100,1700
 RHPS1_SERIES_K_ANKLE_R=500,2000
 RHPS1_SERIES_K_CROTCH_Y=1800,2600
+RHPS1_SERIES_K_KNEE=7000,10300
 RHPS1_SLIP_SPEED_W=-20
 RHPS1_STAIRS=1
 RHPS1_STAIRS_AIR_WIN=0.3,1.2
@@ -350,7 +357,6 @@ RHPS1_TGT_VIB_START=1000000000
 RHPS1_TGT_VIB_W=12
 RHPS1_TORSO_VIB_RAMP=12000
 RHPS1_TORSO_VIB_W=-20
-RHPS1_VEL_FF=1
 RHPS1_WAIKO=1
 RHPS1_W_CLOCK=2.0
 RHPS1_W_DESCENT=-4.0
