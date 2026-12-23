@@ -263,7 +263,7 @@
   "rewards.wrist_thigh_proximity.min_dist": 0.05,
   "rewards.wrist_thigh_proximity.sensor_name": "wrist_thigh_proximity"
  },
- "run": "2026-12-23_21-19-12",
+ "run": "2026-12-24_02-13-00",
  "settings": {
   "MJLAB_MOTION_FILE": "docs/bwc_motion_v3.npz",
   "MJLAB_RESUME_STD": "0",
@@ -299,6 +299,7 @@
   "RHPS1_LOWLEVEL_LAG": "1",
   "RHPS1_MIRROR": "1",
   "RHPS1_NOSLIP_W": "3",
+  "RHPS1_POSTURE_DIRECT": "0.02",
   "RHPS1_POSTURE_K": "1000",
   "RHPS1_POSTURE_K_HI": "0",
   "RHPS1_PUSH_SCALE": "0.2",
