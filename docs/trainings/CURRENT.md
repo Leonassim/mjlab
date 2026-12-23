@@ -1,18 +1,17 @@
-# rhps1/stairs: 2026-12-23_21-19-12
+# rhps1/stairs: 2026-12-24_02-13-00
 
-**Status: finished at iteration 3500 (launched 2026-12-23 21:19, ended 2026-12-24 00:41)**
+**Status: running, iteration 2000, launched 2026-12-24 02:13**
 
 - Starts from: scratch
 - Iterations: 0 → 3501, 4096 robots in parallel
-- Code: `6c322499`, recipe: `pn1`
+- Code: `f3d14b52`, recipe: `pn2`
 
 ## Progress
 
 | Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 34 % | 385.6 |
-| 2000 | — | — | — | — | 37 % | 472.0 |
-| 3000 | — | — | — | — | 34 % | 560.5 |
+| 1000 | — | — | — | — | 58 % | 117.5 |
+| 2000 | — | — | — | — | 35 % | 400.5 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
@@ -40,31 +39,21 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pn1: cz0g (walking from scratch at 50 Hz, posture task K 1000) on the plant that matches the robot's landings, nothing else changed: rotor
-inertia on the motor side instead of 1.0 kg.m2 on every leg joint, the knee as its own drive cascade behind the TwinSpin TS 050-63-M
-(2.5 N.m/arcmin = 8600 N.m/rad, +-20 %). 160 real landings, scripts/wm/impact.py: force peak robot 606 N, before 806, now 650-670.
-The new reference for the direct (pd1) and drive-speed (pd2) modes. Compare with cz0g, run 2026-12-17_17-12-50.
-Builds on recipe `cz0g`.
+pn2: pn1 (walking from scratch on the plant that matches the robot's landings) with the policy driving the joints directly, as pd1 did for cz0g:
+the controller's pass-through posture mode in place of the K 1000 posture task, 63 -> 20 ms on a ramp. Nothing else changed. With cz0g, pd1 and pn1
+this completes the comparison plant x command mode. mc_mujoco on the new plant (night3.sh, 9 runs with pushes): cz0g 0 falls and 27 deg/s of
+leg vibration, pd1 0 and 12, pn1 1 and 35.
+Builds on recipe `pn1`.
 
 | Recipe setting | Value |
 |---|---|
-| DRIVE_ROT | KNEE |
-| DRIVE_ROTOR | 1 |
-| LINK_ARMATURE | 0.03 |
-| SERIES_K_KNEE | 7000,10300 |
-| SERIES_DAMP_KNEE | 0.01,0.04 |
+| POSTURE_DIRECT | 0.02 |
 
-<details><summary>Differences from the previous run (`2026-12-23_19-20-46`): 7</summary>
+<details><summary>Differences from the previous run (`2026-12-23_21-19-12`): 1</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| DRIVE_ROT | — | KNEE |
-| DRIVE_ROTOR | — | 1 |
-| LINK_ARMATURE | — | 0.03 |
-| POSTURE_DIRECT | 0.02 | — |
-| SERIES_DAMP_KNEE | — | 0.01,0.04 |
-| SERIES_K_KNEE | — | 7000,10300 |
-| VEL_FF | 1 | — |
+| POSTURE_DIRECT | — | 0.02 |
 
 </details>
 
@@ -218,6 +207,7 @@ RHPS1_LINK_ARMATURE=0.03
 RHPS1_LOWLEVEL_LAG=1
 RHPS1_MIRROR=1
 RHPS1_NOSLIP_W=3
+RHPS1_POSTURE_DIRECT=0.02
 RHPS1_POSTURE_K=1000
 RHPS1_POSTURE_K_HI=0
 RHPS1_PUSH_SCALE=0.2
