@@ -1,29 +1,10 @@
-# rhps1/stairs: 2026-12-23_02-10-00
+# rhps1/stairs: 2026-12-23_13-24-32
 
-**Status: finished at iteration 74000 (launched 2026-12-23 02:10, ended 2026-12-23 12:37)**
+**Status: running, launched 2026-12-23 13:24**
 
-- Starts from: `avgob_62000/model_62000.pt`
-- Iterations: 62000 → 74001, 4096 robots in parallel
-- Code: `ff3d1d00`, recipe: `ob3`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 63000 | 5.9 | 6.5 | 54 % | 35 % | 42 % | 8.9 |
-| 64000 | 5.8 | 6.2 | 55 % | 41 % | 41 % | 22.3 |
-| 65000 | 5.9 | 6.4 | 54 % | 43 % | 42 % | 26.0 |
-| 66000 | 6.1 | 6.5 | 55 % | 44 % | 41 % | 23.8 |
-| 67000 | 6.0 | 6.6 | 56 % | 40 % | 41 % | 33.8 |
-| 68000 | 6.1 | 6.7 | 62 % | 45 % | 37 % | 50.8 |
-| 69000 | 6.2 | 6.2 | 56 % | 42 % | 39 % | 40.6 |
-| 70000 | 6.1 | 6.2 | 58 % | 37 % | 41 % | 34.7 |
-| 71000 | 6.1 | 6.4 | 59 % | 42 % | 40 % | 58.0 |
-| 72000 | 6.0 | 6.5 | 55 % | 43 % | 41 % | 38.0 |
-| 73000 | 6.1 | 6.5 | 60 % | 42 % | 40 % | 37.6 |
-| 74000 | 6.3 | 6.8 | 55 % | 41 % | 43 % | 28.0 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Starts from: `avgod_74000/model_74000.pt`
+- Iterations: 74000 → 86001, 4096 robots in parallel
+- Code: `dab5cbdb`, recipe: `ob4`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -49,24 +30,35 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-ob3: ob2 plus slopes on their own. mc_mujoco, ob2 65000: long 3 deg slopes 0/6 (up, down, sideways), ds3's teacher 2/6: the
-policy had only ever walked on level ground, and ob2 asked for the block and the slope at once (sloped block 0/18 over
-two means). The estimator is right on the slope (within 0.5 deg before the fall).
-- OBST_SLOPE: half of the obstacle tiles hold one gable, a slope up then down with no riser, met at up to 50 deg from its
-axis (so sideways slope too), 1 deg at level 0 to 6 deg at the top level.
-- the tilted block tops grow with the level as well, from 1 to 4 deg.
-Terrain shares unchanged. Starts again from ob1's 62000, before ob2. DS_IT = 47006 as ob1.
-Builds on recipe `ob2`.
+ob4: ob3 with many obstacle layouts. The generator makes one column per sub-terrain, so ob1-ob3 had a single layout per
+level, the same for every robot on it: obst_level stuck near 0.3 (ob1, ob2) and 1.2 (ob3), i.e. 1.3 deg and 3.6 cm.
+- OBST_COLS / OBST_SLOPE_COLS: 8 field layouts and 4 slope layouts per level, a new one drawn at every episode.
+- slopes and fields have their own level (a robot stays in one family): slope_level and field_level in the logs.
+- OBST_LVL_MAX 19: up to 12 cm and 6 deg on obstacles; LVL_MAX 10 had capped them at 7.7 cm and 3.6 deg.
+- easier start for the fields: 1.5 cm and 2 obstacles at level 0 (3 cm and a full field before: 10-25 % crossed on CPU),
+12 cm at the top as before, a full field from mid level.
+Starts from ob3 74000 (pyramids 10/10, flat blocks 5/6, tilted block 0/9 in mc_mujoco). DS_IT = 47006 as ob1.
+Builds on recipe `ob3`.
 
 | Recipe setting | Value |
 |---|---|
-| OBST_SLOPE | 0.5 |
+| OBST_COLS | 8 |
+| OBST_SLOPE_COLS | 4 |
+| OBST_LVL_MAX | 19 |
+| OBST_H | 0.015,0.12 |
+| OBST_N0 | 2 |
 
-<details><summary>Differences from the previous run (`2026-12-22_22-50-59`): 1</summary>
+<details><summary>Differences from the previous run (`2026-12-23_02-10-00`): 7</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| OBST_SLOPE | — | 0.5 |
+| OBST_COLS | — | 8 |
+| OBST_H | — | 0.015,0.12 |
+| OBST_LVL_MAX | — | 19 |
+| OBST_N0 | — | 2 |
+| OBST_SLOPE_COLS | — | 4 |
+| commands.motion.stairs_kinds | ['up', 'up', 'up', 'up', 'flat', 'obst'] | — |
+| commands.motion.stairs_treads | [0.27, 0.3, 0.33, 0.36, 0.0, 0.0] | — |
 
 </details>
 
@@ -275,8 +267,13 @@ RHPS1_STAIRS_LAND_SHAPE=lin
 RHPS1_STAIRS_LVL_MAX=10
 RHPS1_STAIRS_MID_DESC_P=0.5
 RHPS1_STAIRS_MODE_FIXED=1
+RHPS1_STAIRS_OBST_COLS=8
 RHPS1_STAIRS_OBST_FRAC=0.3
+RHPS1_STAIRS_OBST_H=0.015,0.12
+RHPS1_STAIRS_OBST_LVL_MAX=19
+RHPS1_STAIRS_OBST_N0=2
 RHPS1_STAIRS_OBST_SLOPE=0.5
+RHPS1_STAIRS_OBST_SLOPE_COLS=4
 RHPS1_STAIRS_OBST_TILT=4
 RHPS1_STAIRS_OBST_TILT_P=0.5
 RHPS1_STAIRS_ONE_LEG_T=2.0
@@ -495,8 +492,6 @@ commands.motion.pose_range.yaw: [-0.05, 0.05]
 commands.motion.pose_range.z: [-0.0025, 0.0025]
 commands.motion.resampling_time_range: [1000000000.0, 1000000000.0]
 commands.motion.sampling_mode: adaptive
-commands.motion.stairs_kinds: ['up', 'up', 'up', 'up', 'flat', 'obst']
-commands.motion.stairs_treads: [0.27, 0.3, 0.33, 0.36, 0.0, 0.0]
 commands.motion.standing_start_prob: 0.8
 commands.motion.velocity_range.pitch: [-0.13, 0.13]
 commands.motion.velocity_range.roll: [-0.13, 0.13]

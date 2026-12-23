@@ -133,22 +133,6 @@
    1000000000.0
   ],
   "commands.motion.sampling_mode": "adaptive",
-  "commands.motion.stairs_kinds": [
-   "up",
-   "up",
-   "up",
-   "up",
-   "flat",
-   "obst"
-  ],
-  "commands.motion.stairs_treads": [
-   0.27,
-   0.3,
-   0.33,
-   0.36,
-   0.0,
-   0.0
-  ],
   "commands.motion.standing_start_prob": 0.8,
   "commands.motion.velocity_range.pitch": [
    -0.13,
@@ -278,7 +262,7 @@
   "rewards.wrist_thigh_proximity.min_dist": 0.05,
   "rewards.wrist_thigh_proximity.sensor_name": "wrist_thigh_proximity"
  },
- "run": "2026-12-23_02-10-00",
+ "run": "2026-12-23_13-24-32",
  "settings": {
   "MJLAB_MOTION_FILE": "docs/bwc_motion_v3.npz",
   "MJLAB_RESUME_LR": "1e-4",
@@ -368,8 +352,13 @@
   "RHPS1_STAIRS_LVL_MAX": "10",
   "RHPS1_STAIRS_MID_DESC_P": "0.5",
   "RHPS1_STAIRS_MODE_FIXED": "1",
+  "RHPS1_STAIRS_OBST_COLS": "8",
   "RHPS1_STAIRS_OBST_FRAC": "0.3",
+  "RHPS1_STAIRS_OBST_H": "0.015,0.12",
+  "RHPS1_STAIRS_OBST_LVL_MAX": "19",
+  "RHPS1_STAIRS_OBST_N0": "2",
   "RHPS1_STAIRS_OBST_SLOPE": "0.5",
+  "RHPS1_STAIRS_OBST_SLOPE_COLS": "4",
   "RHPS1_STAIRS_OBST_TILT": "4",
   "RHPS1_STAIRS_OBST_TILT_P": "0.5",
   "RHPS1_STAIRS_ONE_LEG_T": "2.0",
