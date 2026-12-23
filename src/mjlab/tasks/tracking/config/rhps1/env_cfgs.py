@@ -1554,6 +1554,13 @@ def rhps1_flat_tracking_env_cfg(
       _act.lowlevel_lag_hz = 0.0 if any(g in _expr for g in _drive_groups + _drive_rot) else _f
       _act.lowlevel_lag_scale_range = _rng
 
+  # RHPS1_VEL_FF=1: the IOB's velocity offset carries the reference's speed (off on the robot, TransListenerEx x0).
+  if os.environ.get("RHPS1_VEL_FF", "0") == "1":
+    for _act in cfg.scene.entities["robot"].articulation.actuators:
+      _expr = " ".join(_act.target_names_expr)
+      _g = next((g for g in _drive_groups + _drive_rot if g in _expr), None)
+      _act.velocity_ff_lead = 1.0 / _DRIVE[_g][1] if _g else 1.0 / (2.0 * math.pi * _act.lowlevel_lag_hz)
+
   motion_cmd = cfg.commands["motion"]
   assert isinstance(motion_cmd, MotionCommandCfg)
   # Le flottant comme ancre : c'est la pose que le CSV donne directement, donc
@@ -1886,6 +1893,14 @@ def rhps1_flat_tracking_env_cfg(
     _replace(a, posture_task_stiffness=float(os.environ.get("RHPS1_POSTURE_K", "1600")))
     for a in _art.actuators
   )
+  # RHPS1_POSTURE_DIRECT=T: the controller's pass-through mode (posture_passthrough) at a policy step of T s, in place of
+  # the stiffness-K task: 20 ms of lag at T = 0.02 instead of 63 ms at K 1000.
+  _pt = float(os.environ.get("RHPS1_POSTURE_DIRECT", "0"))
+  if _pt > 0:
+    _art.actuators = tuple(
+      _replace(a, posture_task_stiffness=2.0 / _pt**2, posture_task_damping_ratio=0.5**0.5, posture_task_accel_max=200.0)
+      for a in _art.actuators
+    )
 
   # RANDOMISATION du retard, plutot qu'une valeur fixe. Voir le docstring de
   # _randomize_posture_stiffness : a K fixe la politique s'effondre vers

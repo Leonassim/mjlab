@@ -34,7 +34,7 @@ _STATE = (
   "_raw_torque_peak_kd",
 )
 # Scalar cfg parameters read through the _p_* slots of the hot path.
-_SCALARS = ("_p_vtl", "_p_vf_alpha", "_p_lag_hz", "_p_vd_di", "_p_vd_ds")
+_SCALARS = ("_p_vtl", "_p_vf_alpha", "_p_lag_hz", "_p_vff_lead", "_p_vd_di", "_p_vd_ds")
 _RANGES = ("_p_lag_rng", "_p_sk_rng", "_p_sc_rng", "_p_dg_rng")
 
 
@@ -58,6 +58,7 @@ def structure_key(a: FiniteDifferencePdActuator) -> tuple:
   c = a.cfg
   return (
     type(a), c.transmission_type, c.posture_task_stiffness is not None, c.posture_velocity_target,
+    c.posture_task_damping_ratio, c.posture_task_accel_max, c.velocity_ff_lead > 0.0,
     c.lowlevel_lag_hz > 0.0, c.series_stiffness_range is not None, c.drive_cylinders,
     c.drive_damping, c.drive_kp_pos, c.drive_ki_hz, c.velocity_damper_di > 0.0,
     c.velocity_limits is None, c.velocity_target_limit is None, c.velocity_target_filter_alpha > 0.0,

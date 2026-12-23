@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
-
-import math
 
 import torch
 
@@ -111,6 +110,16 @@ class FiniteDifferencePdActuatorCfg(IdealPdActuatorCfg):
   The PD then follows ``q_f``. Everything else in this actuator works on the
   filter output, as it does downstream of the QP on the robot.
   """
+
+  posture_task_damping_ratio: float = 1.0
+  posture_task_accel_max: float = math.inf
+  """mc_rtc's pass-through posture mode (NewRLQPController setPostureRefAccel) is the same second-order system:
+  refAccel = 2*(q* - q - qd*T)/T^2 clamped to 200 rad/s^2, i.e. K = 2/T^2 and damping ratio 1/sqrt(2)."""
+
+  velocity_ff_lead: float = 0.0
+  """Velocity reference sent to the drive with the position one (CiA 402 0x60B1): the inverse of the joint's
+  position-loop pole [s], 0 for none. kp*(q* - q) + qd* = kp*((q* + qd*/kp) - q), so the target is led by
+  qd*/kp."""
 
   velocity_target_limit: float | None = None
   """Optional clamp on the estimated desired velocity."""
@@ -290,6 +299,7 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
     self._p_vtl = self.cfg.velocity_target_limit
     self._p_vf_alpha = float(self.cfg.velocity_target_filter_alpha)
     self._p_lag_hz = self.cfg.lowlevel_lag_hz
+    self._p_vff_lead = self.cfg.velocity_ff_lead
     self._p_lag_rng = self.cfg.lowlevel_lag_scale_range
     self._p_sk_rng = self.cfg.series_stiffness_range
     self._p_sc_rng = self.cfg.series_damping_ratio
@@ -440,7 +450,9 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
       dt = self._substep_dt
       # Damping 2*sqrt(K), computed like mc_rtc does, so it tracks a randomised K.
       acc = posture_k * (cmd.position_target - self._posture_q) \
-          - 2.0 * torch.sqrt(posture_k) * self._posture_qd
+          - 2.0 * self.cfg.posture_task_damping_ratio * torch.sqrt(posture_k) * self._posture_qd
+      if math.isfinite(self.cfg.posture_task_accel_max):
+        acc = acc.clamp(-self.cfg.posture_task_accel_max, self.cfg.posture_task_accel_max)
       # Semi-implicit: velocity first, then position with the updated velocity.
       self._posture_qd = self._posture_qd + acc * dt
       self._posture_q = self._posture_q + self._posture_qd * dt
@@ -519,6 +531,9 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
     )
 
     pd_pos, pd_vel = filtered_position_target, self._desired_velocity_target
+    if self.cfg.velocity_ff_lead > 0.0:
+      lead = self._p_vff_lead if self._lag_scale is None else self._p_vff_lead / self._lag_scale
+      pd_pos = pd_pos + lead * pd_vel
     if self._lag_q is not None and self._substep_dt is not None:
       assert self._lag_qd is not None and self._lag_scale is not None
       self._lag_q = torch.where(uninitialized, pd_pos, self._lag_q)
