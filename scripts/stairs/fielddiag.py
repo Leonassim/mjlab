@@ -1,0 +1,92 @@
+"""fielddiag.py <run> <ckpt> <label>: obstacle fields frozen at LEVEL (CPU): crossings, falls, and whether the last
+second before a fall had a loaded sole across an edge, on a tilted plane, or on level ground."""
+
+import os
+import sys
+import tempfile
+from dataclasses import asdict
+from pathlib import Path
+
+import torch
+
+torch.set_num_threads(int(os.environ.get("THREADS", "2")))
+n, lvl = int(os.environ.get("SMOKE_N", "16")), int(os.environ.get("LEVEL", "10"))
+PYR = (
+  os.environ.get("FAM") == "pyr"
+)  # control: the staircase pyramids instead of the obstacle fields
+f = tempfile.mktemp(suffix="_lvl.pt")
+torch.save({"lvl": torch.full((n,), lvl), "climb": torch.ones(n, dtype=torch.bool)}, f)
+os.environ.update(
+  RHPS1_STAIRS_LVL_FILE=f,
+  RHPS1_STAIRS_LVL_FREEZE="1",
+  RHPS1_STAIRS_REPLAY_P="1e-9",
+  RHPS1_STAIRS_FRAC="0.998" if PYR else "1e-3",
+  RHPS1_STAIRS_OBST_FRAC="0" if PYR else "0.998",
+)
+from mjlab.envs import ManagerBasedRlEnv  # noqa: E402
+from mjlab.rl import RslRlVecEnvWrapper  # noqa: E402
+from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls  # noqa: E402
+
+TASK = "Mjlab-Tracking-Flat-RHPS1-Copy-V3-Start"
+cfg = load_env_cfg(TASK)
+cfg.commands["motion"].motion_file = "docs/bwc_motion_v3.npz"
+cfg.scene.num_envs = n
+torch.manual_seed(int(os.environ.get("SEED", "0")))
+env = RslRlVecEnvWrapper(ManagerBasedRlEnv(cfg, device="cpu"), clip_actions=12.0)
+r = load_runner_cls(TASK)(env, asdict(load_rl_cfg(TASK)), device="cpu")
+r.load(
+  str(Path("logs/rsl_rl/rhps1_tracking") / sys.argv[1] / sys.argv[2]),
+  load_cfg={"actor": True},
+  strict=True,
+  map_location="cpu",
+)
+pol, u = r.get_inference_policy(device="cpu"), env.unwrapped
+st = u._stairs
+env.reset()
+obs = env.get_observations()
+o = st.obst.clone()
+
+from mjlab.tasks.tracking.config.rhps1.stairs import _sole_ground_tilt  # noqa: E402
+
+tm = u.termination_manager
+o = st.pyr if PYR else st.obst & ~st.gable
+EDGE, TILT = (
+  torch.full((n,), 1e9),
+  torch.full((n,), 1e9),
+)  # s since a loaded sole was across an edge / on > 1.5 deg
+load_s = edge_s = tilt_s = 0.0
+arr = torch.zeros(n, dtype=torch.bool)
+end = {}
+cause, kinds, when = {"edge": 0, "tilt": 0, "level": 0}, {}, []
+for _ in range(int(float(os.environ.get("SMOKE_T", "33")) / u.step_dt)):
+  sd, ln, cl = (st.standing.clone(), u.episode_length_buf.clone(), st.climb.clone())
+  with torch.no_grad():
+    obs, _, done, _ = env.step(pol(obs))
+  done, fell = done.bool(), tm.terminated
+  for e in (done & o).nonzero().flatten().tolist():
+    way = "up " if cl[e] else "down "
+    if fell[e]:
+      end[way + "fell"] = end.get(way + "fell", 0) + 1
+      cause["edge" if EDGE[e] < 1.0 else "tilt" if TILT[e] < 1.0 else "level"] += 1
+      when.append(round(float(ln[e]) * u.step_dt))
+      for t in tm.active_terms:
+        if tm.get_term(t)[e]:
+          kinds[t] = kinds.get(t, 0) + 1
+    else:
+      k = way + ("standing" if sd[e] else "arrived" if arr[e] else "timeout")
+      end[k] = end.get(k, 0) + 1
+  arr = torch.where(done, torch.zeros_like(arr), arr | st.arrived_now)
+  gp, gr, ok = _sole_ground_tilt(u)
+  on = (st.load > 0.3 * 57.64 * 9.81) & ~done[:, None] & o[:, None]
+  ed, tl = on & ~ok, on & ok & ((gp.abs() > 0.026) | (gr.abs() > 0.026))
+  load_s += float(on.sum()) * u.step_dt
+  edge_s += float(ed.sum()) * u.step_dt
+  tilt_s += float(tl.sum()) * u.step_dt
+  EDGE = torch.where(ed.any(-1), 0.0, torch.where(done, 1e9, EDGE + u.step_dt))
+  TILT = torch.where(tl.any(-1), 0.0, torch.where(done, 1e9, TILT + u.step_dt))
+print(
+  f"FIELDDIAG {sys.argv[3]} level {lvl} robots {int(o.sum())} ends {end} | last second before a fall {cause}"
+)
+print(
+  f"  loaded sole {load_s:.0f} s: across an edge {edge_s / max(load_s, 1):.1%}, tilted {tilt_s / max(load_s, 1):.1%} | {kinds} | fall times {sorted(when)}"
+)

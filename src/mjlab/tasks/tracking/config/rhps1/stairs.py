@@ -140,6 +140,10 @@ OBST_SLOPE_DEG = tuple(math.radians(float(x)) for x in _env("OBST_SLOPE_DEG", "1
 OBST_COLS = int(_env("OBST_COLS", "0"))
 OBST_SLOPE_COLS = int(_env("OBST_SLOPE_COLS", "4"))
 OBST_N0 = int(_env("OBST_N0", "0"))  # > 0: obstacles per field at level 0, growing to OBST_N at mid level
+# Shape curriculum: at level 0 obstacle edges stay within OBST_YAW0 deg of square to the path and obstacles are at least
+# OBST_WIDE0 m wide (both feet get on), both easing to any yaw and width at mid level. -1 / 0: any from level 0.
+OBST_YAW0 = float(_env("OBST_YAW0", "-1"))
+OBST_WIDE0 = float(_env("OBST_WIDE0", "0"))
 OBST_LVL_MAX = int(_env("OBST_LVL_MAX", "-1"))  # level cap on obstacle tiles; -1: LVL_MAX
 # 1: on obstacle tiles W_SOLEFLAT reads the sole's tilt against the ground under it, not the horizontal.
 SOLEFLAT_REL = _env("SOLEFLAT_REL", "0") == "1"
@@ -385,14 +389,18 @@ class ObstacleFieldCfg(SubTerrainCfg):
     count = self.num_obstacles
     if OBST_N0 > 0:
       count = round(OBST_N0 + (count - OBST_N0) * min(1.0, 2 * difficulty))
+    ease = min(1.0, 2 * difficulty)
+    wide = OBST_WIDE0 * (1 - ease)
     for _ in range(40 * self.num_obstacles):
       if len(placed) >= count:
         break
       kind = rng.choice(4, p=OBST_P)  # box/ramp, round, two-step, flight
       h = lambda: hmax * rng.uniform(0.6, 1.0)  # noqa: E731
       yaw = rng.uniform(0, np.pi)
+      if OBST_YAW0 >= 0:
+        yaw = (yaw / np.pi - 0.5) * 2 * np.radians(OBST_YAW0 + (90 - OBST_YAW0) * ease)
       if kind == 0:
-        L, W = rng.uniform(0.3, 1.2), rng.uniform(0.3, 1.5)
+        L, W = rng.uniform(0.3, 1.2), max(wide, rng.uniform(0.3, 1.5))
         R = 0.5 * np.hypot(L, W)
       elif kind == 1:
         rad = rng.uniform(0.2, 0.7)
@@ -401,13 +409,13 @@ class ObstacleFieldCfg(SubTerrainCfg):
         t = rng.uniform(0.27, 0.45)
         round_ = rng.random() < 0.4
         top = rng.uniform(0.3, 0.8)
-        L, W = top + 2 * t, rng.uniform(0.6, 1.6)
+        L, W = top + 2 * t, max(wide, rng.uniform(0.6, 1.6))
         R = 0.5 * np.hypot(L, W) if not round_ else L / 2
       else:
         t = rng.uniform(0.27, 0.45)
         n = int(rng.integers(3, 5))
         top = rng.uniform(0.3, 0.6)
-        L, W = top + 2 * (n - 1) * t, rng.uniform(0.6, 1.4)
+        L, W = top + 2 * (n - 1) * t, max(wide, rng.uniform(0.6, 1.4))
         R = 0.5 * np.hypot(L, W)
       if R > self.radius:
         continue
