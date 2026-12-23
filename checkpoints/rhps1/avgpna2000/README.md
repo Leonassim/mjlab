@@ -1,0 +1,1 @@
+Mean of pn1 (run 2026-12-23_21-19-12, from scratch, rotor inertia on the motor side, knee as its own drive with its reducer stiffness) 1500, 1750 and 2000 (avg_onnx.py, avg_pt.py). 50 Hz. From scratch. Not benched yet.
