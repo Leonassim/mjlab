@@ -3,7 +3,7 @@ Outputs simulated encoders (motor side), pelvis roll/pitch and rates. residual(k
 import os,numpy as np,torch,mujoco,wmdata as W
 LEG=["CROTCH_Y","CROTCH_R","CROTCH_P","KNEE_P","ANKLE_R","ANKLE_P"]
 KAR,KAP,KH=(float(x) for x in os.environ.get('WMK','900,1400,7000').split(','))  # ankle roll, ankle pitch, hips
-KS=dict(CROTCH_Y=2200.,CROTCH_R=KH,CROTCH_P=KH,ANKLE_R=KAR,ANKLE_P=KAP)
+KS=dict(CROTCH_Y=2200.,CROTCH_R=KH,CROTCH_P=KH,ANKLE_R=KAR,ANKLE_P=KAP,KNEE_P=float(os.environ.get('WMKNEE','inf')))
 def windows(L,I,which,H,stride,mode='mv',fmax=100.,mmax=45.):
   out=[]
   for n,l in L.items():
@@ -73,7 +73,7 @@ class Sim:
   def deflection(s): 
     c=s.r._rhps1_cyl; D=s.r._rhps1_deflection.clone(); jid=c.jid; D[:,jid]=(c.qm-s.r.data.joint_pos[:,jid].double()).float(); return D
   def prime(s):  # the motors start where the encoders were
-    c=s.r._rhps1_cyl; enc=(s.Q+s.defl).double(); c.qm[:]=enc[:,c.jid]
+    c=s.r._rhps1_cyl; enc=(s.Q+s.defl).double(); c.qm[:]=enc[:,c.jid]; c.v[:]=s.V.double()[:,c.jid]
   def real(s,H):
     o=[]
     for w in range(s.n):

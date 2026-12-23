@@ -1483,6 +1483,7 @@ def rhps1_flat_tracking_env_cfg(
   # RHPS1_DRIVE_ROT="CROTCH_Y,KNEE": the rotary joints' own cascade, per joint, next to
   # RHPS1_DRIVE=cyl (hip yaw Drive02/04 KI 45 Hz, knee Drive03/05 KI 0.02 Hz).
   _drive_rot = tuple(g for g in os.environ.get("RHPS1_DRIVE_ROT", "").split(",") if g)
+  _link_arm = float(os.environ.get("RHPS1_LINK_ARMATURE", "0"))  # link side, with RHPS1_DRIVE_ROTOR=1
   for _act in cfg.scene.entities["robot"].articulation.actuators:
     _expr = " ".join(_act.target_names_expr)
     _g = next((g for g in _drive_groups if g in _expr), None)
@@ -1492,6 +1493,16 @@ def rhps1_flat_tracking_env_cfg(
       _act.drive_gain_scale_range = _drive_scale
       if _act.series_stiffness_range is None:
         _act.series_stiffness_range = (5e4, 5e4)
+      if os.environ.get("RHPS1_DRIVE_ARMATURE") == "1":  # see below; only with the joint's own cascade
+        _act.armature = {"CROTCH_Y": 0.0731, "KNEE": 0.2950}[_gr]
+      # RHPS1_DRIVE_ROTOR=1: rotor inertia on the motor side. Without a knee spring
+      # (RHPS1_SERIES_K_KNEE) its rotor stays on the link, which is the same thing through a rigid gear.
+      if os.environ.get("RHPS1_DRIVE_ROTOR") == "1":
+        _kk = os.environ.get("RHPS1_SERIES_K_KNEE") or os.environ.get("RHPS1_SERIES_K_KNEE_P")
+        if _gr == "CROTCH_Y" or _kk:  # the knee's TwinSpin TS 050-63-M: 2.5 N.m/arcmin = 8600 N.m/rad (datasheet)
+          _act.drive_rotor_inertia, _act.armature = {"CROTCH_Y": 0.0731, "KNEE": 0.2950}[_gr], _link_arm
+        else:
+          _act.armature = 0.2950
     if _g:
       if _dv == "cyl":
         _act.drive_cylinders = True
@@ -1506,6 +1517,8 @@ def rhps1_flat_tracking_env_cfg(
       # 0.078 / 0.038 before 2026-11-11 (brake inertia read as the R2AA04005F rotor's).
       if os.environ.get("RHPS1_DRIVE_ARMATURE") == "1":
         _act.armature = {"ANKLE_P": 0.0477, "ANKLE_R": 0.0159, "CROTCH_P": 0.4152, "CROTCH_R": 0.2034}[_g]
+      if os.environ.get("RHPS1_DRIVE_ROTOR") == "1" and _dv == "cyl":  # CylinderDrive carries the rotors
+        _act.armature = _link_arm
 
   # RHPS1_SERIES_K="lo,hi" [N.m/rad]: hidden transmission compliance on the leg
   # joints, log-uniform per env and joint, the deflection added to the observed

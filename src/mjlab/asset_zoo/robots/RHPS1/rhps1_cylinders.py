@@ -100,6 +100,8 @@ DRIVES = {
   "ANKLE": (0.0487, 5.0e-6, 60.0, 0.02, 6.79),
 }
 COUNTS_PER_M = 42598.4e3
+# Rotor + encoder inertia of one motor [kg.m^2] (RHPS1_gains README: R2AA04005F, R2GA02D30F). Screw and pulley unknown.
+ROTOR_J = {"CROTCH": 0.0418e-4, "ANKLE": 0.00481e-4}
 
 
 class CylinderDrive:
@@ -110,7 +112,9 @@ class CylinderDrive:
   limit, and the force comes back as J^T F on the motor side of the joint. The
   link hangs on that motor side through the owning actuators' hidden springs; the
   encoder joint angle is the motor side itself (the low level inverts the same
-  geometry). Motors massless, backward Euler on the motor angles and integrals.
+  geometry). Backward Euler on the motor angles and integrals. Motors massless, unless
+  RHPS1_DRIVE_ROTOR=1: the rotors then sit on the motor side of the hidden springs, where
+  they are, as J^T (J_rotor k^2) J in the same solve (give the link joints armature ~0).
 
   The four owning actuators (CROTCH_P/R, ANKLE_P/R) each call compute(); the last
   one of a substep solves the four pairs together and rewrites the earlier ones'
@@ -151,6 +155,9 @@ class CylinderDrive:
     self.pos0, self.pos2, self.pos3 = t(p0), t(p2), t(p3)  # (pair, cyl, 3)
     self.ankle = torch.tensor(ankle, device=device)
     self.C, self.fmax = t(C), t(fmax)  # (pair, cyl)
+    self.rotor = None  # (pair, cyl) [kg]: rotor inertia seen along each cylinder
+    if os.environ.get("RHPS1_DRIVE_ROTOR") == "1":
+      self.rotor = t([[ROTOR_J[j] * MOTOR_RAD_PER_M**2] * 2 for _, j in self.pairs])
     self.kp, self.wi = t(kp)[:, None], t(wi)[:, None]
     shape = (nworld, len(self.pairs), 2)
     z = lambda: torch.zeros(shape, device=device, dtype=torch.float64)
@@ -269,11 +276,18 @@ class CylinderDrive:
     ks, cs = self.ks, self.cs
     rhs_s = -ks * (self.qm - q) + cs * qd
     diag = ks * dt + cs
+    R = None
+    if self.rotor is not None:
+      v0 = torch.where(fresh, qd, self.v)
+      R = torch.einsum("epci,pc,epcj->epij", J, self.rotor / dt, J)
+      rhs_s = rhs_s + torch.einsum("epij,epj->epi", R, v0)
 
     def solve(D, f0):
-      # (J^T D J + diag) v = J^T f0 + rhs_s, 2x2 per env and pair
+      # (J^T D J + diag + rotor / dt) v = J^T f0 + rhs_s, 2x2 per env and pair
       M = torch.einsum("epci,epc,epcj->epij", J, D, J)
       M = M + torch.diag_embed(diag)
+      if R is not None:
+        M = M + R
       rhs = torch.einsum("epci,epc->epi", J, f0) + rhs_s
       det = M[..., 0, 0] * M[..., 1, 1] - M[..., 0, 1] * M[..., 1, 0]
       v0 = (M[..., 1, 1] * rhs[..., 0] - M[..., 0, 1] * rhs[..., 1]) / det

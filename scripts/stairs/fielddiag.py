@@ -46,7 +46,7 @@ env.reset()
 obs = env.get_observations()
 o = st.obst.clone()
 
-from mjlab.tasks.tracking.config.rhps1.stairs import _sole_ground_tilt  # noqa: E402
+from mjlab.tasks.tracking.config.rhps1.stairs import _TRQ_LIM, _sole_ground_tilt  # noqa: E402
 
 tm = u.termination_manager
 o = st.pyr if PYR else st.obst & ~st.gable
@@ -58,10 +58,24 @@ load_s = edge_s = tilt_s = 0.0
 arr = torch.zeros(n, dtype=torch.bool)
 end = {}
 cause, kinds, when = {"edge": 0, "tilt": 0, "level": 0}, {}, []
-for _ in range(int(float(os.environ.get("SMOKE_T", "33")) / u.step_dt)):
+# NOISE=x: x times the checkpoint's exploration std on the actions, held NOISE_HOLD policy steps (1 = white, as in training)
+NZ, HOLD = float(os.environ.get("NOISE", "0")), int(os.environ.get("NOISE_HOLD", "1"))
+if NZ > 0:
+  sd_ = next(v for k, v in r.alg.actor.state_dict().items() if "std" in k and "normal" not in k)
+  std = sd_.exp() if any("log_std" in k for k in r.alg.actor.state_dict()) else sd_
+LIM = torch.tensor([next((v for g, v in _TRQ_LIM.items() if g in j), float("inf")) for j in u.scene["robot"].joint_names])
+sat_n, all_n, noise = torch.zeros(len(LIM)), 0.0, 0.0
+for it_ in range(int(float(os.environ.get("SMOKE_T", "33")) / u.step_dt)):
   sd, ln, cl = (st.standing.clone(), u.episode_length_buf.clone(), st.climb.clone())
   with torch.no_grad():
-    obs, _, done, _ = env.step(pol(obs))
+    act = pol(obs)
+    if NZ > 0:
+      noise = torch.randn_like(act) * std * NZ if it_ % HOLD == 0 else noise
+      act = act + noise
+    obs, _, done, _ = env.step(act)
+  mv = o & ~st.standing
+  sat_n += (u.scene["robot"].data.qfrc_actuator.abs() >= 0.97 * LIM)[mv].float().sum(0)
+  all_n += float(mv.sum())
   done, fell = done.bool(), tm.terminated
   for e in (done & o).nonzero().flatten().tolist():
     way = "up " if cl[e] else "down "
@@ -90,3 +104,5 @@ print(
 print(
   f"  loaded sole {load_s:.0f} s: across an edge {edge_s / max(load_s, 1):.1%}, tilted {tilt_s / max(load_s, 1):.1%} | {kinds} | fall times {sorted(when)}"
 )
+top = sorted(zip((sat_n / max(all_n, 1)).tolist(), u.scene["robot"].joint_names), reverse=True)[:6]
+print("  joints at their torque limit, share of walking time:", ", ".join(f"{j} {p:.1%}" for p, j in top))

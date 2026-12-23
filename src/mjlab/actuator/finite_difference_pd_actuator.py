@@ -87,6 +87,10 @@ class FiniteDifferencePdActuatorCfg(IdealPdActuatorCfg):
   the robot (rhps1_cylinders.CylinderDrive) instead of the per-joint cascade. All
   four owning actuators must set it; needs ``series_stiffness_range``."""
 
+  drive_rotor_inertia: float = 0.0
+  """Reflected rotor inertia [kg.m^2] on the motor side of the hidden spring (``drive_damping`` cascade only; the
+  cylinder drives have their own, RHPS1_DRIVE_ROTOR). 0 keeps the massless motor."""
+
   drive_kp_pos: float = 60.0
   drive_ki_hz: float = 2.0
   drive_gain_scale_range: tuple[float, float] = (1.0, 1.0)
@@ -240,6 +244,7 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
     self._series_c: torch.Tensor | None = None
     self._drive_qm: torch.Tensor | None = None
     self._drive_int: torch.Tensor | None = None
+    self._drive_v: torch.Tensor | None = None
     self._drive_scale: torch.Tensor | None = None
     self._drive_grid: torch.Tensor | None = None
     self._desired_velocity_target: torch.Tensor | None = None
@@ -620,6 +625,8 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
     dt = self._substep_dt or self._mj_dt
     self._drive_qm = torch.where(fresh, q_ref, self._drive_qm)
     self._drive_int = torch.where(fresh, torch.zeros_like(self._drive_int), self._drive_int)
+    if self.cfg.drive_rotor_inertia > 0.0:
+      return self._drive_rotor(q_ref, q, qd, c_s, fresh, dt)
     k = self._series_k
     c = self.cfg.drive_damping * self._drive_scale * self._drive_lever()
     kp = self.cfg.drive_kp_pos
@@ -638,6 +645,30 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
     self._drive_int = self._drive_int + torch.where(sat & (ev * tau > 0), 0.0, ev * dt)
     self._drive_qm = qm
     return tau, qm, qdm
+
+  def _drive_rotor(self, q_ref, q, qd, c_s, fresh, dt):
+    """`_drive` with the rotor's inertia: J dv/dt = drive torque (held at the current limit) - spring torque."""
+    assert self._drive_qm is not None and self._drive_int is not None and self._drive_scale is not None
+    if self._drive_v is None:
+      self._drive_v = torch.zeros_like(q)
+    k, Jr = self._series_k, self.cfg.drive_rotor_inertia
+    c = self.cfg.drive_damping * self._drive_scale * self._drive_lever()
+    kp, wi = self.cfg.drive_kp_pos, 2.0 * math.pi * self.cfg.drive_ki_hz
+    v0 = torch.where(fresh, qd, self._drive_v)
+    e0 = q_ref - self._drive_qm
+    f0 = c * ((1.0 + wi * dt) * kp * e0 + wi * self._drive_int)
+    D = c * (1.0 + wi * dt) * (1.0 + kp * dt)
+    rhs = -k * (self._drive_qm - q) + c_s * qd + Jr * v0 / dt
+    den = k * dt + c_s + Jr / dt
+    v = (f0 + rhs) / (D + den)
+    f = f0 - D * v
+    sat = f.abs() > self.force_limit
+    v = torch.where(sat, (torch.sign(f) * self.force_limit + rhs) / den, v)
+    ev = kp * (e0 - dt * v) - v
+    self._drive_int = self._drive_int + torch.where(sat & (ev * f > 0), 0.0, ev * dt)
+    self._drive_qm = self._drive_qm + dt * v
+    self._drive_v = v
+    return k * (self._drive_qm - q) + c_s * (v - qd), self._drive_qm, v
 
   def _drive_lever(self) -> torch.Tensor:
     """Bilinear lookup of the (pitch, roll) lever grids at the current joint pose."""

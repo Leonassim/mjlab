@@ -60,7 +60,7 @@ def structure_key(a: FiniteDifferencePdActuator) -> tuple:
     type(a), c.transmission_type, c.posture_task_stiffness is not None, c.posture_velocity_target,
     c.posture_task_damping_ratio, c.posture_task_accel_max, c.velocity_ff_lead > 0.0,
     c.lowlevel_lag_hz > 0.0, c.series_stiffness_range is not None, c.drive_cylinders,
-    c.drive_damping, c.drive_kp_pos, c.drive_ki_hz, c.velocity_damper_di > 0.0,
+    c.drive_damping, c.drive_kp_pos, c.drive_ki_hz, c.drive_rotor_inertia, c.velocity_damper_di > 0.0,
     c.velocity_limits is None, c.velocity_target_limit is None, c.velocity_target_filter_alpha > 0.0,
     c.position_target_filter_alpha, c.target_change_epsilon, c.torque_feasibility_ratio,
     c.delay_min_lag, c.delay_max_lag, c.delay_update_period, c.delay_hold_prob,
