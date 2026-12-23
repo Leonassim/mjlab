@@ -1,19 +1,10 @@
-# rhps1/stairs: 2026-12-24_02-13-00
+# rhps1/stairs: 2026-12-24_05-41-05
 
-**Status: running, iteration 2000, launched 2026-12-24 02:13**
+**Status: running, launched 2026-12-24 05:41**
 
 - Starts from: scratch
 - Iterations: 0 → 3501, 4096 robots in parallel
-- Code: `f3d14b52`, recipe: `pn2`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 58 % | 117.5 |
-| 2000 | — | — | — | — | 35 % | 400.5 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `3c83fbd6`, recipe: `pn3`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -39,21 +30,21 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pn2: pn1 (walking from scratch on the plant that matches the robot's landings) with the policy driving the joints directly, as pd1 did for cz0g:
-the controller's pass-through posture mode in place of the K 1000 posture task, 63 -> 20 ms on a ramp. Nothing else changed. With cz0g, pd1 and pn1
-this completes the comparison plant x command mode. mc_mujoco on the new plant (night3.sh, 9 runs with pushes): cz0g 0 falls and 27 deg/s of
-leg vibration, pd1 0 and 12, pn1 1 and 35.
+pn3: pn1 with the base speed taken out of the policy's inputs (zeros, same layout; the critic keeps the true speed). Waiko's speed depends on the foot
+force sensors, and the left one jumps on the robot: 39-54 cm/s of error in the worst log (2026-12-11), 8-13 when it behaves. Compare with
+pn1: onset, falls, forward tracking, drift when standing.
 Builds on recipe `pn1`.
 
 | Recipe setting | Value |
 |---|---|
-| POSTURE_DIRECT | 0.02 |
+| NO_LINVEL | 1 |
 
-<details><summary>Differences from the previous run (`2026-12-23_21-19-12`): 1</summary>
+<details><summary>Differences from the previous run (`2026-12-24_02-13-00`): 2</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| POSTURE_DIRECT | — | 0.02 |
+| NO_LINVEL | — | 1 |
+| POSTURE_DIRECT | 0.02 | — |
 
 </details>
 
@@ -207,7 +198,7 @@ RHPS1_LINK_ARMATURE=0.03
 RHPS1_LOWLEVEL_LAG=1
 RHPS1_MIRROR=1
 RHPS1_NOSLIP_W=3
-RHPS1_POSTURE_DIRECT=0.02
+RHPS1_NO_LINVEL=1
 RHPS1_POSTURE_K=1000
 RHPS1_POSTURE_K_HI=0
 RHPS1_PUSH_SCALE=0.2
