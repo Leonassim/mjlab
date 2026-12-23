@@ -263,7 +263,7 @@
   "rewards.wrist_thigh_proximity.min_dist": 0.05,
   "rewards.wrist_thigh_proximity.sensor_name": "wrist_thigh_proximity"
  },
- "run": "2026-12-23_16-30-49",
+ "run": "2026-12-23_19-20-46",
  "settings": {
   "MJLAB_MOTION_FILE": "docs/bwc_motion_v3.npz",
   "MJLAB_RESUME_STD": "0",
@@ -444,6 +444,7 @@
   "RHPS1_TGT_VIB_W": "12",
   "RHPS1_TORSO_VIB_RAMP": "12000",
   "RHPS1_TORSO_VIB_W": "-20",
+  "RHPS1_VEL_FF": "1",
   "RHPS1_WAIKO": "1",
   "RHPS1_W_CLOCK": "2.0",
   "RHPS1_W_DESCENT": "-4.0",

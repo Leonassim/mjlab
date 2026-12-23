@@ -1,20 +1,10 @@
-# rhps1/stairs: 2026-12-23_16-30-49
+# rhps1/stairs: 2026-12-23_19-20-46
 
-**Status: finished at iteration 3500 (launched 2026-12-23 16:30, ended 2026-12-23 19:19)**
+**Status: running, launched 2026-12-23 19:20**
 
 - Starts from: scratch
 - Iterations: 0 → 3501, 4096 robots in parallel
-- Code: `121e2051`, recipe: `pd1`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 75 % | 188.7 |
-| 2000 | — | — | — | — | 39 % | 473.0 |
-| 3000 | — | — | — | — | 61 % | 367.0 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `ca2b1a97`, recipe: `pd2`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -40,104 +30,19 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pd1: cz0g (walking from scratch at 50 Hz) with the policy driving the joints directly: the controller's pass-through
-posture mode (posture_passthrough) in place of the K 1000 posture task, 63 -> 20 ms on a ramp. Same seed, plant, rewards and
-pushes as cz0g (run 2026-12-17_17-12-50, the K 1000 reference): compare the walking onset, falls and leg vibration.
-Builds on recipe `cz0g`.
+pd2: pd1 plus the reference's speed sent to the drives (the IOB's velocity offset, x0 on the robot today): the position loops
+lose their 21-33 ms lag as well. Simulation only until the IOB has a switch for it.
+Builds on recipe `pd1`.
 
 | Recipe setting | Value |
 |---|---|
-| POSTURE_DIRECT | 0.02 |
+| VEL_FF | 1 |
 
-<details><summary>Differences from the previous run (`2026-12-23_13-24-32`): 85</summary>
+<details><summary>Differences from the previous run (`2026-12-23_16-30-49`): 1</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| leg_vibration | -30.0 | -15.0 |
-| stairs_capture_point | 0.0 | -2.0 |
-| stairs_fclear | -10.0 | -40.0 |
-| stairs_impact | -30.0 | -15.0 |
-| stairs_inpl | -3.0 | — |
-| stairs_joint_vel | 0.0 | -0.005 |
-| stairs_overhang | -4.0 | — |
-| stairs_retr | -3.0 | — |
-| stairs_skim | — | -400.0 |
-| stairs_static_balance | 0.0 | 1.0 |
-| stairs_swingh | — | 40.0 |
-| stairs_touchdown | -10.0 | -5.0 |
-| stairs_upright | 0.0 | -2.0 |
-| MJLAB_RESUME_LR | 1e-4 | — |
-| MJLAB_RESUME_STD | — | 0 |
-| CHEST_MASS_ADD | 3,6 | — |
-| COM_X_RANGE | -0.049,-0.025 | — |
-| LEG_TERRAIN | KNEE_P,ANKLE_R | — |
-| LEG_VIB_RAMP | 0 | 24000 |
-| LEG_VIB_RAMP_OFF | — | 24000 |
-| POSTURE_DIRECT | — | 0.02 |
-| SERIES_DAMP_CROTCH_P | 0.05,0.15 | — |
-| SERIES_DAMP_CROTCH_R | 0.05,0.15 | — |
-| SERIES_K_CROTCH_P | 4500,12000 | — |
-| SERIES_K_CROTCH_R | 4500,12000 | — |
-| APPROACH_OFF | 72000 | 0 |
-| BWC_RAMP | 0 | 72000 |
-| CLEAR_H | — | 0.08 |
-| FRAC | 0.5 | 0 |
-| IMP_FMAX | 735 | — |
-| IMP_WIN | 0.15 | — |
-| INIT_LEVEL | 4 | 0 |
-| KNEE_FLEX_DESC | 45 | — |
-| KNEE_FLEX_H_DESC | 2.5 | — |
-| LAND_RAMP | 72000 | 144000 |
-| LAND_RAMP_OFF | 72000 | 0 |
-| LVL_MAX | 10 | 6 |
-| OBST_COLS | 8 | — |
-| OBST_FRAC | 0.3 | — |
-| OBST_H | 0.015,0.12 | — |
-| OBST_LVL_MAX | 19 | — |
-| OBST_N0 | 2 | — |
-| OBST_SLOPE | 0.5 | — |
-| OBST_SLOPE_COLS | 4 | — |
-| OBST_TILT | 4 | — |
-| OBST_TILT_P | 0.5 | — |
-| OSEQ_FWD_STEPS | 0 | — |
-| OSEQ_GRACE | — | 0.8 |
-| OSEQ_V | — | 0.12,0.12,0.12,0.3 |
-| OVERHANG_FREE | -0.015 | — |
-| PDRIFT_FREE_H | 1.5 | — |
-| PDRIFT_STAIRS | 0 | — |
-| SAT_RAMP | 0 | 72000 |
-| SAT_T0 | 0 | 1.0 |
-| SCAN_DX | 0.01 | — |
-| SCAN_FIELD | 0.018 | — |
-| SCAN_FIELD_L | 0.25 | — |
-| SCAN_UNC_RAMP | 0 | — |
-| SKIM_STOP | — | 1 |
-| SKIM_T | — | 2.0 |
-| SOLEFLAT_LEAD | 1 | — |
-| SOLEFLAT_LOAD_ST | 0.6 | — |
-| SOLEFLAT_REL | 1 | — |
-| STRIDE_MIN | 0.05 | — |
-| SWINGH_TRK | — | 1 |
-| SWINGK_PROG | 0.1 | — |
-| TD_VMAX | 0.13 | 0.06 |
-| TREADS | 0.27,0.30,0.33,0.36 | — |
-| TRUNK_FWD | 15 | — |
-| TRUNK_FWD_DESC | 15 | — |
-| WSCHED | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000 | action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear,stairs_roll,stairs_stillslip,stairs_hike,stairs_pdrift,stairs_soleflat,stairs_skim,push_robot,stairs_stop,stairs_stoppose:1000000000:0 |
-| TGT_VIB_RAMP | 1 | 0 |
-| TGT_VIB_START | 0 | 1000000000 |
-| TORSO_VIB_RAMP | 0 | 12000 |
-| VEL_LIMITS | robot | — |
-| agent.algorithm.entropy_coef | 0.0 | 0.002 |
-| agent.max_iterations | 12001 | 3501 |
-| commands.motion.stairs_kinds | — | ['flat'] |
-| commands.motion.stairs_treads | — | [0.0] |
-| events.base_com.ranges.0 | [-0.049, -0.025] | [-0.025, 0.025] |
-| events.chest_mass.operation | add | — |
-| events.chest_mass.ranges | [3.0, 6.0] | — |
-| rewards.leg_vibration.ramp | 0 | 24000 |
-| rewards.leg_vibration.ramp_off | 0 | 24000 |
-| rewards.torso_vibration.ramp | 0 | 12000 |
+| VEL_FF | — | 1 |
 
 </details>
 
@@ -436,6 +341,7 @@ RHPS1_TGT_VIB_START=1000000000
 RHPS1_TGT_VIB_W=12
 RHPS1_TORSO_VIB_RAMP=12000
 RHPS1_TORSO_VIB_W=-20
+RHPS1_VEL_FF=1
 RHPS1_WAIKO=1
 RHPS1_W_CLOCK=2.0
 RHPS1_W_DESCENT=-4.0
