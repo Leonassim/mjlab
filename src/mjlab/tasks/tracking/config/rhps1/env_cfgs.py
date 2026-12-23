@@ -1503,6 +1503,8 @@ def rhps1_flat_tracking_env_cfg(
           _act.drive_rotor_inertia, _act.armature = {"CROTCH_Y": 0.0731, "KNEE": 0.2950}[_gr], _link_arm
         else:
           _act.armature = 0.2950
+    if "CROTCH_Y" in _expr and not _gr and not _g and os.environ.get("RHPS1_DRIVE_ROTOR") == "1":
+      _act.armature = _link_arm  # kinematic motor behind its spring: no rotor to carry
     if _g:
       if _dv == "cyl":
         _act.drive_cylinders = True
