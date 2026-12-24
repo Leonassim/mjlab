@@ -18,9 +18,12 @@ One policy step, 4096 robots, RTX 4080, measured with `scripts/learn/speed.sh pn
 | Sensors, rays, networks, rest | 3.5 ms | |
 | **Total** | **67.5 ms** | |
 
+With the new motors alone, same card and same policy: motors 0.7 ms, 37.3 ms per policy step instead of 69.2 (free running), 110 000 steps per second instead of 59 000.
+`pr1`, with 10 instants of history, runs at 1.49 s per iteration; pn4 took 2.27 without history.
+
 The new motors give the same torques as the old ones to 0.001 N.m on 228 (`scripts/learn/motor_check.sh`, 400 physics steps from the same state, saturated motors included).
 The solver changes nothing measurable from 50 iterations down to 3: falls, vibration, landing speed (`scripts/wm/gait_solver.sh`, `leak_test.py` with `LT_ITER`).
-For comparison, mjlab's own G1 walking task runs at 218 000 steps per second on the same card; pn4 ran at 59 000.
+For comparison, mjlab's own G1 walking task runs at 218 000 steps per second on the same card.
 
 ## What the learner saw
 
@@ -33,6 +36,19 @@ Measured on stochastic rollouts of the policies themselves (`scripts/learn/probe
 | The critic did not see the robot's tilt, its feet, nor the reward timers | on unseen robots it can explain 64 % of the return with them, 60 % without | `RHPS1_CRITIC_STATE=1` |
 | 18 of the 30 actions do nothing | arms, trunk and head move by 0.007 rad per unit; their noise grew to 2.1 with the entropy bonus | `RHPS1_LEGS_ONLY=1` |
 | Fixed learning rate of 1e-4 | rsl-rl's adaptive one got stuck at 1e-5 several times | `RHPS1_LR_KL`: moved once per iteration on the policy's own move; not proven yet (`pr1k`) |
+
+The first three corrections without the reward floor (`pq1`) against the same recipe before (`pn4`): same rewards, same robot, same seed, both on the old motors.
+
+| Iteration | Falls, pn4 | Falls, pq1 | Reward, pn4 | Reward, pq1 |
+|---:|---:|---:|---:|---:|
+| 300 | 98 % | 37 % | -32 | 127 |
+| 500 | 80 % | 11 % | 25 | 378 |
+| 1000 | 39 % | 9 % | 264 | 596 |
+| 1500 | 33 % | 6 % | 410 | 674 |
+| 3500 | 17 % | | 600 | |
+
+Falls: share of the training episodes. pq1 reaches in 1000 iterations what took pn4 3500. One seed each. Without noise, 64 robots, 20 s, correct motors
+(`scripts/learn/walk.sh`): pq1 falls 11 times at 1000 and 4 at 1500; pn4 23 times at 2000 and 8 to 12 at 3500.
 
 ## One run instead of nine
 
