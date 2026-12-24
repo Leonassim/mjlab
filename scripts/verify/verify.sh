@@ -5,8 +5,8 @@
 #   With a recipe (pn1, pn2...) and a tag: also 93 robots in mjlab, 20 s, at 2.5 and 5 ms. Flat walkers at 50 Hz, observation format of slot 27.
 #   NO_LINVEL=1: policy without the base speed. HISTORY=1: 10 instants of every proprioceptive term (pn6). NO_SELFCOL=1: without the QP's self-collision limits (to split a cause, never as a verdict).
 #   One at a time (lock). Results in logs/verify/<date>-<label>; the logs of the last three walks without pushes stay in logs/verify/last.
-V=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); W=$(cd "$V/../.." && pwd); S=$W/scripts/stairs; PY=$W/.venv/bin/python; cd "$W"
-P=$1; M=${2:-ref}; L=${3:-$(basename "${1%.onnx}")}; RC=${4:-}; T=; [ -f "$P" ] || { T=$P; P=$W/checkpoints/rhps1/$T/policy.onnx; }
+V=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); W=$(cd "$V/../.." && pwd); S=$W/scripts/stairs; PY=$W/.venv/bin/python; cd "$W"; CK=${CKROOT:-$W/checkpoints/rhps1}
+P=$1; M=${2:-ref}; L=${3:-$(basename "${1%.onnx}")}; RC=${4:-}; T=; [ -f "$P" ] || { T=$P; P=$CK/$T/policy.onnx; }
 [ -f "$P" ] || { echo "no policy: $P"; exit 1; }; case $M in ref|direct|speed) ;; *) echo "mode: ref, direct or speed"; exit 1;; esac
 [ -x ~/ff_drive/build/src/mc_mujoco ] || { echo "mc_mujoco with the drive rotors is missing (~/ff_drive/build)"; exit 1; }
 KEEP=$W/logs/verify/last; O=$W/logs/verify/$(date +%m%d-%H%M%S)-$L; mkdir -p "$O" "$KEEP"; P=$(realpath "$P"); exec 8> "$W/logs/verify/lock"; flock 8
@@ -19,7 +19,7 @@ walk() { export RLQP_BENCH_DELAY_MS=$1 MC_MUJOCO_RHPS1_K_HIP=$2; N=${L}_${M}_d$1
   b=$KEEP/walk_d$1_k$2.bin; { CUDA_VISIBLE_DEVICES= $PY "$S/real_metrics.py" "$b" "$N"; $PY "$V/lag.py" "$b" "$N"; $PY "$V/fall.py" "$b" "$N" "$M"; } >> "$f" 2>&1; }
 for c in "10 50000" "20 50000" "10 7000"; do walk $c "" "" & walk $c "_push1" "8.0 2.5" & walk $c "_push2" "10.1 2.6" & wait; done; cat "$O"/*.txt > "$O/all.log"
 if [ -n "$RC" ] && [ -n "$T" ]; then  # the same policy in the training simulator
-  R=logs/rsl_rl/rhps1_tracking/pdloc; mkdir -p $R; ln -sf "$(ls $W/checkpoints/rhps1/$T/model_*.pt | head -1)" $R/$T.pt
+  R=logs/rsl_rl/rhps1_tracking/pdloc; mkdir -p $R; ln -sf "$(ls $CK/$T/model_*.pt | head -1)" $R/$T.pt
   for c in "2.5 0.0025 8" "5 0.005 4"; do set -- $c; GATE_ENV=$S/$RC.env THREADS=4 bash $S/probe.sh fielddiag.py pdloc $T.pt "mjlab_$1ms" -- LEVEL=0 SMOKE_N=96 SMOKE_T=20 SEED=3 RHPS1_STAIRS_SCAN_FIELD=0 RHPS1_STAIRS_SCAN_DX=0 \
     RHPS1_STAIRS_OBST_H=0.001,0.001 RHPS1_STAIRS_OBST_TILT_P=0 RHPS1_STAIRS_SAT_T0=0 RHPS1_STAIRS_OBST_SLOPE=0.02 RHPS1_SERIES_K_CROTCH_P=5800,8500 RHPS1_SERIES_K_CROTCH_R=5800,8500 \
     RHPS1_SERIES_DAMP_CROTCH_P=0.05,0.10 RHPS1_SERIES_DAMP_CROTCH_R=0.05,0.10 RHPS1_PHYS_DT=$2 RHPS1_DECIMATION=$3 > "$O/mjlab_$1.out" 2>&1 & done; wait
