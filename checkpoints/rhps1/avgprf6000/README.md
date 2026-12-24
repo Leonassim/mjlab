@@ -1,0 +1,1 @@
+Mean of pr1c (run 2026-12-24_22-31-45, from scratch, pr1 in direct mode with smooth commands from the first iteration) 5500, 5750 and 6000 (avg_onnx.py, avg_pt.py). 50 Hz. From scratch. Not benched yet.
