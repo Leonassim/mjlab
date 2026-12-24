@@ -1,20 +1,10 @@
-# rhps1/stairs: 2026-12-24_05-41-05
+# rhps1/stairs: 2026-12-24_09-03-36
 
-**Status: finished at iteration 3500 (launched 2026-12-24 05:41, ended 2026-12-24 09:02)**
+**Status: running, launched 2026-12-24 09:03**
 
 - Starts from: scratch
 - Iterations: 0 → 3501, 4096 robots in parallel
-- Code: `2d116f21`, recipe: `pn3`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 21 % | 438.9 |
-| 2000 | — | — | — | — | 21 % | 568.3 |
-| 3000 | — | — | — | — | 23 % | 630.6 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `72d1a1d1`, recipe: `pn4`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -40,21 +30,31 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pn3: pn1 with the base speed taken out of the policy's inputs (zeros, same layout; the critic keeps the true speed). Waiko's speed depends on the foot
-force sensors, and the left one jumps on the robot: 39-54 cm/s of error in the worst log (2026-12-11), 8-13 when it behaves. Compare with
-pn1: onset, falls, forward tracking, drift when standing.
+pn4: pn1 at a 5 ms physics step (4 per policy step instead of 8), which needs the hips' real stiffness instead of the 50 000 N.m/rad of the first
+stage. Same behaviour as 1 ms on every check of docs/simulation/plant.md. To show: it learns to walk like pn1, faster on the clock.
 Builds on recipe `pn1`.
 
 | Recipe setting | Value |
 |---|---|
-| NO_LINVEL | 1 |
+| PHYS_DT | 0.005 |
+| DECIMATION | 4 |
+| SERIES_K_CROTCH_P | 5800,8500 |
+| SERIES_K_CROTCH_R | 5800,8500 |
+| SERIES_DAMP_CROTCH_P | 0.05,0.10 |
+| SERIES_DAMP_CROTCH_R | 0.05,0.10 |
 
-<details><summary>Differences from the previous run (`2026-12-24_02-13-00`): 2</summary>
+<details><summary>Differences from the previous run (`2026-12-24_05-41-05`): 8</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| NO_LINVEL | — | 1 |
-| POSTURE_DIRECT | 0.02 | — |
+| DECIMATION | 8 | 4 |
+| NO_LINVEL | 1 | — |
+| PHYS_DT | — | 0.005 |
+| SERIES_DAMP_CROTCH_P | — | 0.05,0.10 |
+| SERIES_DAMP_CROTCH_R | — | 0.05,0.10 |
+| SERIES_K_CROTCH_P | — | 5800,8500 |
+| SERIES_K_CROTCH_R | — | 5800,8500 |
+| decimation | 8 | 4 |
 
 </details>
 
@@ -150,6 +150,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - push strength (1 = normal): 0.2
 - command delay, up to (ms): 20
 - friction: 0.3 to 1.2
+- hip roll stiffness (N·m/rad): 5800 to 8500
 - height map noise (m): 0
 - posture task stiffness: 1000
 
@@ -186,7 +187,7 @@ RHPS1_BOUND_W=1e-2
 RHPS1_CLEAN_LABELS=1
 RHPS1_CMD_TAU=0.3
 RHPS1_CYL_LIMITS=1
-RHPS1_DECIMATION=8
+RHPS1_DECIMATION=4
 RHPS1_DESCENT_LIMIT=0.12
 RHPS1_DOUBLE_SUPPORT_W=2
 RHPS1_DRIVE=cyl
@@ -208,7 +209,7 @@ RHPS1_LINK_ARMATURE=0.03
 RHPS1_LOWLEVEL_LAG=1
 RHPS1_MIRROR=1
 RHPS1_NOSLIP_W=3
-RHPS1_NO_LINVEL=1
+RHPS1_PHYS_DT=0.005
 RHPS1_POSTURE_K=1000
 RHPS1_POSTURE_K_HI=0
 RHPS1_PUSH_SCALE=0.2
@@ -217,10 +218,14 @@ RHPS1_ROLL_RATE_W=-120
 RHPS1_SCAN_ENC=128,32
 RHPS1_SERIES_DAMP_ANKLE_P=0.003,0.03
 RHPS1_SERIES_DAMP_ANKLE_R=0.001,0.02
+RHPS1_SERIES_DAMP_CROTCH_P=0.05,0.10
+RHPS1_SERIES_DAMP_CROTCH_R=0.05,0.10
 RHPS1_SERIES_DAMP_CROTCH_Y=0.001,0.02
 RHPS1_SERIES_DAMP_KNEE=0.01,0.04
 RHPS1_SERIES_K_ANKLE_P=1100,1700
 RHPS1_SERIES_K_ANKLE_R=500,2000
+RHPS1_SERIES_K_CROTCH_P=5800,8500
+RHPS1_SERIES_K_CROTCH_R=5800,8500
 RHPS1_SERIES_K_CROTCH_Y=1800,2600
 RHPS1_SERIES_K_KNEE=7000,10300
 RHPS1_SLIP_SPEED_W=-20
@@ -468,7 +473,7 @@ commands.motion.velocity_range.x: [-0.125, 0.125]
 commands.motion.velocity_range.y: [-0.125, 0.125]
 commands.motion.velocity_range.yaw: [-0.195, 0.195]
 commands.motion.velocity_range.z: [-0.05, 0.05]
-decimation: 8
+decimation: 4
 envs: 4096
 events.base_com.operation: add
 events.base_com.ranges.0: [-0.025, 0.025]
