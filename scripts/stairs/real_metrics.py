@@ -41,8 +41,10 @@ t0, t1 = (float(sys.argv[3]), float(sys.argv[4])) if len(sys.argv) > 4 else (-1e
 s = (t >= t0) & (t < t1)
 g = lambda k, r: np.stack([np.array(log[k + str(i)], float)[s] for i in r], 1)
 dt = float(np.median(np.diff(t)))
-q, qt, w = g("qIn_", range(16)), g(C + "RL_q_", range(16)), np.degrees(g(C + "RL_currentObservation_", (15, 16, 17)))
-G, cmd = g(C + "RL_currentObservation_", (18, 19, 20)), g(C + "velCmd_", "xyz")
+deep = C + "RL_currentObservation_1000" in log  # 10 instants of every term, oldest first: the newest gyro and gravity
+IW, IG = ((57, 58, 59), (87, 88, 89)) if deep else ((15, 16, 17), (18, 19, 20))
+q, qt, w = g("qIn_", range(16)), g(C + "RL_q_", range(16)), np.degrees(g(C + "RL_currentObservation_", IW))
+G, cmd = g(C + "RL_currentObservation_", IG), g(C + "velCmd_", "xyz")
 F = np.stack([np.array(log[f"{a}FootForceSensor_fz"], float)[s] for a in ("Left", "Right")], 1)
 
 mv = np.abs(cmd).max(1) > 0.1

@@ -24,7 +24,7 @@ import sys, numpy as np, mc_log_ui
 l = mc_log_ui.read_log(sys.argv[1])
 keep = ("FloatingBase_position_", "FloatingBase_orientation_", "qIn_", "NewRLQPController_velCmd_",
         "NewRLQPController_RL_currentAction_", "NewRLQPController_RL_q_", "LeftFootForceSensor_fz",
-        "RightFootForceSensor_fz", "NewRLQPController_RL_currentObservation_1")
+        "RightFootForceSensor_fz", "NewRLQPController_RL_currentObservation_1", "NewRLQPController_RL_currentObservation_5")
 np.savez(sys.argv[2], **{k: np.asarray(v, float) for k, v in l.items() if k == "t" or k.startswith(keep)})
 """
 ROBOT = ["L_CROTCH_Y", "L_CROTCH_R", "L_CROTCH_P", "L_KNEE_P", "L_ANKLE_R", "L_ANKLE_P", "CHEST_Y", "CHEST_P",
@@ -48,7 +48,8 @@ quat = np.stack([z[f"FloatingBase_orientation_{a}"] for a in "wxyz"], 1)
 q = np.stack([z[f"qIn_{i}"] for i in range(16)], 1)
 qt = np.stack([z[f"NewRLQPController_RL_q_{i}"] for i in range(16)], 1)
 act = np.stack([z[f"NewRLQPController_RL_currentAction_{i}"] for i in range(30)], 1)
-w = np.degrees(np.stack([z[f"NewRLQPController_RL_currentObservation_{i}"] for i in (15, 16, 17)], 1))
+GYRO = (57, 58, 59) if "NewRLQPController_RL_currentObservation_1000" in z else (15, 16, 17)  # 10-instant history: the newest one
+w = np.degrees(np.stack([z[f"NewRLQPController_RL_currentObservation_{i}"] for i in GYRO], 1))
 F = np.stack([z["LeftFootForceSensor_fz"], z["RightFootForceSensor_fz"]], 1)
 vc = np.stack([z[f"NewRLQPController_velCmd_{a}"] for a in "xyz"], 1)
 armed = np.abs(act).sum(1) > 0
