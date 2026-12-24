@@ -4,13 +4,15 @@ Newest first. "Slot" is the number of a policy in the controller. Slot numbers b
 
 ## Walking and climbing on the robot
 
+Slot numbers in this repository are the old ones. Since 2026-12-24 the controller keeps three policies: 0 = imitation (old 18), 1 = RL from scratch (old 32), 2 = vision (old 23). The others and how to get one back: `docs/slots.md` of rl_controller.
+
 | Date | Policy | Result on the robot |
 |---|---|---|
 | 2026-12-24 | slot 23, climbs through the camera map | climbed a 6.5 cm block and stood on it, after a correction of the camera's height error |
 | 2026-12-23 | slot 23 | hit the edge of the block (map 2 cm too low near the feet); the second try climbed, then fell sideways |
 | 2026-12-18 | slot 32, 50 Hz, learnt from scratch in nine stages | best walk so far: least vibration, 8 cm of lift. A slow push by hand to 17 deg toppled it |
 | 2026-12-14 | slot 28 | walks as in simulation, but shakes at 4 Hz; less at posture K 1000 than at 1600, which became the setting |
-| 2026-12-11 | slot 27, stairs policy on flat ground | one fall forward, one clean run. The ankles had their old integral gain that day |
+| 2026-12-11 | slot 27, stairs policy on flat ground | one fall forward, one clean run. The ankles still had their old integral gain in the two night runs, not in the evening one |
 | 2026-11-25 | slots 24, 25, first walks without a reference motion | right speed in all directions; one loss of balance, seen in the log a month later |
 | 2026-10-29 | slots 18, 19, learnt on the real drives' model | no fall in 5 min armed, vibration of the standing ankle divided by three. Slot 18 stays the witness for comparisons |
 | 2026-10-28 | slots 16, 17 | stand still on the robot as in simulation: the drive model is right |
