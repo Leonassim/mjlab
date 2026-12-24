@@ -262,7 +262,7 @@
   "rewards.wrist_thigh_proximity.min_dist": 0.05,
   "rewards.wrist_thigh_proximity.sensor_name": "wrist_thigh_proximity"
  },
- "run": "2026-12-24_17-25-21",
+ "run": "2026-12-24_19-55-12",
  "settings": {
   "MJLAB_MOTION_FILE": "docs/bwc_motion_v3.npz",
   "MJLAB_RESUME_STD": "0",
@@ -307,6 +307,7 @@
   "RHPS1_MIRROR": "1",
   "RHPS1_NOSLIP_W": "3",
   "RHPS1_PHYS_DT": "0.005",
+  "RHPS1_POSTURE_END": "5000,0.7071,200",
   "RHPS1_POSTURE_K": "1000",
   "RHPS1_POSTURE_K_HI": "0",
   "RHPS1_PUSH_SCALE": "0.2",
@@ -336,7 +337,7 @@
   "RHPS1_STAIRS_ARRIVE_DESC": "0.8",
   "RHPS1_STAIRS_ARRIVE_FEET": "1",
   "RHPS1_STAIRS_ARRIVE_LOADED": "1",
-  "RHPS1_STAIRS_AUTO": "stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0",
+  "RHPS1_STAIRS_AUTO": "stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0;posture_end:0.6:0.95",
   "RHPS1_STAIRS_AUTO_DOWN": "0.45",
   "RHPS1_STAIRS_AUTO_IT": "3000",
   "RHPS1_STAIRS_AUTO_UP": "0.6",

@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-24_17-25-21
+# rhps1/stairs: 2026-12-24_19-55-12
 
-**Status: finished at iteration 6000 (launched 2026-12-24 17:25, ended 2026-12-24 19:53)**
+**Status: running, launched 2026-12-24 19:55**
 
 - Starts from: scratch
 - Iterations: 0 → 6001, 4096 robots in parallel
-- Code: `5ed60aeb`, recipe: `pr1`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 14 % | 321.2 |
-| 2000 | — | — | — | — | 5 % | -51.4 |
-| 3000 | — | — | — | — | 3 % | 305.6 |
-| 4000 | — | — | — | — | 4 % | 408.8 |
-| 5000 | — | — | — | — | 4 % | 466.4 |
-| 6000 | — | — | — | — | 6 % | 473.9 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `0c35b414`, recipe: `pr1d`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,51 +30,22 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pr1: walking from scratch in ONE run, instead of nine stages (cz0g to cz9) resumed by hand over 29 000 iterations. Same final rewards as cz9
-(slot 32), on the corrected plant at 5 ms, with pq1's learner. One progress from 0 to 1 brings them in: up while 60 % of the episodes
-reach their end and half the commanded speed is followed, down when falls come back. Order of the cz stages: landing, smoothness, posture and stops,
-upright trunk, pushes. Robot's own chest load and centre of mass from the start. 10 instants of history on every body sensor, Waiko kept (Léo 2026-12-24).
-Builds on recipe `pq1`.
+pr1d: pr1 that ends in the direct mode. The walk is learnt through the posture task (its filter smooths the exploration), then over the last third of the
+progress the filter becomes the controller's pass-through at 20 ms: 40 ms less lag between the policy and the joints. Direct mode from scratch
+failed twice (pn2, pn5): this asks the question of a walk that already works. To show against pr1: falls, pushes, vibration.
+Builds on recipe `pr1`.
 
 | Recipe setting | Value |
 |---|---|
-| FULL_HISTORY | 10 |
-| AUTO_IT | 3000 |
-| AUTO_UP | 0.6 |
-| AUTO_DOWN | 0.45 |
-| CHEST_MASS_ADD | 3,6 |
-| COM_X_RANGE | -0.049,-0.025 |
-| WSCHED |  |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 |
-| AUTO_STD | 1.0,0.6:0.1:0.4 |
-| TRUNK_DEAD | 4 |
-| W_TRUNK | -1200 |
-| IMP_WIN | 0.15 |
-| IMP_FMAX | 735 |
-| W_IMP | -30 |
-| LEG_VIB_W | -30 |
-| LEG_VIB_RAMP | 0 |
-| TORSO_VIB_RAMP | 0 |
-| TGT_VIB_START | 0 |
-| TGT_VIB_RAMP | 0 |
-| VEL_LIMITS | robot |
-| LEG_COLLISIONS | 1 |
-| ACTION_DELAY_MIN_MS | 5 |
-| ACTION_DELAY_MS | 25 |
-| REWARD_FLOOR | -100 |
-| SOLVER | 5,10 |
-| LAND_SHAPE | log |
-| LAND_CAP | 20 |
-| W_TD | -8 |
+| POSTURE_END | 5000,0.7071,200 |
+| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0;posture_end:0.6:0.95 |
 
-<details><summary>Differences from the previous run (`2026-12-24_17-12-33`): 4</summary>
+<details><summary>Differences from the previous run (`2026-12-24_17-25-21`): 2</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_touchdown | -5.0 | -8.0 |
-| REWARD_FLOOR | -50 | -100 |
-| LAND_CAP | 3 | 20 |
-| LAND_SHAPE | lin | log |
+| POSTURE_END | — | 5000,0.7071,200 |
+| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0;posture_end:0.6:0.95 |
 
 </details>
 
@@ -169,7 +127,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - **Start**: 0.3 - 2.0 m from the stairs, turned by up to ±30°.
 - **Terrain**: 0 % stairs, the rest is flat.
 - **One automatic progress, from 0 to 100 %**, moved by the robots themselves: up by at most 0.03 % per iteration while 60 % of the episodes reach their end and 50 % of the commanded speed is followed, down under 45 %, still in between. Logged as `Curriculum/w_sched/auto_progress`.
-- **Weights that increase gradually**: `stairs_touchdown` 0 to 100 % between 0 and 25 % of the progress; `stairs_impact` 0 to 100 % between 0 and 25 % of the progress; `stairs_vz` 0 to 100 % between 0 and 25 % of the progress; `stairs_vinst` 0 to 100 % between 0 and 25 % of the progress; `stairs_fclear` 0 to 100 % between 0 and 25 % of the progress; `action_rate_l2` 0 to 100 % between 15 and 40 % of the progress; `ankle_vibration` 0 to 100 % between 15 and 40 % of the progress; `leg_vibration` 0 to 100 % between 15 and 40 % of the progress; `torso_vibration` 0 to 100 % between 15 and 40 % of the progress; `roll_rate` 0 to 100 % between 15 and 40 % of the progress; `target_vibration` 0 to 100 % between 15 and 40 % of the progress; `stairs_trunk` 0 to 100 % between 0 and 70 % of the progress; `stairs_pdrift` 0 to 100 % between 35 and 60 % of the progress; `stairs_soleflat` 0 to 100 % between 35 and 60 % of the progress; `stairs_roll` 0 to 100 % between 35 and 60 % of the progress; `stairs_hike` 0 to 100 % between 35 and 60 % of the progress; `stairs_skim` 0 to 100 % between 35 and 60 % of the progress; `stairs_stop` 0 to 100 % between 35 and 60 % of the progress; `stairs_stoppose` 0 to 100 % between 35 and 60 % of the progress; `stairs_stillslip` 0 to 100 % between 35 and 60 % of the progress; `push_robot` 0 to 100 % between 60 and 100 % of the progress.
+- **Weights that increase gradually**: `stairs_touchdown` 0 to 100 % between 0 and 25 % of the progress; `stairs_impact` 0 to 100 % between 0 and 25 % of the progress; `stairs_vz` 0 to 100 % between 0 and 25 % of the progress; `stairs_vinst` 0 to 100 % between 0 and 25 % of the progress; `stairs_fclear` 0 to 100 % between 0 and 25 % of the progress; `action_rate_l2` 0 to 100 % between 15 and 40 % of the progress; `ankle_vibration` 0 to 100 % between 15 and 40 % of the progress; `leg_vibration` 0 to 100 % between 15 and 40 % of the progress; `torso_vibration` 0 to 100 % between 15 and 40 % of the progress; `roll_rate` 0 to 100 % between 15 and 40 % of the progress; `target_vibration` 0 to 100 % between 15 and 40 % of the progress; `stairs_trunk` 0 to 100 % between 0 and 70 % of the progress; `stairs_pdrift` 0 to 100 % between 35 and 60 % of the progress; `stairs_soleflat` 0 to 100 % between 35 and 60 % of the progress; `stairs_roll` 0 to 100 % between 35 and 60 % of the progress; `stairs_hike` 0 to 100 % between 35 and 60 % of the progress; `stairs_skim` 0 to 100 % between 35 and 60 % of the progress; `stairs_stop` 0 to 100 % between 35 and 60 % of the progress; `stairs_stoppose` 0 to 100 % between 35 and 60 % of the progress; `stairs_stillslip` 0 to 100 % between 35 and 60 % of the progress; `push_robot` 0 to 100 % between 60 and 100 % of the progress; `posture_end` 0 to 100 % between 60 and 95 % of the progress.
 
 ## Commands
 
@@ -257,6 +215,7 @@ RHPS1_LOWLEVEL_LAG=1
 RHPS1_MIRROR=1
 RHPS1_NOSLIP_W=3
 RHPS1_PHYS_DT=0.005
+RHPS1_POSTURE_END=5000,0.7071,200
 RHPS1_POSTURE_K=1000
 RHPS1_POSTURE_K_HI=0
 RHPS1_PUSH_SCALE=0.2
@@ -286,7 +245,7 @@ RHPS1_STAIRS_APPROACH_RAMP=72000
 RHPS1_STAIRS_ARRIVE_DESC=0.8
 RHPS1_STAIRS_ARRIVE_FEET=1
 RHPS1_STAIRS_ARRIVE_LOADED=1
-RHPS1_STAIRS_AUTO=stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0
+RHPS1_STAIRS_AUTO=stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0;posture_end:0.6:0.95
 RHPS1_STAIRS_AUTO_DOWN=0.45
 RHPS1_STAIRS_AUTO_IT=3000
 RHPS1_STAIRS_AUTO_UP=0.6
