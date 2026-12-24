@@ -62,7 +62,7 @@
   "agent.algorithm.share_cnn_encoders": false,
   "agent.algorithm.symmetry_cfg.data_augmentation_func": "mjlab.tasks.tracking.config.rhps1.rl_ext:rhps1_tracking_mirror",
   "agent.algorithm.symmetry_cfg.mirror_loss_coeff": 1.0,
-  "agent.algorithm.symmetry_cfg.use_data_augmentation": false,
+  "agent.algorithm.symmetry_cfg.use_data_augmentation": true,
   "agent.algorithm.symmetry_cfg.use_mirror_loss": true,
   "agent.algorithm.use_clipped_value_loss": false,
   "agent.algorithm.value_loss_coef": 1.0,
@@ -262,7 +262,7 @@
   "rewards.wrist_thigh_proximity.min_dist": 0.05,
   "rewards.wrist_thigh_proximity.sensor_name": "wrist_thigh_proximity"
  },
- "run": "2026-12-25_03-33-38",
+ "run": "2026-12-25_06-03-34",
  "settings": {
   "MJLAB_MOTION_FILE": "docs/bwc_motion_v3.npz",
   "MJLAB_RESUME_STD": "0",
@@ -304,7 +304,6 @@
   "RHPS1_LEG_VIB_W": "-30",
   "RHPS1_LINK_ARMATURE": "0.03",
   "RHPS1_LOWLEVEL_LAG": "1",
-  "RHPS1_LR_KL": "0.012,1e-4,1e-3",
   "RHPS1_MIRROR": "1",
   "RHPS1_NOSLIP_W": "3",
   "RHPS1_PHYS_DT": "0.005",
@@ -463,6 +462,7 @@
   "RHPS1_STEP_TARGET": "0.03",
   "RHPS1_SWINGBONUS_H": "0.05",
   "RHPS1_SWT_TARGET": "0.05",
+  "RHPS1_SYM_AUG": "1",
   "RHPS1_TGT_VIB_HZ": "4,20",
   "RHPS1_TGT_VIB_RAMP": "0",
   "RHPS1_TGT_VIB_START": "0",

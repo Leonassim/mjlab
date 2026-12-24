@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-25_03-33-38
+# rhps1/stairs: 2026-12-25_06-03-34
 
-**Status: finished at iteration 6000 (launched 2026-12-25 03:33, ended 2026-12-25 06:02)**
+**Status: running, launched 2026-12-25 06:03**
 
 - Starts from: scratch
 - Iterations: 0 → 6001, 4096 robots in parallel
-- Code: `6594c535`, recipe: `pr1k`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 11 % | 303.4 |
-| 2000 | — | — | — | — | 3 % | -59.1 |
-| 3000 | — | — | — | — | 2 % | 262.4 |
-| 4000 | — | — | — | — | 4 % | 424.4 |
-| 5000 | — | — | — | — | 3 % | 471.8 |
-| 6000 | — | — | — | — | 5 % | 463.1 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `0d24529f`, recipe: `pr1s`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,29 +30,21 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pr1k: pr1 with a learning rate that follows the policy: moved once per iteration to keep each update at a KL of about 0.012, between 1e-4 and 1e-3.
-pr1 and every run since November use a fixed 1e-4, chosen because rsl-rl's own schedule got stuck at 1e-5. To show against pr1: the same quality sooner.
+pr1s: pr1 where every sample is also learnt mirrored left-right, by the policy and by the critic (scripts/learn/mirror_check.sh: exact on geometry), in
+place of the penalty on the policy's asymmetry. Twice the data at no simulation cost. To show against pr1: the same quality sooner, no limp.
 Builds on recipe `pr1`.
 
 | Recipe setting | Value |
 |---|---|
-| LR_KL | 0.012,1e-4,1e-3 |
+| SYM_AUG | 1 |
 
-<details><summary>Differences from the previous run (`2026-12-25_01-02-41`): 11</summary>
+<details><summary>Differences from the previous run (`2026-12-25_03-33-38`): 3</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| LEAN_N | 50 | — |
-| LR_KL | — | 0.012,1e-4,1e-3 |
-| PUSH_SCALE | 0.6 | 0.2 |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot,lean_robot:0.6:1.0 | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 |
-| events.lean_robot.newtons | 50.0 | — |
-| events.push_robot.velocity_range.pitch | [-0.312, 0.312] | [-0.104, 0.104] |
-| events.push_robot.velocity_range.roll | [-0.312, 0.312] | [-0.104, 0.104] |
-| events.push_robot.velocity_range.x | [-0.3, 0.3] | [-0.1, 0.1] |
-| events.push_robot.velocity_range.y | [-0.3, 0.3] | [-0.1, 0.1] |
-| events.push_robot.velocity_range.yaw | [-0.468, 0.468] | [-0.156, 0.156] |
-| events.push_robot.velocity_range.z | [-0.12, 0.12] | [-0.04, 0.04] |
+| LR_KL | 0.012,1e-4,1e-3 | — |
+| SYM_AUG | — | 1 |
+| agent.algorithm.symmetry_cfg.use_data_augmentation | False | True |
 
 </details>
 
@@ -188,9 +167,9 @@ Learning: gamma 0.99, lambda 0.95, entropy 0.002, seed 7, 10 s episodes.
 - the critic also sees the tilt, the feet, the reward timers and the hidden joint deflections
 - no clip on the critic's correction
 - the policy acts on the twelve leg joints; arms, trunk and head keep their rest posture
+- every sample is also learnt mirrored left-right
 - the policy sees the last 10 instants (0.2 s) of every body sensor
 - running reward never below -100 per second, the fall cost apart
-- learning rate moved to keep each update near a KL of 0.012
 
 ```
 MJLAB_MOTION_FILE=docs/bwc_motion_v3.npz
@@ -233,7 +212,6 @@ RHPS1_LEG_VIB_RAMP_OFF=24000
 RHPS1_LEG_VIB_W=-30
 RHPS1_LINK_ARMATURE=0.03
 RHPS1_LOWLEVEL_LAG=1
-RHPS1_LR_KL=0.012,1e-4,1e-3
 RHPS1_MIRROR=1
 RHPS1_NOSLIP_W=3
 RHPS1_PHYS_DT=0.005
@@ -392,6 +370,7 @@ RHPS1_STAND_SEGMENTS=1
 RHPS1_STEP_TARGET=0.03
 RHPS1_SWINGBONUS_H=0.05
 RHPS1_SWT_TARGET=0.05
+RHPS1_SYM_AUG=1
 RHPS1_TGT_VIB_HZ=4,20
 RHPS1_TGT_VIB_RAMP=0
 RHPS1_TGT_VIB_START=0
@@ -463,7 +442,7 @@ agent.algorithm.schedule: fixed
 agent.algorithm.share_cnn_encoders: False
 agent.algorithm.symmetry_cfg.data_augmentation_func: mjlab.tasks.tracking.config.rhps1.rl_ext:rhps1_tracking_mirror
 agent.algorithm.symmetry_cfg.mirror_loss_coeff: 1.0
-agent.algorithm.symmetry_cfg.use_data_augmentation: False
+agent.algorithm.symmetry_cfg.use_data_augmentation: True
 agent.algorithm.symmetry_cfg.use_mirror_loss: True
 agent.algorithm.use_clipped_value_loss: False
 agent.algorithm.value_loss_coef: 1.0
