@@ -1,0 +1,1 @@
+Mean of pq1 (run 2026-12-24_15-14-06, from scratch, pn4 with critic_state inputs, no value clip, policy on the 12 leg joints) 500, 750 and 1000 (avg_onnx.py, avg_pt.py). 50 Hz. From scratch. Not benched yet.
