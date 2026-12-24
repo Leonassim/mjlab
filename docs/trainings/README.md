@@ -4,6 +4,7 @@ Last launched, any robot and task: [CURRENT.md](CURRENT.md). Each folder `<robot
 
 | Robot / task | Run | Recipe | Status |
 |---|---|---|---|
+| [rhps1/stairs](rhps1/stairs/CURRENT.md) | [2026-12-24_13-37-43](rhps1/stairs/2026-12-24_13-37-43.md) | pn6 | running, launched 2026-12-24 13:37 |
 | [rhps1/stairs](rhps1/stairs/CURRENT.md) | [2026-12-24_11-20-20](rhps1/stairs/2026-12-24_11-20-20.md) | pn5 | finished at iteration 3500 (launched 2026-12-24 11:20, ended 2026-12-24 13:36) |
 | [rhps1/stairs](rhps1/stairs/CURRENT.md) | [2026-12-24_09-03-36](rhps1/stairs/2026-12-24_09-03-36.md) | pn4 | finished at iteration 3500 (launched 2026-12-24 09:03, ended 2026-12-24 11:18) |
 | [rhps1/stairs](rhps1/stairs/CURRENT.md) | [2026-12-24_05-41-05](rhps1/stairs/2026-12-24_05-41-05.md) | pn3 | finished at iteration 3500 (launched 2026-12-24 05:41, ended 2026-12-24 09:02) |

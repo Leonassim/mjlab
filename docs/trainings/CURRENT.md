@@ -1,20 +1,10 @@
-# rhps1/stairs: 2026-12-24_11-20-20
+# rhps1/stairs: 2026-12-24_13-37-43
 
-**Status: finished at iteration 3500 (launched 2026-12-24 11:20, ended 2026-12-24 13:36)**
+**Status: running, launched 2026-12-24 13:37**
 
 - Starts from: scratch
 - Iterations: 0 → 3501, 4096 robots in parallel
-- Code: `17f5b56f`, recipe: `pn5`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 82 % | 54.0 |
-| 2000 | — | — | — | — | 37 % | 345.4 |
-| 3000 | — | — | — | — | 30 % | 430.1 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `a44b7ce5`, recipe: `pn6`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -40,20 +30,23 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pn5: pn4 (corrected plant, real hips, 5 ms physics) with the policy driving the joints directly, nothing else changed. Second try of the direct mode on
-this plant: pn2 (one seed, 2.5 ms, stiff hips) fell 8 times out of 9 in mc_mujoco, with its feet landing 4 cm too far back, where pd1 (direct, old
-plant) falls 0 of 9. 5 ms: six policies keep their ranking (docs/simulation/plant.md, scripts/wm/dtall.sh), and pn4 gives the comparison.
+pn6: pn4 (corrected plant, real hips, 5 ms physics) with 10 instants (0.2 s at 50 Hz) of every proprioceptive term and without the base speed (zeros in
+the actor, true speed kept for the critic). Léo 2026-12-24: a classic history, Waiko outside the network and only for the vision. pn3 had no base speed
+and no history: 0 falls of 3 in mc_mujoco without pushes, 6 of 6 with. 10 instants because the joints follow their target after 80 to 95 ms.
 Builds on recipe `pn4`.
 
 | Recipe setting | Value |
 |---|---|
-| POSTURE_DIRECT | 0.02 |
+| FULL_HISTORY | 10 |
+| NO_LINVEL | 1 |
 
-<details><summary>Differences from the previous run (`2026-12-24_09-03-36`): 1</summary>
+<details><summary>Differences from the previous run (`2026-12-24_11-20-20`): 3</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| POSTURE_DIRECT | — | 0.02 |
+| FULL_HISTORY | — | 10 |
+| NO_LINVEL | — | 1 |
+| POSTURE_DIRECT | 0.02 | — |
 
 </details>
 
@@ -197,6 +190,7 @@ RHPS1_FEET_HEIGHT_STD=0.015
 RHPS1_FEET_HEIGHT_W=5
 RHPS1_FOOT_FRICTION=1.0
 RHPS1_FRICTION_RANGE=0.3,1.2
+RHPS1_FULL_HISTORY=10
 RHPS1_FUSE_ACT=1
 RHPS1_HEADING_W=1
 RHPS1_HOLD_LAST_ACTION=1
@@ -208,8 +202,8 @@ RHPS1_LINK_ARMATURE=0.03
 RHPS1_LOWLEVEL_LAG=1
 RHPS1_MIRROR=1
 RHPS1_NOSLIP_W=3
+RHPS1_NO_LINVEL=1
 RHPS1_PHYS_DT=0.005
-RHPS1_POSTURE_DIRECT=0.02
 RHPS1_POSTURE_K=1000
 RHPS1_POSTURE_K_HI=0
 RHPS1_PUSH_SCALE=0.2
