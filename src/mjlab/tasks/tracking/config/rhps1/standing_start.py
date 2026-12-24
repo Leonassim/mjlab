@@ -1,20 +1,5 @@
-"""Depart ARRETE depuis la posture de deploiement.
-
-La tache de tracking teleporte le robot dans l'etat de la reference a chaque
-reinitialisation. Il apprend donc a CONTINUER un mouvement, jamais a en DEMARRER
-un depuis la posture ou mc_rtc le laisse au demarrage.
-
-Mesure du 2026-09-15 : la posture par defaut (= le q0 du controleur, verifie
-identique sur les 30 articulations) differe de la posture debout du BWC de 9.3
-degres aux genoux. Environ 13 % des episodes traversent bien la transition
-debout -> marche, mais toujours depuis la posture de la REFERENCE, jamais depuis
-celle du deploiement. Resultat au banc, sur trois lectures consecutives : la
-distance parcourue sur commande avant tombe de 0.49 m a 0.13 puis 0.04, pendant
-que recompense et survie montent. L'entrainement s'ameliorait en s'eloignant de
-ce qu'on veut.
-
-Sous-classe plutot que modification du code amont : ce fichier survit aux fusions.
-"""
+"""Starts at rest: the reference resets would only teach the robot to go on walking,
+never to start from standing."""
 
 from dataclasses import dataclass
 
@@ -26,7 +11,7 @@ from mjlab.tasks.tracking.mdp.commands import MotionCommand, MotionCommandCfg
 
 
 class StandingStartMotionCommand(MotionCommand):
-  """MotionCommand avec une fraction de departs arretes en posture q0."""
+  """MotionCommand with a share of the episodes starting at rest."""
 
   def _resample_command(self, env_ids: torch.Tensor) -> None:
     super()._resample_command(env_ids)
@@ -40,26 +25,9 @@ class StandingStartMotionCommand(MotionCommand):
     if len(pick) == 0:
       return
 
-    # Robot et reference SYNCHRONISES, tous deux debout juste avant le depart
-    # de la marche du BWC.
-    #
-    # v1 (2026-09-15) : reference dans le prologue, robot en posture q0. La
-    # commande y vaut zero -> j'ajoutais 30 % d'episodes qui recompensent
-    # l'immobilite. Distance sur commande : 0.04 -> 0.01 m.
-    #
-    # v2 : reference au debut de la marche, robot toujours en q0. Le robot
-    # demarrait donc DESYNCHRONISE -- 9.3 degres d'ecart aux genoux et un
-    # decalage de phase. Ne pouvant pas rattraper la reference en marchant, il a
-    # appris a se TRAINER vers elle : 1.84 m parcourus avec seulement 3 degres
-    # d'amplitude articulaire, quand une vraie marche en demande des dizaines.
-    #
-    # v3 : le robot prend la posture de la REFERENCE a cette trame, donc ils
-    # partent ensemble. La politique apprend la sequence de demarrage telle
-    # qu'elle existe dans le log, au lieu de compenser un ecart initial.
-    # v5 (2026-09-19) : l'attente d'armement se place DANS le prologue immobile
-    # de la reference, qui dure 14 s. v4 la mettait au depart de la marche, donc
-    # la reference s'eloignait de 42 cm pendant que le robot etait tenu, et la
-    # politique reprenait la main en retard et dephasee : suivi 0.80 -> 0.16.
+    # Robot and reference together, both standing just before a walk of the reference. A
+    # robot in another posture or phase than the reference learns to drag itself toward
+    # it, or to stand still.
     w0 = int(self._standing_end())
     st = getattr(self, "_stride", 1)  # clip frames per policy step (RHPS1_MOTION_REALTIME)
     hmax = float(os.environ.get("RHPS1_ACTION_HOLD_S", "3.0"))
@@ -93,18 +61,14 @@ class StandingStartMotionCommand(MotionCommand):
     else:
       self.time_steps[pick] = (w0 - hold_steps * st).clamp(min=0)
 
-    # Racine et posture prises sur la reference a la trame choisie, vitesses
-    # nulles : le robot EST la reference a l'arret, juste avant son depart.
+    # Root and posture of the reference at that frame, speeds zero.
     root_pos = self.body_pos_w[pick, 0].clone()
     root_ori = self.body_quat_w[pick, 0].clone()
     zeros3 = torch.zeros(len(pick), 3, device=self.device)
     q = self.joint_pos[pick].clone()
 
-    # v4 (2026-09-19) : une part des departs se fait depuis q0, la posture reelle
-    # du robot au deploiement -- mesuree a 11.9 deg du genou droit de la
-    # reference. A 100 % de posture de reference, la politique n'apprend a
-    # demarrer que d'un etat qu'elle ne verra jamais sur le robot : model_3500
-    # marchait dans la reference et restait fige sous mc_mujoco.
+    # A share of the starts from q0, the robot's own posture: from the reference's
+    # posture only, the policy never starts on the robot.
     import os as _os
 
     frac = float(_os.environ.get("RHPS1_STANDING_Q0_FRAC", "0.5"))
@@ -112,7 +76,7 @@ class StandingStartMotionCommand(MotionCommand):
       robot = self._env.scene["robot"]
       at_q0 = torch.rand(len(pick), device=self.device) < frac
       q = torch.where(at_q0[:, None], robot.data.default_joint_pos[pick], q)
-      # La hauteur du bassin va avec la posture : q0 a les genoux plus flechis.
+      # The pelvis height goes with the posture: q0 bends the knees more.
       root_pos[:, 2] = torch.where(
         at_q0, robot.data.default_root_state[pick, 2], root_pos[:, 2]
       )
@@ -134,8 +98,8 @@ class StandingStartMotionCommand(MotionCommand):
         off = off * at_q0[:, None]
         self._env._hold_offset_q[pick] = off
         q = q + off
-    # Duree pendant laquelle les actions sont ignorees : le robot est tenu a sa
-    # posture, comme avant l'armement dans mc_mujoco (0 a 3 s).
+    # Steps during which the actions are ignored and the robot held, as before ARM (0 to
+    # 3 s).
     hold = getattr(self._env, "_action_hold_steps", None)
     if hold is None:
       hold = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
@@ -186,7 +150,7 @@ class StandingStartMotionCommand(MotionCommand):
     return self._segment_starts_cache
 
   def _standing_end(self) -> int:
-    """Derniere trame du prologue debout, calculee une fois sur le mouvement."""
+    """Last frame of the standing prologue."""
     if not hasattr(self, "_standing_end_cache"):
       idx = [self.cfg.body_names.index(n) for n in ("L_ANKLE_P_LINK", "R_ANKLE_P_LINK")]
       z = self.motion.body_pos_w[:, idx, 2]

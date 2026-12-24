@@ -97,10 +97,9 @@ class FiniteDifferencePdActuatorCfg(IdealPdActuatorCfg):
   """Per env and joint scale on ``drive_damping``, drawn at each reset."""
 
   posture_task_stiffness: float | None = None
-  # With the posture filter on, the damping target is the FILTER's velocity, as
-  # mc_mujoco's PD uses mc_rtc's alpha_ref (mj_sim.cpp:830) -- not a finite
-  # difference of the target smoothed by velocity_target_filter_alpha, which is
-  # hidden state the deployed chain does not have (Leo, 2026-09-18).
+  # With the posture filter, the damping target is the filter's speed, as mc_mujoco's PD
+  # receives it, not a filtered finite difference, which would be a state the robot does
+  # not have.
   posture_velocity_target: bool = True
   """mc_rtc PostureTask stiffness to reproduce, ``None`` to disable.
 
@@ -255,44 +254,18 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
     self._v_max: torch.Tensor | None = None
     # Curriculum progress [0, 1]: 0 = no damper, 1 = full mc_rtc QP constraints.
     self.velocity_damper_progress: float = 0.0
-    # Curriculum progress (0, 1]: the effective ratio is
-    # ``torque_feasibility_ratio / progress``, so 1 = the configured ratio and
-    # values below 1 loosen it (0 = disabled). Unlike the damper this defaults
-    # to fully active: it is a structural constraint on the action space, not a
-    # penalty routed through the advantage, so there is no timidity loop to ramp
-    # around -- the entire point is that exploration never leaves the feasible
-    # set. Drop it below 1 for the early iterations only if a gait fails to form
-    # at all.
+    # Curriculum: the effective ratio is torque_feasibility_ratio / progress. 1 = the
+    # configured ratio, below 1 looser, 0 = off.
     self.torque_feasibility_progress: float = 1.0
-    # The position target as actually executed, recorded on the substep where a
-    # new command arrives. Fed back to the policy in place of its raw action:
-    # what a policy observes about its own past has to be what happened, not
-    # what it asked for, or the dynamics look inconsistent on exactly the steps
-    # where the projection bit. Same class of defect as the EMA hidden state
-    # this actuator no longer carries.
+    # The target as executed, taken when a new command arrives. Given back to the policy
+    # as its last action: what happened, not what it asked for.
     self._executed_position_target: torch.Tensor | None = None
-    # Peak |tau_raw| / effort_limit over the physics substeps of one policy step,
-    # where tau_raw is the PD sum BEFORE MuJoCo's effort clamp. Two reasons this
-    # is the pre-clamp value and not data.actuator_force:
-    #   - post-clamp, every command past the limit reports the same torque, so
-    #     the quantity carries no information about how far past it went;
-    #   - the peak is what sizes the hardware, and it lives inside the decimation
-    #     window, invisible to anything sampled at the policy rate.
-    # Fed to the actor as an observation and charged by a reward term, which is
-    # what gives PPO a gradient across the clamp -- the job the target projection
-    # was doing structurally.
+    # Peak of |raw torque| / effort_limit over the substeps of a policy step, before
+    # MuJoCo's clamp: after it, every excess reads the same. An input of the actor and a
+    # reward term.
     self._raw_torque_peak: torch.Tensor | None = None
-    # Same peak-hold, on each half of the PD sum separately: kp*(q*-q) and
-    # kd*(qd*-qdot). Diagnostic only, and note these are peak-held independently,
-    # so they do not add up to _raw_torque_peak -- each answers "how big does this
-    # half get", not "what was the other half worth at the peak instant".
-    #
-    # Why it matters: a ratio of 75 on CROTCH_Y (35 N.m, kp 20000, kd 400, action
-    # scale 7*e/kp) needs either q*-q = 0.131 rad, i.e. 10.7 raw action units,
-    # which the policy never emits -- or qd*-qdot = 6.6 rad/s, which is ordinary
-    # for a swinging leg. If the kd half dominates, a penalty on the total is
-    # really asking the policy to move its joints more slowly, which fights the
-    # gait, rather than to stop commanding impossible targets.
+    # The same peak for each half of the PD, kp*(q*-q) and kd*(qd*-qd). Diagnostic only;
+    # the two peaks do not add up.
     self._raw_torque_peak_kp: torch.Tensor | None = None
     self._raw_torque_peak_kd: torch.Tensor | None = None
 
@@ -349,12 +322,8 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
           ],
           device=device,
         )
-    # Allocated here, not lazily in compute(). compute() runs under
-    # torch.inference_mode() during rollouts, so a buffer created there is an
-    # inference tensor and reset() may not write to it from outside that mode --
-    # training happens to survive (its resets are called from inside the rollout)
-    # but play and any offline evaluation raise. Same pattern as the buffers
-    # below, which is what it should have been from the start.
+    # Allocated here: compute() runs in inference mode, and a buffer created there
+    # cannot be written by reset() outside it.
     self._executed_position_target = torch.zeros(
       shape, device=device, dtype=torch.float
     )
@@ -507,20 +476,12 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
     if getattr(self, "_posture_velocity", None) is not None:
       self._desired_velocity_target = self._posture_velocity
 
-    # Captured BEFORE the damper and the feasibility projection. Everything below
-    # this line bends the target back inside the actuator's budget, so a torque
-    # computed from the result is capped at exactly the effort limit by
-    # construction -- measured, it reads 1.0000 on every joint, which looks like a
-    # perfectly saturated robot and is really just the projection reporting itself.
-    # The quantity worth observing and charging is the one the policy *asked* for.
+    # Before the damper and the projection, which bring the target back inside the
+    # budget: after them the ratio would read 1 by construction.
     pre_projection_target = filtered_position_target
 
-    # Damper first, feasibility last. The order matters for a specific reason:
-    # applied last, the feasibility projection makes the delivered torque
-    # *provably identical* to what MuJoCo's effort clamp would have produced
-    # from the un-projected target -- clamping tau and projecting q* onto the
-    # preimage of that clamp are the same operation, since tau is affine and
-    # increasing in q*. Anything applied after it would break that identity.
+    # Damper first, projection last: the projection then gives exactly the torque
+    # MuJoCo's clamp would have given.
     filtered_position_target = self._apply_velocity_damper(
       filtered_position_target, cmd.pos, cmd.vel
     )
@@ -528,9 +489,8 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
       filtered_position_target, cmd.pos, cmd.vel
     )
 
-    # Record on the substep that carries a fresh command. Later substeps
-    # re-project against evolved state, so they answer a different question --
-    # this one is "what did the decision I just made actually become".
+    # On the substep that carries a new command: the later ones project against another
+    # state.
     self._executed_position_target = torch.where(
       changed | uninitialized, filtered_position_target, self._executed_position_target
     )
@@ -558,10 +518,7 @@ class FiniteDifferencePdActuator(IdealPdActuator[FiniteDifferencePdActuatorCfg])
       vel=cmd.vel,
     )
 
-    # Peak-hold over the decimation window. `changed` marks the substep carrying a
-    # fresh command, i.e. the start of a policy step, so the peak resets there and
-    # accumulates over the substeps that follow. Same boundary the executed target
-    # is recorded on, so the two always describe the same decision.
+    # The peak restarts at each new command, like the executed target.
     assert self.stiffness is not None
     assert self.damping is not None
     assert self.force_limit is not None

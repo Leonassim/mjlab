@@ -1,18 +1,6 @@
-"""Configuration de suivi de mouvement (BeyondMimic) pour le RHPS1.
-
-Calquee sur config/g1/env_cfgs.py. Ce qui change est la liste des corps, et le
-pas de temps : la tache tracking tourne a 50 Hz par defaut (0.005 x 4) alors que
-le RHPS1 est deploye a 200 Hz -- mc_rtc tourne a 5 ms et le controleur infere a
-chaque tick. Un plant a 50 Hz ne se deploierait pas.
-
-POURQUOI CETTE TACHE plutot que le terme bwc_ref fait maison : celui-ci compare
-des ANGLES articulaires indexes par une phase, et sur 6000 iterations il a
-stabilise le robot sans jamais faire lever le pied -- plat a 9 mm contre 54 pour
-le BWC. La hauteur du pied est une petite difference entre de grands mouvements
-(hanche, genou et cheville se compensent), donc suivre les angles ne la contraint
-pas. Cette tache suit les POSES DE CORPS dans l'espace : un pied a la bonne
-position ne peut pas rester au sol.
-"""
+"""The copy task (BWC reference motion) for RHPS1, base of the walking and stairs tasks.
+The robot-specific options are RHPS1_* variables: docs/simulation/plant.md for the
+plant, scripts/recipes/walk.env for the current values."""
 
 import math
 import os
@@ -39,13 +27,9 @@ from mjlab.tasks.tracking import mdp as tracking_mdp
 from mjlab.tasks.tracking.tracking_env_cfg import make_tracking_env_cfg
 from mjlab.tasks.velocity import mdp as velocity_mdp
 
-# Paires de proximite, reprises telles quelles de la tache velocity. Leo les a
-# demandees explicitement comme protection MATERIELLE : le QP du robot traite ces
-# memes paires (mc_rhps1/src/rhps1.cpp, Collision(body1, body2, iDist, sDist)) et
-# une politique qui ne les a jamais vues se fait bloquer par le QP a une distance
-# qu'elle ne connait pas. Les distances different par paire, comme cote robot.
-#
-# ANKLE_R et non ANKLE_P : le modele MuJoCo porte ses coques sur ANKLE_R_LINK.
+# The self-collision pairs of the robot's QP (mc_rhps1, iDist and sDist per pair), so
+# that the policy learns to stay out of its braking zones. The hulls are on
+# ANKLE_R_LINK, not ANKLE_P.
 _PROXIMITY = (
   ("crotch_proximity", r"^rhps1_collision_L_CROTCH_P_LINK$",
    r"^rhps1_collision_R_CROTCH_P_LINK$", 0.04),
@@ -74,8 +58,7 @@ def _proximity_sensor(name: str, primary: str, secondary: str) -> ContactSensorC
     num_slots=1,
   )
 
-# Les quatorze corps suivis. Meme decoupage que le G1 : le flottant, les trois
-# etages de chaque jambe, le torse, et les trois etages de chaque bras.
+# The fourteen tracked bodies: pelvis, three per leg, torso, three per arm.
 _TRACKED_BODIES = (
   "BODY",
   "L_CROTCH_R_LINK",
@@ -98,23 +81,9 @@ _TRACKED_BODIES = (
 def _feet_height_error_exp(
   env, command_name: str, std: float, body_names: tuple[str, ...]
 ) -> "torch.Tensor":
-  """Suivre la HAUTEUR des pieds seule, relative a l'ancre.
+  """Height of the feet alone, relative to the anchor.
 
-  motion_feet_pos somme les carres sur les trois axes. Mesure sur la reference,
-  mouvement du pied relatif au bassin :
-
-      avant-arriere  ecart-type 4.71 cm
-      lateral        ecart-type 3.34 cm
-      vertical       ecart-type 1.88 cm
-
-  Le vertical ne pese donc que ~9 % de la variance : en placant le pied en
-  avant-arriere et en lateral, la politique satisfait 91 % du terme SANS avoir a
-  le lever. C'est ce qui a maintenu p90 plat a 1.75 cm sur 6000 iterations
-  pendant que le maximum montait a 9 cm -- quelques pas tres hauts, le pied au
-  sol le reste du temps.
-
-  std 0.02 : une erreur de hauteur de 2 cm coute la moitie du terme.
-  """
+  Only 9 % of the motion of a foot is vertical: a term on its position barely asks for a lift."""
   cmd = env.command_manager.get_term(command_name)
   idx = [cmd.cfg.body_names.index(n) for n in body_names]
   err = torch.square(
@@ -128,20 +97,9 @@ LIFT_CREDIT_FRACTION = float(os.environ.get("RHPS1_LIFT_CREDIT", "0.6"))
 
 
 def _randomize_posture_stiffness(env, env_ids, k_range: tuple[float, float]) -> None:
-  """Tirer le retard du filtre de posture a chaque reinitialisation.
+  """Draws the lag of the posture filter (1/sqrt(K)) at each reset.
 
-  Le filtre de la PostureTask de mc_rtc ajoute un retard ~1/sqrt(K). Mesure du
-  2026-09-16 : a K fixe, la politique GARDE sa demarche mais marche a l'envers
-  (+1.69 m sans filtre, -1.70 m a K=8000, meme amplitude et meme lever). Et la
-  reentrainer a K fixe l'effondre : le chemin de "marcher en arriere" vers
-  "marcher en avant" passe par "ne plus marcher", qui est un optimum local
-  confortable. Elle s'y installe -- constate a K=8000 comme a K=64000.
-
-  En tirant K par episode sur toute la plage, aucune phase particuliere ne peut
-  etre exploitee : la politique doit construire une demarche qui avance quel que
-  soit le retard. C'est aussi ce qui la rendra robuste au robot reel, dont le
-  filtre effectif ne sera pas exactement celui de la simulation.
-  """
+  At one fixed K the policy exploits the phase, or stops walking."""
   lo, hi = k_range
   for act in env.scene["robot"].actuators:
     if not hasattr(act, "posture_stiffness"):
@@ -156,38 +114,18 @@ def _contact_schedule_match(
   env, command_name: str, sensor_name: str, body_names: tuple[str, ...],
   air_threshold: float = 0.01,
 ) -> "torch.Tensor":
-  """Le pied est-il en l'air QUAND la reference l'est ?
+  """Is each foot in the air when the reference's is?
 
-  Le deficit qui restait apres la phase 1 n'etait pas la hauteur -- 7.96 cm de
-  pic par cycle contre 8.69 pour la reference, 8 % d'ecart -- mais le NOMBRE de
-  pas : 114 cycles contre 160 sur 20 s. Le robot reste en appui trop longtemps.
-
-  Aucun terme de POSITION ne corrige ca. Un pas manque met la reference a 8.5 cm
-  du pied du robot, ce que le noyau de motion_feet_pos paie deja zero : alourdir
-  son poids n'ajoute rien la ou le terme rend deja zero, et le resserrer a
-  supprime le gradient (voir le commentaire de motion_feet_pos).
-
-  On compare donc les ETATS DE CONTACT, pas les positions. La reference dit a
-  chaque instant quel pied doit etre en vol ; le capteur dit lequel l'est. Le
-  terme rend 1 quand les deux coincident sur les deux pieds, 0 quand aucun. Il
-  ne sature jamais et garde du gradient quelle que soit l'erreur de position,
-  parce qu'il ne mesure pas une distance.
-  """
+  Compares contacts, not positions: a missed step is too far for any position kernel."""
   cmd = env.command_manager.get_term(command_name)
   idx = [cmd.cfg.body_names.index(n) for n in body_names]
 
-  # L_ANKLE_P_LINK est l'ARTICULATION de cheville, pas la semelle : son z vaut
-  # deja ~8 cm pied a plat. Sans cet offset, `z > seuil` est toujours vrai, la
-  # reference est declaree en vol en permanence et le terme se reduit a la
-  # fraction de temps ou le robot a les pieds en l'air -- il recompense le saut.
-  # L'offset est le plancher de la reference elle-meme, calcule une fois sur
-  # tout le mouvement et mis en cache.
+  # L_ANKLE_P_LINK is the ankle joint, about 8 cm above the ground with the foot flat:
+  # this offset, the lowest point of the reference, brings it to the sole.
   if not hasattr(cmd, "_sole_offset"):
     z_all = cmd.motion.body_pos_w[:, idx, 2]
-    # Le plancher se prend sur la portion MARCHEE, pas sur tout le fichier : le
-    # log BWC commence par 14 s debout (19 % des trames), ou les deux pieds sont
-    # a plat. En marche la cheville du pied d'appui monte au deroule talon-pointe,
-    # donc un plancher calcule sur le prologue declare le pied d'appui en vol.
+    # Over the walking part only: while standing, both feet are flat and the floor would
+    # be too low.
     walking = z_all.max(dim=1).values > 0.11
     z_walk = z_all[walking] if bool(walking.any()) else z_all
     cmd._sole_offset = z_walk.min(dim=0).values
@@ -200,16 +138,8 @@ def _contact_schedule_match(
     raise RuntimeError("_contact_schedule_match a besoin du champ 'found'.")
   in_contact = (found > 0).float()
 
-  # APPUI (la reference a le pied au sol) : credit binaire sur le contact.
-  # VOL (la reference a leve) : credit PROPORTIONNEL a la hauteur atteinte,
-  # rapportee a celle que la reference demande au meme instant.
-  #
-  # La premiere version ne testait que l'absence de contact, donc un pied
-  # decolle de 2 mm valait un pied a 8 cm : la politique satisfaisait le terme
-  # en effleurant, et le pic median est tombe de 7.96 a 4.11 cm pendant que la
-  # cadence montait. Le ratio de hauteur ne sature pas (il est borne a 1 par la
-  # reference elle-meme) et ne s'annule pas (il decroit continument vers 0), donc
-  # il garde du gradient la ou un noyau gaussien n'en a plus.
+  # Stance: credit for the contact. Swing: credit in proportion to the height reached,
+  # so that a foot 2 mm up is not worth a real step.
   robot = env.scene["robot"]
   b_idx = [robot.body_names.index(n) for n in body_names]
   robot_h = (
@@ -218,50 +148,19 @@ def _contact_schedule_match(
     - cmd._sole_offset
   )
   ref_h = ref_z - cmd._sole_offset
-  # Credit PLEIN des 60 % de la hauteur de reference : au-dela, lever davantage
-  # ne rapporte plus rien. Sans ce plafond le ratio est lineaire jusqu'a 100 %,
-  # donc gagner un centimetre de hauteur reste toujours plus rentable que gagner
-  # un pas -- mesure le 2026-09-15 : entre les iterations 2289 et 3573 le pic est
-  # passe de 79 a 90 % de la reference pendant que le ratio de cycles restait
-  # fige a 0.73. La politique reconstruisait la phase 1 au lieu de cadencer.
-  # Avec le plafond, une politique qui leve deja bien n'a plus qu'un seul levier
-  # pour augmenter ce terme : rater moins de vols.
+  # Full credit from a share of the reference's height: beyond it, only more steps pay.
   lift_ratio = torch.clamp(
     robot_h / (LIFT_CREDIT_FRACTION * ref_h).clamp(min=air_threshold), 0.0, 1.0
   )
 
-  # SEULES les trames ou la reference est en vol comptent. La version
-  # precedente creditait aussi l'appui, or l'appui represente 79 % des trames et
-  # le robot y est pose de toute facon : le terme encaissait 0.79 gratuitement,
-  # et tout l'enjeu de cadence se jouait sur les 8 % restants. Mesure du
-  # 2026-09-15 a l'iteration 6000 : terme a 0.917 alors que le robot ratait 28 %
-  # des pas et passait 40 % de temps en l'air en moins que la reference.
-  #
-  # Rapporte au seul vol, rater 40 % de l'air coute 40 % du terme. Le denominateur
-  # est borne pour les instants ou la reference a les deux pieds au sol.
-  # Trames de vol PONDEREES PAR LA HAUTEUR DE REFERENCE. Compter les trames a
-  # poids egal sature le terme : la moitie du balancement se joue sous 1 cm de
-  # hauteur de reference (mediane mesuree), ou le seuil 0.6*ref_h tombe sous
-  # 6 mm et se satisfait sans lever. Preuve du 2026-09-15, iterations 11365 ->
-  # 12665 : la politique a perdu 93 vols sur deux segments -- pres de la moitie
-  # -- et le terme n'a bougé que de 0.9607 a 0.9563, soit 0.44 %. Il etait
-  # aveugle a la cadence.
-  #
-  # Pondere par ref_h, ce sont les instants ou la reference est FRANCHEMENT en
-  # l'air qui portent le terme -- ceux qu'un pas manque laisse a zero.
+  # Only the frames where the reference swings count, weighted by its height: stance is
+  # 79 % of the time and would pay for nothing.
   w = (ref_air * ref_h.clamp(min=0.0)).sum(dim=-1)
   credited = (ref_air * ref_h.clamp(min=0.0) * lift_ratio).sum(dim=-1)
   swing = credited / w.clamp(min=1e-6)
 
-  # DOUBLE APPUI de la reference : on rend 1.0, c'est-a-dire RIEN a gagner ni a
-  # perdre sur ces trames. C'est bien un credit gratuit -- 27.6 % des trames en
-  # marche avant, 67 % en lateral, 84 % en rotation -- et j'ai essaye de le
-  # remplacer le 2026-09-15 par `in_contact.prod()`, en demandant au robot
-  # d'avoir lui aussi les deux pieds au sol. RESULTAT : la marche avant s'est
-  # effondree de 115 a 34 vols en 1000 iterations. Recompenser les deux pieds au
-  # sol sur 27.6 % des trames paie la politique pour ne PAS lever, ce qui est
-  # pire que neutre. Le credit gratuit reste donc, faute de mieux : il ne guide
-  # pas, mais il ne pousse pas non plus dans le mauvais sens.
+  # Reference in double support: nothing to win or lose. Paying for two feet down there
+  # stopped the walk (2026-09-15).
   return torch.where(w > 1e-6, swing, torch.ones_like(w))
 
 
@@ -269,21 +168,14 @@ HEADING_TAU = 3.0
 HEADING_STD = math.radians(5.0)
 
 
-LOAD_RATE_STD = 20000.0  # N/s, echelle de la penalite
+LOAD_RATE_STD = 20000.0  # N/s, scale of the penalty
 LAND_N = 30.0            # seuil de pose
-LAND_WINDOW = 0.05       # s : le BWC est a 30 % du poids a 50 ms, le robot a 90 %
-BODY_WEIGHT_N = 540.0    # poids du RHPS1
+LAND_WINDOW = 0.05       # s
+BODY_WEIGHT_N = 540.0    # RHPS1's weight in the model
 
 
 def _soft_landing(env, sensor_name: str) -> "torch.Tensor":
-  """Cout de la mise en charge, sur les 150 ms qui suivent chaque pose.
-
-  Mesure 2026-09-19/20 : le robot atteint 90 % de son poids en 5 a 105 ms selon
-  le checkpoint, le BWC en 75 ms -- et rien ne recompense cette douceur, d'ou le
-  tirage au sort d'un checkpoint a l'autre. Moyenne sur TOUS les pas, un noyau
-  rendait 0.99 (la montee ne dure que quelques pas sur 200) : la penalite est
-  donc fenetree sur la pose, nulle ailleurs, et quadratique pour ne pas saturer.
-  """
+  """Load taken in the 150 ms after each touchdown, squared, zero elsewhere."""
   force = env.scene[sensor_name].data.force.norm(dim=-1).squeeze(-1)
   prev = getattr(env, "_prev_foot_force", None)
   if prev is None or prev.shape != force.shape:
@@ -296,10 +188,8 @@ def _soft_landing(env, sensor_name: str) -> "torch.Tensor":
   since = torch.where(landed, torch.zeros_like(since), since + env.step_dt)
   env._since_touchdown = since
   env._prev_foot_force = force.clone()
-  # Penalise la CHARGE DEJA PRISE juste apres la pose, pas la derivee : la
-  # derivee se concentre sur un seul pas et sa moyenne ne distinguait pas
-  # 5 ms de 160 ms (-0.102 contre -0.107). La force atteinte a 50 ms, elle,
-  # separe les deux directement.
+  # The load already taken, not its derivative, which sits on one step and does not tell
+  # 5 ms from 160 ms.
   del rate
   window = (since < LAND_WINDOW).float()
   return (window * (force / BODY_WEIGHT_N) ** 2).mean(dim=-1)
@@ -386,10 +276,8 @@ def _double_support_match(
   cmd = env.command_manager.get_term(command_name)
   sensor = env.scene[sensor_name]
   idx = [cmd.cfg.body_names.index(n) for n in body_names]  # command order, not robot's
-  # Contact de la reference sur les COINS DE LA SEMELLE, pas sur la cheville :
-  # pendant le deroule du pied la cheville est remontee alors que le talon ou la
-  # pointe touche encore. Segment avant du BWC : cheville a 1 cm -> 40 % de
-  # double appui, coins a 2 cm -> 63 %, forces -> 72 %.
+  # Contact of the reference from the corners of the sole: the ankle rises while the
+  # heel or the toe still touches.
   from mjlab.utils.lab_api.math import matrix_from_quat
 
   corners = getattr(cmd, "_sole_corners", None)
@@ -413,20 +301,14 @@ def _double_support_match(
   # Only while the reference WALKS: standing still with a standing reference
   # scored 1.47/1.08 for a robot doing nothing, and the motion stands for 30 %
   # of its frames.
-  anchor = cmd.cfg.body_names.index(cmd.cfg.anchor_body_name)  # le bassin, pas un pied
+  anchor = cmd.cfg.body_names.index(cmd.cfg.anchor_body_name)  # the pelvis
   moving = (cmd.body_lin_vel_w[:, anchor, :2].norm(dim=-1) > 0.05).float()
   force = env.scene[sensor_name].data.force
   loaded = (force.norm(dim=-1).squeeze(-1) > DS_LOAD_N).float()
   both_robot = (loaded.sum(dim=-1) > 1.5).float()
 
-  # Comparaison de FRACTIONS sur une fenetre glissante, pas d'instants. Mesure du
-  # 2026-09-19 : le robot est en double appui 41 % du temps contre 33 % pour la
-  # reference, mais seules 46 % des phases coincident -- le terme instantane
-  # notait donc un dephasage, pas un defaut d'appui.
-  # Cible = fraction MESUREE sur le log BWC en marche avant (27.7 %, forces avec
-  # hysterese). La geometrie des semelles donnait 58 % -- un pied peut etre a 2 cm
-  # du sol sans rien porter -- donc une cible inatteignable, que la politique a
-  # laissee tomber : le terme baissait depuis son introduction.
+  # Shares over a sliding window, not instants, which would score the phase. Target: the
+  # BWC's measured share, by force.
   both_ref = torch.full_like(both_ref, DS_TARGET)
   a = env.step_dt / DS_WINDOW
   for key, val in (("_ds_ref", both_ref * moving), ("_ds_robot", both_robot * moving),
@@ -442,9 +324,9 @@ def _double_support_match(
   return moving * torch.exp(-((err / DS_STD) ** 2))
 
 
-DS_TARGET = 0.277  # fraction de double appui du BWC en marche avant (log, forces)
-DS_LOAD_N = 30.0   # au-dela, le pied PORTE ; en-deca il effleure
-DS_WINDOW = 2.0   # s, une foulee environ
+DS_TARGET = 0.277  # the BWC's share of double support, forward walk, by force
+DS_LOAD_N = 30.0   # above, the foot carries
+DS_WINDOW = 2.0   # s, about one stride
 DS_STD = 0.10     # 10 points de fraction
 
 _SLIP_LEVER = 0.1  # m, half a foot: turns foot yaw rate into a rim speed
@@ -1078,29 +960,10 @@ def _filtered_velocity_command(env, command_name: str, tau: float) -> "torch.Ten
 
 
 def _reference_velocity_command(env, command_name: str) -> "torch.Tensor":
-  """La DIRECTION du mouvement, pas sa vitesse : signe(vx), signe(vy), signe(wz).
+  """The direction of the reference's motion: sign(vx), sign(vy), sign(wz).
 
-  La version precedente renvoyait la vitesse instantanee de la reference. Elle
-  DECRIVAIT donc ce que le robot faisait deja, au lieu de le lui commander : la
-  politique n'avait aucune raison d'apprendre le lien de causalite, et mesure du
-  2026-09-15, elle ne l'a pas appris -- depart debout, consigne 0.15 m/s pendant
-  15 s, 0.099 m parcourus au lieu de 2.25. Voir la memoire
-  rhps1-tracking-policy-ignores-command.
-
-  En signe, la commande cesse d'etre redondante avec l'etat : le robot ne peut
-  pas deviner dans sa proprioception s'il doit partir en +y ou en -x. Et le zero
-  -- les 14 s debout au debut du log BWC -- donne l'immobilite a consigne nulle.
-
-  Calculee sur le DEPLACEMENT NET sur 4 s, pas sur la vitesse lissee. Lisser une
-  vitesse ne donne pas une direction de marche : le bassin oscille lateralement a
-  chaque pas et la marche de cote du BWC alterne gauche-droite, donc la moyenne
-  s'annule. Mesure du 2026-09-15 sur une fenetre de 2 s : le segment avant
-  ressortait [1,1,0] et le lateral [0,0,0]. A 4 s les quatre modes sortent
-  correctement ; 6 s redonne [1,1,0] sur l'avant.
-
-  Un axe est retenu s'il porte au moins la MOITIE du mouvement (dominance), avec
-  un plancher de 3 cm pour ne pas qualifier du bruit.
-  """
+  Not its speed, which only describes what the robot already does: the policy never learnt to
+  obey it."""
   cmd = env.command_manager.get_term(command_name)
   if not hasattr(cmd, "_dir_cmd"):
     from mjlab.utils.lab_api.math import matrix_from_quat
@@ -1111,7 +974,7 @@ def _reference_velocity_command(env, command_name: str) -> "torch.Tensor":
     yaw = torch.atan2(rot[:, 1, 0], rot[:, 0, 0])
     T = pos.shape[0]
     fdt = env.step_dt / getattr(cmd, "_stride", 1)  # one clip frame (RHPS1_MOTION_REALTIME), s
-    W = int(4.0 / fdt)  # 4 s : voir le docstring
+    W = int(4.0 / fdt)  # 4 s
     # Window kept inside each frame's own clip (several clips per file).
     t = torch.arange(T, device=pos.device)
     cs, ce = cmd.motion.clip_start.to(pos.device), cmd.motion.clip_end.to(pos.device)
@@ -1123,13 +986,9 @@ def _reference_velocity_command(env, command_name: str) -> "torch.Tensor":
     dy = -d[:, 0] * sn + d[:, 1] * c
     dw = yaw[i1] - yaw[i0]
     dw = torch.atan2(torch.sin(dw), torch.cos(dw))
-    # DOMINANCE, pas seuil absolu. Avec un seuil absolu de 3 cm, marcher droit a
-    # 0.17 m/s pendant 4 s (68 cm) suffit a activer l'axe lateral des 4 % de
-    # derive : les segments de marche avant ressortaient en [1,0,-1] ou [1,1,-1]
-    # et la marche avant ne pesait que 6.6 % des trames. Un axe n'est retenu que
-    # s'il porte au moins la moitie du mouvement -- mesure du 2026-09-15 : modes
-    # purs 68.5 % -> 95.0 %, marche avant 6.6 % -> 28.1 %.
-    R = 0.3  # bras de levier pour comparer une rotation a une translation
+    # An axis counts only if it carries at least half of the motion: with a fixed
+    # threshold, the drift of a straight walk reads as a side step.
+    R = 0.3  # lever arm (m) to compare a turn with a translation
     mag = torch.stack([dx.abs(), dy.abs(), (dw * R).abs()], dim=1)
     actif = (mag > 0.5 * mag.max(dim=1, keepdim=True).values) & (mag > 0.03)
     cmd._dir_cmd = (
@@ -1183,23 +1042,13 @@ def rhps1_flat_tracking_env_cfg(
   cadence_term: float = 0.0,
   standing_start: float = 0.0,
 ) -> ManagerBasedRlEnvCfg:
-  """randomize=False : la PHASE 1, copier la trajectoire et rien d'autre.
-
-  Poussees, friction variable, biais d'encodeur et decalage de masse ajoutent du
-  bruit au signal d'imitation avant qu'il ne soit etabli. On copie d'abord, on
-  robustifie ensuite -- la randomisation revient en phase 3, quand on cherche la
-  robustesse et non plus la fidelite.
-
-  La perturbation d'etat initial (pose_range / velocity_range du MotionCommand)
-  est reduite mais PAS supprimee : elle sert a l'echantillonnage adaptatif des
-  instants de depart, qui est ce qui fera travailler les transitions.
-  """
+  """randomize=False: imitation alone. The disturbance of the start is reduced, never
+  removed: the sampling of the start instants needs it."""
   cfg = make_tracking_env_cfg()
 
   cfg.scene.entities = {"robot": get_rhps1_robot_cfg()}
 
-  # 200 Hz, comme la tache velocity et comme le deploiement. Le defaut de la
-  # tache tracking est 0.005 x 4 = 50 Hz.
+  # 200 Hz policy unless RHPS1_DECIMATION says otherwise.
   cfg.sim.mujoco.timestep = float(os.environ.get("RHPS1_PHYS_DT", "0.0025"))  # dt studies only (mc_mujoco: 1 ms)
   # RHPS1_SOLVER="5,10": iterations and line-search iterations of the contact solver, 10 and 20 by default. Same falls, vibration, landings and peaks
   # for slot 32 and pn4 from 50,50 down to 3,8 (scripts/wm/gait_solver.sh, scripts/learn/leak_test.py with LT_ITER).
@@ -1209,9 +1058,7 @@ def rhps1_flat_tracking_env_cfg(
   # between inferences (policy_step_size 0.02), as the substeps do here.
   cfg.decimation = int(os.environ.get("RHPS1_DECIMATION", "2"))
 
-  # Meme budget de contacts que la tache velocity : les sept capteurs de
-  # proximite ajoutent leurs paires, et le defaut deborde des la mise en donnees
-  # ("nconmax overflow, must be >= 53").
+  # The seven proximity sensors add their pairs: the default budget overflows.
   cfg.sim.nconmax = 96
 
   prox = tuple(_proximity_sensor(n, a, b) for n, a, b, _ in _PROXIMITY)
@@ -1227,8 +1074,7 @@ def rhps1_flat_tracking_env_cfg(
     ),
   ) + prox
 
-  # Capteur pied-sol : absent de la tache tracking, repris tel quel de la tache
-  # velocity. Il ne sert qu'au terme de cadence ci-dessous.
+  # Foot-ground sensor, for the cadence term below.
   if cadence_term:
     cfg.scene.sensors = cfg.scene.sensors + (
       ContactSensorCfg(
@@ -1243,7 +1089,7 @@ def rhps1_flat_tracking_env_cfg(
         track_air_time=True,
       ),
     )
-    cfg.sim.nconmax = 128  # le capteur pied-sol ajoute ses paires
+    cfg.sim.nconmax = 128  # the foot-ground sensor adds its pairs
     cfg.rewards["contact_schedule"] = RewardTermCfg(
       func=_contact_schedule_match,
       weight=float(cadence_term),
@@ -1427,23 +1273,18 @@ def rhps1_flat_tracking_env_cfg(
       k: (float(_head) if k.startswith("HEAD_") else v)
       for k, v in joint_pos_action.scale.items()
     }
-  # Rate cost is on raw units. -1.0 made exploration noise alone cost ~-35/step
-  # and the policy learned to terminate early (run 2026-09-17_23-01-05). The
-  # base -0.1 keeps ideal BWC tracking at ~-0.005/step with the x10 scale.
+  # On raw units: at -1.0 the exploration noise alone cost 35 per step, and the policy
+  # learnt to end the episode early.
   cfg.rewards["action_rate_l2"].weight = float(os.environ.get("RHPS1_ACTION_RATE_W", "-0.1"))
-  # RHPS1_ACTION_ACC_W: a(t) - 2a(t-1) + a(t-2). The deployed teacher's targets alternate every policy step in swing
-  # (25 Hz, 1.2 deg at the hip, mc_mujoco 2026-11-30) and shake the leg at 4-9 Hz; this term weighs that 4x more
-  # than action_rate per unit and leaves smooth motion almost free. Default off.
+  # RHPS1_ACTION_ACC_W: a(t) - 2a(t-1) + a(t-2). Bills targets that alternate at every
+  # step 4x more than action_rate, and leaves smooth motion almost free.
   if float(os.environ.get("RHPS1_ACTION_ACC_W", "0")) != 0.0:
     from mjlab.envs.mdp.rewards import action_acc_l2
     cfg.rewards["action_acc_l2"] = RewardTermCfg(func=action_acc_l2, weight=float(os.environ["RHPS1_ACTION_ACC_W"]))
 
-  # Actuator latency, uniform in [0, max] ms, drawn per episode and per actuator
-  # group, held 20 s. The real robot lags the target by 30-35 ms more than the
-  # posture filter models; without it slot 4 oscillated on its first inference.
-  # RHPS1_VEL_LIMITS=robot: the speeds of the URDF mc_rtc loads on the robot (catkin rhps1_description), braked
-  # like the deployment QP (CBF, velPercent 0.95), in place of 8-10 rad/s. Knee 10 vs 5.98: the stairs teacher
-  # reached 6.5 rad/s in training and the QP cut it at 5.7 in mc_mujoco (tardis 2026-11-30). Default off.
+  # Actuator latency, uniform in [0, max] ms per episode and actuator group.
+  # RHPS1_VEL_LIMITS=robot: the joint speeds of the robot's URDF, braked as by its QP,
+  # in place of 8 to 10 rad/s (the knee's real limit is 5.98).
   if os.environ.get("RHPS1_VEL_LIMITS", "") == "robot":
     _vu = {"CROTCH_Y": 7.9, "CROTCH_R": 8.79, "CROTCH_P": 6.11, "KNEE_P": 5.98, "ANKLE_R": 11.1, "ANKLE_P": 6.53,
            "SHOULDER_P": 6.28, "SHOULDER_R": 7.54, "SHOULDER_Y": 7.53, "ELBOW_P": 6.28, "ELBOW_Y": 8.38,
@@ -1453,11 +1294,10 @@ def rhps1_flat_tracking_env_cfg(
     for _act in cfg.scene.entities["robot"].articulation.actuators:
       _act.velocity_limits = dict(_vu)
       _act.velocity_damper_vel_percent = 0.95
-  # RHPS1_LEG_TERRAIN="KNEE_P,ANKLE_R": these links' hulls also collide with the terrain (bit 1), as in mc_mujoco
-  # and on the robot; their self-collision (bit 2) is unchanged. They then touch the other foot's pads too. Only the
-  # pairs that happen on stairs (Léo 2026-11-30): a shin on a nosing, not the head or the arms. Default off.
-  # RHPS1_LEG_COLLISIONS=1: self-collision only between the legs, and between the wrists and the thighs. With the policy on the legs
-  # only the arms, trunk and head stay in their rest posture: 311 mesh pairs become 14, 5 ms less per policy step (speed.py).
+  # RHPS1_LEG_TERRAIN="KNEE_P,ANKLE_R": these links also collide with the terrain, as a
+  # shin on a nosing. RHPS1_LEG_COLLISIONS=1: self-collision only between the legs, and
+  # between the wrists and the thighs: 14 mesh pairs instead of 311, for a policy that
+  # drives the legs only.
   if os.environ.get("RHPS1_LEG_COLLISIONS", "0") == "1":
     import dataclasses as _dc
 
@@ -1493,13 +1333,10 @@ def rhps1_flat_tracking_env_cfg(
       _act.delay_update_period = 8000
       _act.delay_per_env_phase = False
 
-  # RHPS1_DRIVE="ANKLE_P,ANKLE_R,CROTCH_P,CROTCH_R" (1 for these four): the real Elmo
-  # cascade in place of the kinematic motor (FiniteDifferencePdActuatorCfg
-  # drive_damping). Joint-side c at neutral [N.m.s/rad] = Kt*KP[2]*counts*gear^2,
-  # KP[3] [/s], KI[2] [Hz]: RHPS1_drive_data (2026-08-03 export) and the Kaleido axis
-  # table (hip cylinders Drive07/08/12/13, ankles 09/10/14/15). RHPS1_DRIVE_SCALE
-  # scales c: the 0.97 Hz disarmed rocking measures 0.53x nominal on the ankles.
-  # Ankle KI[2] 0.02 Hz since 2026-10-29 (2.0 before).
+  # RHPS1_DRIVE: the real drive cascade in place of an ideal motor, per joint group. c
+  # at neutral [N.m.s/rad] = Kt*KP[2]*counts*gear^2, KP[3] [/s], KI[2] [Hz], from the
+  # drives' export of 2026-08-03; ankle KI 0.02 Hz since 2026-10-29. RHPS1_DRIVE_SCALE
+  # scales c (docs/simulation/plant.md).
   _DRIVE = {"ANKLE_P": (252.0, 60.0, 0.02), "ANKLE_R": (84.0, 60.0, 0.02),
             "CROTCH_P": (280.7, 30.0, 45.0), "CROTCH_R": (137.4, 30.0, 45.0),
             "CROTCH_Y": (33.7, 39.0, 45.0), "KNEE": (838.6, 50.0, 0.02)}
@@ -1542,9 +1379,8 @@ def rhps1_flat_tracking_env_cfg(
       # Stiff structure unless RHPS1_SERIES_K_<GROUP> says otherwise.
       if _act.series_stiffness_range is None:
         _act.series_stiffness_range = (5e4, 5e4)
-      # RHPS1_DRIVE_ARMATURE=1: the motors' reflected inertia, 2 x (JM + JS) x (dtheta_m/dq)^2
-      # at neutral (rotor + encoder), instead of the 1.0 the PD was tuned with. Hip values were
-      # 0.078 / 0.038 before 2026-11-11 (brake inertia read as the R2AA04005F rotor's).
+      # RHPS1_DRIVE_ARMATURE=1: the motors' reflected inertia, 2 x (JM + JS) x
+      # (dtheta_m/dq)^2 at neutral, instead of the 1.0 the PD was tuned with.
       if os.environ.get("RHPS1_DRIVE_ARMATURE") == "1":
         _act.armature = {"ANKLE_P": 0.0477, "ANKLE_R": 0.0159, "CROTCH_P": 0.4152, "CROTCH_R": 0.2034}[_g]
       if os.environ.get("RHPS1_DRIVE_ROTOR") == "1" and _dv == "cyl":  # CylinderDrive carries the rotors
@@ -1581,9 +1417,8 @@ def rhps1_flat_tracking_env_cfg(
       if _k in _at:
         _at[_k] = _srep(_at[_k], func=_with_deflection(_at[_k].func, _attr))
 
-  # RHPS1_LOWLEVEL_LAG=1: the real joints' low-pass (2026-10-15 logs, qOut -> qIn,
-  # each joint ~ first order + 8-16 ms). The delay above was sized as a pure delay
-  # standing in for both; with the low-pass on, its pure part is ~20 ms at most.
+  # RHPS1_LOWLEVEL_LAG=1: the real joints' low-pass (logs of 2026-10-15). With it, the
+  # pure delay above is 20 ms at most.
   if os.environ.get("RHPS1_LOWLEVEL_LAG", "0") == "1":
     _hz = {"CROTCH_Y": 5.75, "CROTCH_R": 4.9, "CROTCH_P": 4.75, "KNEE": 7.25,
            "ANKLE_P": 7.6, "ANKLE_R": 6.0, "CHEST": 6.4, "SHOULDER": 6.25,
@@ -1606,8 +1441,7 @@ def rhps1_flat_tracking_env_cfg(
 
   motion_cmd = cfg.commands["motion"]
   assert isinstance(motion_cmd, MotionCommandCfg)
-  # Le flottant comme ancre : c'est la pose que le CSV donne directement, donc
-  # aucune reconstruction intermediaire entre le log et la reference.
+  # The pelvis as anchor: the pose the reference file gives directly.
   motion_cmd.anchor_body_name = "BODY"
   motion_cmd.body_names = _TRACKED_BODIES
 
@@ -1623,34 +1457,9 @@ def rhps1_flat_tracking_env_cfg(
     "R_WRIST_Y_LINK",
   )
 
-  # TERME DEDIE AUX PIEDS. motion_body_pos moyenne les quatorze corps a poids
-  # egal, et le tronc et les bras -- faciles a suivre -- noient les pieds.
-  # Mesure sur model_5000 : error_body_pos 0.0205 (~2 cm), alors que l'ecart sur
-  # le seul pied vaut 2.5 cm (p90 1.05 cm contre 3.61 pour la reference). Les
-  # pieds SONT l'essentiel de l'erreur residuelle, et rien ne les distingue.
-  #
-  # std DIMENSIONNE SUR L'ERREUR MESUREE, pas au jugé. A 0.10 le terme rendait
-  # 1.8506 sur 2.0 -- sature a 93 %, donc sans gradient : un pied faux de 2.5 cm
-  # le satisfaisait a 94 %, et la politique n'avait plus rien a gagner. Le lever
-  # de pied a plafonne (p90 1.48 -> 1.66 cm en 1500 iterations) pendant que le
-  # reward global restait plat a 62.4.
-  #
-  # A 0.03, une erreur de 2.5 cm ne le satisfait plus qu'a 50 %. Le POIDS reste
-  # a 2.0 : dans un compromis a deux termes on resserre celui qui specifie, on
-  # ne surenchérit pas sur celui qui incite -- augmenter le poids ferait monter
-  # le maximum et enfoncerait encore la mediane, qui recule deja.
-  #
-  # NE PAS resserrer sous 0.03. Essaye a 0.015 le 2026-09-14, dimensionne sur
-  # l'erreur d'une politique DEJA bonne (0.43 cm en vol) : exp(-(e/0.015)^2)
-  # vaut zero des 3 cm, or la reference monte a 8.5 cm en vol. Cela cree une
-  # zone de gradient NUL sur toute la phase de vol -- un pied en retard n'a plus
-  # aucun signal pour remonter, tandis que l'appui rend toujours ~1. La
-  # politique a appris l'optimum correspondant : rester au sol. Mesure a
-  # l'iteration 2000 : pic par cycle 0.84 cm contre 7.96 a std 0.03, pour une
-  # reference a 8.52. Dimensionner sur l'erreur TRAVERSEE pendant
-  # l'apprentissage, pas sur l'erreur residuelle finale.
-  #
-  # Pilotable par RHPS1_FEET_STD.
+  # The feet on their own: motion_body_pos averages fourteen bodies and drowns them. The
+  # std must be the size of the measured error: at 0.10 the term was satisfied at 93 %
+  # and had no gradient left.
   cfg.rewards["motion_feet_pos"] = RewardTermCfg(
     func=tracking_mdp.motion_relative_body_position_error_exp,
     weight=2.0,
@@ -1661,10 +1470,9 @@ def rhps1_flat_tracking_env_cfg(
     },
   )
 
-  # RHPS1_FREE_ARMS=1: the arms leave the BWC (which holds them still) and swing
-  # against the legs; trunk and head stay tracked, the head is also steadied.
-  # Body terms keep their tracked-body list, so the critic input and the
-  # checkpoints are unchanged.
+  # RHPS1_FREE_ARMS=1: the arms leave the reference and swing against the legs; trunk
+  # and head stay tracked. The list of tracked bodies does not change, nor the critic's
+  # input.
   if os.environ.get("RHPS1_FREE_ARMS", "0") == "1":
     _arm = ("SHOULDER", "ELBOW", "WRIST")
     _kept = tuple(b for b in _TRACKED_BODIES if not any(t in b for t in _arm))
@@ -1684,11 +1492,8 @@ def rhps1_flat_tracking_env_cfg(
                "wrist_thigh_proximity"):
       if _k in cfg.rewards:
         cfg.rewards[_k].weight = _apw
-    # RHPS1_ARM_PROX_MARGIN (m): the penalty starts that far before the QP zone.
-    # S5 sat at 5.5 cm elbow-body in mjlab and 4.5 in mc_mujoco (QP braking
-    # 61-68 %). Capped by the BWC's own posture: shoulder-chest 2.17 cm (1 mm
-    # at most), wrist-thigh 0 (MuJoCo's hulls are already 1.5-2.7 cm wider).
-    # Detection reaches 2 * RHPS1_PROX_GAP, raise it to cover the margin.
+    # RHPS1_ARM_PROX_MARGIN (m): the penalty starts that far before the QP's zone,
+    # within the reference's own posture. Raise RHPS1_PROX_GAP to cover the margin.
     _am = float(os.environ.get("RHPS1_ARM_PROX_MARGIN", "0"))
     if _am > 0:
       for _k, _cap in (("arm_torso_proximity", _am), ("shoulder_body_proximity", _am),
@@ -1784,9 +1589,7 @@ def rhps1_flat_tracking_env_cfg(
               "tau": float(os.environ.get("RHPS1_YAW_MOM_TAU", "1.0"))},
     )
 
-  # RHPS1_FEET_HEIGHT_W: ankle HEIGHT tracking on its own. Slot 9 lifts 60-70 %
-  # of the BWC in every direction (yaw 3 cm against 5): motion_feet_pos is mostly
-  # fore-aft and lateral placement, see _feet_height_error_exp.
+  # RHPS1_FEET_HEIGHT_W: see _feet_height_error_exp.
   _fh = float(os.environ.get("RHPS1_FEET_HEIGHT_W", "0"))
   if _fh > 0:
     cfg.rewards["motion_feet_height"] = RewardTermCfg(
@@ -1799,28 +1602,9 @@ def rhps1_flat_tracking_env_cfg(
       },
     )
 
-  # NOYAUX RECALES SUR LES ERREURS MESUREES. Les valeurs heritees du G1 (std 0.3
-  # a 3.14) etaient trois a trente fois plus larges que nos erreurs residuelles :
-  # a l'iteration 19997, TOUS les termes de suivi rendaient 89 a 95 % de leur
-  # maximum pendant que le robot levait le pied trois fois moins que la
-  # reference. Le bareme etait satisfait par le comportement courant, donc sans
-  # gradient -- et c'est pour ca qu'aucun terme ajoute sur les pieds n'a marche :
-  # le troisieme a meme fait reculer p90 de 1.75 a 1.10 cm.
-  #
-  # Chaque std est choisi pour qu'une erreur EGALE A L'ERREUR MESUREE coute
-  # environ la moitie du terme :
-  #
-  #     terme                   std G1   erreur   valeur    std ici   valeur
-  #     motion_body_pos          0.30    0.0140    1.00       0.02     0.61
-  #     motion_body_ori          0.40    0.0689    0.97       0.09     0.56
-  #     motion_body_lin_vel      1.00    0.1015    0.99       0.15     0.63
-  #     motion_body_ang_vel      3.14    0.50      0.97       0.70     0.60
-  #     motion_global_root_ori   0.40    0.10      0.94       0.12     0.50
-  #     motion_global_root_pos   0.30    0.197     0.65       0.25     0.54
-  #
-  # motion_feet_height est RETIRE : ajoute une heure plus tot, il a fait reculer
-  # la regularite du lever au lieu de l'ameliorer. Le probleme n'etait pas un
-  # terme manquant.
+  # Kernels sized on the measured errors, so that an error equal to today's costs about
+  # half of the term. The G1's values were 3 to 30 times too wide: every term was
+  # already satisfied.
   for _name, _std in (
     ("motion_body_pos", 0.02),
     ("motion_body_ori", 0.09),
@@ -1833,11 +1617,8 @@ def rhps1_flat_tracking_env_cfg(
       os.environ.get("RHPS1_STD_" + _name.removeprefix("motion_").upper(), _std)
     )
 
-  # GROUPE "student" : ce que l'eleve verra, et uniquement ce qui est disponible
-  # au deploiement. On garde les cinq blocs proprioceptifs de l'experte et on
-  # remplace les trois blocs qui n'existent pas sur le robot -- command (les
-  # angles cibles de la reference), motion_anchor_pos_b et motion_anchor_ori_b --
-  # par la commande de vitesse a 3 dims.
+  # What the student sees: only what exists on the robot. The three reference inputs are
+  # replaced by the direction command.
   _student = {
     k: v
     for k, v in cfg.observations["actor"].terms.items()
@@ -1852,10 +1633,8 @@ def rhps1_flat_tracking_env_cfg(
 
   cfg.viewer.body_name = "BODY"
 
-  # Le RHPS1 n'a ni velocimetre ni gyro "imu_*" dans son XML -- ce sont des
-  # capteurs du G1 (g1.xml:303). On lit donc la vitesse du corps racine, ce qui
-  # est aussi plus proche du deploiement : mc_rtc reconstruit cette vitesse par
-  # l'observateur MCWaiko, il ne lit pas un velocimetre.
+  # RHPS1 has no velocimeter nor "imu_*" gyro in its XML: the root body's velocity is
+  # read, which Waiko estimates on the robot.
   for grp in ("actor", "critic"):
     terms = cfg.observations[grp].terms
     if "base_lin_vel" in terms:
@@ -1880,30 +1659,8 @@ def rhps1_flat_tracking_env_cfg(
       standing_start_prob=float(os.environ.get("RHPS1_STANDING_START", standing_start))
     )
 
-  # FILTRE DE LA TACHE DE POSTURE DU QP, modelise a l'entrainement.
-  #
-  # mc_rtc n'envoie pas la cible de la politique directement aux articulations :
-  # elle traverse la PostureTask du QP, un second ordre de raideur K.
-  #
-  # K = 1600, PAS le repli 0.2/(policy_step*timeStep) = 8000. Ce repli ne sert
-  # que si la cle est absente de la configuration GLOBALE, or
-  # mc_rtc_superbuild.yaml (robot reel) et mc_rtc_superbuild_mujoco.yaml portent
-  # tous deux `posture_stiffness: 1600`. Le retard vaut 1/sqrt(K) : 25 ms a 1600,
-  # 11.2 ms a 8000 -- j'ai modelise 8000 pendant toute la nuit du 2026-09-16,
-  # soit un facteur 2.2 sur la grandeur meme qui pose probleme.
-  #
-  # La tache de tracking laissait ce parametre a None, donc elle entrainait sur
-  # une reponse immediate.
-  #
-  # Mesure du 2026-09-16, MEME checkpoint, meme banc, seul le filtre change :
-  #     sans filtre   +1.69 m   20.7 deg   6.0 cm
-  #     K = 8000      -1.70 m   20.2 deg   5.9 cm
-  # Le filtre ne casse pas la demarche, il en INVERSE le sens : meme amplitude,
-  # meme lever, meme vitesse, propulsion de signe oppose. Sous mc_mujoco le QP
-  # refuse ensuite de reculer pour tenir l'equilibre, et le robot se fige -- ce
-  # qui explique l'ecart entrainement/deploiement signale le 2026-09-15.
-  #
-  # La policy 0, qui transfere, est entrainee avec ce filtre modelise.
+  # The posture task of the robot's QP between the policy and the joints: second order,
+  # stiffness K, lag 1/sqrt(K). K must be the one of the slot in the controller.
   from dataclasses import replace as _replace
 
   # Foot-ground friction 1.0 = mc_mujoco (MuJoCo default, no priority there).
@@ -1916,11 +1673,8 @@ def rhps1_flat_tracking_env_cfg(
     else c
     for c in _ent.collisions
   )
-  # RHPS1_FOOT_SOLREF="timeconst,dampratio": softer foot-ground contact. On the
-  # robot the pelvis tilts 0.5-2 deg during single support beyond what the
-  # encoders explain (IMU vs flat-foot kinematics, 2026-10-16), against 0.03-0.25
-  # in mc_mujoco: soles, foot rocking or hidden joint compliance. MuJoCo's
-  # default is 0.02 s.
+  # RHPS1_FOOT_SOLREF="timeconst,dampratio": softer foot-ground contact (MuJoCo's
+  # default is 0.02 s).
   _sr = os.environ.get("RHPS1_FOOT_SOLREF")
   if _sr:
     _srv = tuple(float(x) for x in _sr.split(","))
@@ -1945,9 +1699,7 @@ def rhps1_flat_tracking_env_cfg(
       for a in _art.actuators
     )
 
-  # RANDOMISATION du retard, plutot qu'une valeur fixe. Voir le docstring de
-  # _randomize_posture_stiffness : a K fixe la politique s'effondre vers
-  # l'immobilite, quel que soit le palier.
+  # RHPS1_POSTURE_K_LO/HI: K drawn per episode, see _randomize_posture_stiffness.
   _klo = float(os.environ.get("RHPS1_POSTURE_K_LO", "8000"))
   _khi = float(os.environ.get("RHPS1_POSTURE_K_HI", "200000"))
   if _khi > _klo:
@@ -1958,19 +1710,8 @@ def rhps1_flat_tracking_env_cfg(
       params={"k_range": (_klo, _khi)},
     )
 
-  # TERMINATIONS DE SUIVI DESSERREES pendant l'adaptation au filtre de posture.
-  #
-  # Mesure du 2026-09-16 : avec le filtre, les episodes meurent en 0.5 s par
-  # ee_body_pos (29.7) et anchor_pos (10.7), jamais par time_out (0.0) -- contre
-  # 0.11 / 0.11 / 2.47 sans filtre. Le filtre fait partir le robot en ARRIERE,
-  # donc il s'ecarte immediatement de la reference qui avance, et l'episode est
-  # coupe avant qu'il ait pu apprendre a retourner sa propulsion. Les quatre
-  # tentatives d'adaptation ont echoue pour cette raison, pas par difficulte.
-  #
-  # Desserrer laisse le temps de reconstruire la marche. A resserrer une fois la
-  # politique adaptee, sinon elle n'a plus de garde-fou sur la derive.
-  # With RHPS1_HOLD_POSTURE_NOISE the held stance is off the reference: no
-  # tracking termination while the policy's actions are ignored.
+  # Tracking terminations loosened while the policy adapts to the posture filter: the
+  # robot leaves the reference at once and the episode would end in 0.5 s.
   if os.environ.get("RHPS1_HOLD_POSTURE_NOISE"):
     from mjlab.tasks.tracking.config.rhps1 import hold_action as _ha
 
@@ -1986,17 +1727,9 @@ def rhps1_flat_tracking_env_cfg(
     if "anchor_ori" in cfg.terminations:
       cfg.terminations["anchor_ori"].params["threshold"] *= min(_term, 2.0)
 
-  # Format V3 : la disposition EXACTE de utils.cpp case 0, celle qui a du temps
-  # robot derriere elle. 126 dims = base_lin_vel[15], base_ang_vel[3],
-  # projected_gravity[3], joint_pos[30], joint_vel[30], actions[30],
-  # command[15] -- historique 5 sur la vitesse de base et la commande
-  # seulement. L'ordre des termes EST l'ordre d'ecriture du C++ : ne pas le
-  # reordonner sans reecrire le case.
-  #
-  # Le groupe "student" a 99 dims n'avait ni projected_gravity ni historique :
-  # herite de la tache tracking du G1, qui tire son orientation de
-  # motion_anchor_ori_b. L'eleve n'avait donc aucune perception de son
-  # inclinaison -- aucun format deploye n'etait dans ce cas.
+  # The inputs of the controller's obs_format 0, in its exact order: base_lin_vel[15],
+  # base_ang_vel[3], projected_gravity[3], joint_pos[30], joint_vel[30], actions[30],
+  # command[15]. Do not reorder without changing utils.cpp.
   if deploy_v3:
     _base = cfg.observations["student"].terms
     _v3: dict = {}
@@ -2057,9 +1790,8 @@ def rhps1_flat_tracking_env_cfg(
       terms=_v3, concatenate_terms=True, enable_corruption=not play
     )
 
-  # L'acteur n'observe plus que ce qui existe au deploiement. La critique garde
-  # ses 291 dims privilegiees : c'est l'actor-critic asymetrique habituel, et ca
-  # permet de repartir de la critique de l'experte telle quelle.
+  # Asymmetric actor-critic: the actor sees what the robot has, the critic keeps
+  # everything.
   if student_actor:
     cfg.observations["actor"] = cfg.observations["student"]
 
@@ -2131,9 +1863,8 @@ def rhps1_flat_tracking_env_cfg(
     cfg.events["foot_friction"].params["ranges"] = (_f[0], _f[1])
   if "com" in _rob:
     cfg.events["base_com"] = _rand_events["base_com"]
-    # The real robot stands with its CoM 1.3-2.2 cm behind the model's (sole sensors vs
-    # model CoM, three sessions, 2026-10-29/30) and weighs ~5 kg more (585-594 N on the
-    # sensors vs 540). The default chest range (x +-2.5 cm) moves the total CoM +-0.8 cm.
+    # RHPS1_COM_X_RANGE: the real robot stands with its centre of mass 1.3 to 2.2 cm
+    # behind the model's.
     _cx = os.environ.get("RHPS1_COM_X_RANGE")
     if _cx:
       _lo, _hi = (float(v) for v in _cx.split(","))
@@ -2170,21 +1901,16 @@ def rhps1_flat_tracking_env_cfg(
       func=_sample_obs_bias, mode="reset", params={"lin": _bl, "grav": _bg}
     )
   if "sway" in _rob:
-    # Continuous random pelvis torque. On the robot the body sways 2-3x more than
-    # in sim for the same policy (gravity-y std 0.029 vs 0.013, gyro 2-3x,
-    # 2026-10-16). Tested on slot 11 (2026-10-19): it raises sim sway but does not
-    # shorten the steps, so it is not what shortens them on the robot.
+    # Continuous random torque on the pelvis. More sway, but it does not explain the
+    # short steps of the robot.
     from mjlab.managers.event_manager import EventTermCfg as _SwEv
 
     _amp = tuple(float(x) for x in os.environ.get("RHPS1_SWAY_AMP", "20,20,10").split(","))
     cfg.events["sway_torque"] = _SwEv(func=_sway_torque, mode="step", params={
       "amp": _amp, "tau": float(os.environ.get("RHPS1_SWAY_TAU", "0.1"))})
   if "vel_ou" in _rob:
-    # Slowly varying velocity-estimate error. On the robot, turning in place,
-    # MCWaiko's forward velocity fluctuates 8x more than in mc_mujoco at the step
-    # rate (1-2 Hz: 0.092 vs 0.011 m/s, 2026-10-16 slot 11 log), most likely the
-    # stance foot pivoting under the leg odometry. A constant bias ("bias") is not
-    # that; slot 12, trained with it, still shrank its steps on the robot.
+    # Slowly varying error of the speed estimate: on the robot, turning in place,
+    # Waiko's forward speed moves 8x more than in simulation.
     from dataclasses import replace as _orep
 
     from mjlab.managers.event_manager import EventTermCfg as _OEv
