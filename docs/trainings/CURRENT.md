@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-25_06-03-34
+# rhps1/stairs: 2026-12-25_08-50-22
 
-**Status: finished at iteration 6000 (launched 2026-12-25 06:03, ended 2026-12-25 08:48)**
+**Status: running, launched 2026-12-25 08:50**
 
 - Starts from: scratch
 - Iterations: 0 → 6001, 4096 robots in parallel
-- Code: `e3565f08`, recipe: `pr1s`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 14 % | 271.2 |
-| 2000 | — | — | — | — | 2 % | 84.2 |
-| 3000 | — | — | — | — | 2 % | 440.0 |
-| 4000 | — | — | — | — | 4 % | 460.8 |
-| 5000 | — | — | — | — | 4 % | 490.8 |
-| 6000 | — | — | — | — | 4 % | 506.3 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `ec622b68`, recipe: `pr1`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,21 +30,50 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pr1s: pr1 where every sample is also learnt mirrored left-right, by the policy and by the critic (scripts/learn/mirror_check.sh: exact on geometry), in
-place of the penalty on the policy's asymmetry. Twice the data at no simulation cost. To show against pr1: the same quality sooner, no limp.
-Builds on recipe `pr1`.
+pr1: walking from scratch in ONE run, instead of nine stages (cz0g to cz9) resumed by hand over 29 000 iterations. Same final rewards as cz9
+(slot 32), on the corrected plant at 5 ms, with pq1's learner. One progress from 0 to 1 brings them in: up while 60 % of the episodes
+reach their end and half the commanded speed is followed, down when falls come back. Order of the cz stages: landing, smoothness, posture and stops,
+upright trunk, pushes. Robot's own chest load and centre of mass from the start. 10 instants of history on every body sensor, Waiko kept (Léo 2026-12-24).
+Builds on recipe `pq1`.
 
 | Recipe setting | Value |
 |---|---|
-| SYM_AUG | 1 |
+| FULL_HISTORY | 10 |
+| AUTO_IT | 3000 |
+| AUTO_UP | 0.6 |
+| AUTO_DOWN | 0.45 |
+| CHEST_MASS_ADD | 3,6 |
+| COM_X_RANGE | -0.049,-0.025 |
+| WSCHED |  |
+| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 |
+| AUTO_STD | 1.0,0.6:0.1:0.4 |
+| TRUNK_DEAD | 4 |
+| W_TRUNK | -1200 |
+| IMP_WIN | 0.15 |
+| IMP_FMAX | 735 |
+| W_IMP | -30 |
+| LEG_VIB_W | -30 |
+| LEG_VIB_RAMP | 0 |
+| TORSO_VIB_RAMP | 0 |
+| TGT_VIB_START | 0 |
+| TGT_VIB_RAMP | 0 |
+| VEL_LIMITS | robot |
+| LEG_COLLISIONS | 1 |
+| ACTION_DELAY_MIN_MS | 5 |
+| ACTION_DELAY_MS | 25 |
+| REWARD_FLOOR | -100 |
+| SOLVER | 5,10 |
+| LAND_SHAPE | log |
+| LAND_CAP | 20 |
+| W_TD | -8 |
 
-<details><summary>Differences from the previous run (`2026-12-25_03-33-38`): 3</summary>
+<details><summary>Differences from the previous run (`2026-12-25_06-03-34`): 3</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| LR_KL | 0.012,1e-4,1e-3 | — |
-| SYM_AUG | — | 1 |
-| agent.algorithm.symmetry_cfg.use_data_augmentation | False | True |
+| SYM_AUG | 1 | — |
+| agent.algorithm.symmetry_cfg.use_data_augmentation | True | False |
+| agent.seed | 7 | 8 |
 
 </details>
 
@@ -176,11 +192,10 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 
 <details><summary>All settings</summary>
 
-Learning: gamma 0.99, lambda 0.95, entropy 0.002, seed 7, 10 s episodes.
+Learning: gamma 0.99, lambda 0.95, entropy 0.002, seed 8, 10 s episodes.
 - the critic also sees the tilt, the feet, the reward timers and the hidden joint deflections
 - no clip on the critic's correction
 - the policy acts on the twelve leg joints; arms, trunk and head keep their rest posture
-- every sample is also learnt mirrored left-right
 - the policy sees the last 10 instants (0.2 s) of every body sensor
 - running reward never below -100 per second, the fall cost apart
 
@@ -383,7 +398,6 @@ RHPS1_STAND_SEGMENTS=1
 RHPS1_STEP_TARGET=0.03
 RHPS1_SWINGBONUS_H=0.05
 RHPS1_SWT_TARGET=0.05
-RHPS1_SYM_AUG=1
 RHPS1_TGT_VIB_HZ=4,20
 RHPS1_TGT_VIB_RAMP=0
 RHPS1_TGT_VIB_START=0
@@ -455,7 +469,7 @@ agent.algorithm.schedule: fixed
 agent.algorithm.share_cnn_encoders: False
 agent.algorithm.symmetry_cfg.data_augmentation_func: mjlab.tasks.tracking.config.rhps1.rl_ext:rhps1_tracking_mirror
 agent.algorithm.symmetry_cfg.mirror_loss_coeff: 1.0
-agent.algorithm.symmetry_cfg.use_data_augmentation: True
+agent.algorithm.symmetry_cfg.use_data_augmentation: False
 agent.algorithm.symmetry_cfg.use_mirror_loss: True
 agent.algorithm.use_clipped_value_loss: False
 agent.algorithm.value_loss_coef: 1.0
@@ -474,7 +488,7 @@ agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
 agent.save_interval: 250
-agent.seed: 7
+agent.seed: 8
 agent.upload_model: True
 agent.wandb_project: mjlab
 agent.wandb_tags: []
