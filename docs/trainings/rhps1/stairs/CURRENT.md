@@ -1,19 +1,10 @@
-# rhps1/stairs: 2026-12-24_13-37-43
+# rhps1/stairs: 2026-12-24_15-14-06
 
-**Status: running, iteration 2000, launched 2026-12-24 13:37**
+**Status: running, launched 2026-12-24 15:14**
 
 - Starts from: scratch
-- Iterations: 0 → 3501, 4096 robots in parallel
-- Code: `2f35e28a`, recipe: `pn6`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 47 % | 320.4 |
-| 2000 | — | — | — | — | 35 % | 486.5 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Iterations: 0 → 1501, 4096 robots in parallel
+- Code: `5bbd8204`, recipe: `pq1`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -39,23 +30,29 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pn6: pn4 (corrected plant, real hips, 5 ms physics) with 10 instants (0.2 s at 50 Hz) of every proprioceptive term and without the base speed (zeros in
-the actor, true speed kept for the critic). Léo 2026-12-24: a classic history, Waiko outside the network and only for the vision. pn3 had no base speed
-and no history: 0 falls of 3 in mc_mujoco without pushes, 6 of 6 with. 10 instants because the joints follow their target after 80 to 95 ms.
+pq1: pn4 with a better learner, same robot, task, rewards and policy inputs. (1) The critic reads the tilt, the feet, the reward timers and the
+hidden joint deflections: it was blind to the tilt. (2) No 0.2 clip on its correction: 92 % of the samples were past it. (3) The policy acts on the
+twelve leg joints only: the other eighteen barely move and their noise had grown to std 2. To show: pn4's reward and falls in far fewer iterations.
 Builds on recipe `pn4`.
 
 | Recipe setting | Value |
 |---|---|
-| FULL_HISTORY | 10 |
-| NO_LINVEL | 1 |
+| CRITIC_STATE | 1 |
+| VALUE_CLIP | 0 |
+| LEGS_ONLY | 1 |
 
-<details><summary>Differences from the previous run (`2026-12-24_11-20-20`): 3</summary>
+<details><summary>Differences from the previous run (`2026-12-24_13-37-43`): 8</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| FULL_HISTORY | — | 10 |
-| NO_LINVEL | — | 1 |
-| POSTURE_DIRECT | 0.02 | — |
+| CRITIC_STATE | — | 1 |
+| FULL_HISTORY | 10 | — |
+| LEGS_ONLY | — | 1 |
+| NO_LINVEL | 1 | — |
+| VALUE_CLIP | — | 0 |
+| agent.actor.distribution_cfg.class_name | GaussianDistribution | mjlab.tasks.tracking.config.rhps1.learner:LegsGaussian |
+| agent.algorithm.use_clipped_value_loss | True | False |
+| agent.max_iterations | 3501 | 1501 |
 
 </details>
 
@@ -187,6 +184,7 @@ RHPS1_BOUND=10
 RHPS1_BOUND_W=1e-2
 RHPS1_CLEAN_LABELS=1
 RHPS1_CMD_TAU=0.3
+RHPS1_CRITIC_STATE=1
 RHPS1_CYL_LIMITS=1
 RHPS1_DECIMATION=4
 RHPS1_DESCENT_LIMIT=0.12
@@ -199,11 +197,11 @@ RHPS1_FEET_HEIGHT_STD=0.015
 RHPS1_FEET_HEIGHT_W=5
 RHPS1_FOOT_FRICTION=1.0
 RHPS1_FRICTION_RANGE=0.3,1.2
-RHPS1_FULL_HISTORY=10
 RHPS1_FUSE_ACT=1
 RHPS1_HEADING_W=1
 RHPS1_HOLD_LAST_ACTION=1
 RHPS1_KL_CLIP=10
+RHPS1_LEGS_ONLY=1
 RHPS1_LEG_VIB_RAMP=24000
 RHPS1_LEG_VIB_RAMP_OFF=24000
 RHPS1_LEG_VIB_W=-15
@@ -211,7 +209,6 @@ RHPS1_LINK_ARMATURE=0.03
 RHPS1_LOWLEVEL_LAG=1
 RHPS1_MIRROR=1
 RHPS1_NOSLIP_W=3
-RHPS1_NO_LINVEL=1
 RHPS1_PHYS_DT=0.005
 RHPS1_POSTURE_K=1000
 RHPS1_POSTURE_K_HI=0
@@ -366,6 +363,7 @@ RHPS1_TGT_VIB_START=1000000000
 RHPS1_TGT_VIB_W=12
 RHPS1_TORSO_VIB_RAMP=12000
 RHPS1_TORSO_VIB_W=-20
+RHPS1_VALUE_CLIP=0
 RHPS1_WAIKO=1
 RHPS1_W_CLOCK=2.0
 RHPS1_W_DESCENT=-4.0
@@ -405,7 +403,7 @@ actions.joint_pos.transmission_type: TransmissionType.JOINT
 actions.joint_pos.use_default_offset: True
 agent.actor.activation: elu
 agent.actor.class_name: mjlab.tasks.tracking.config.rhps1.scan_encoder:ScanEncoderMLPModel
-agent.actor.distribution_cfg.class_name: GaussianDistribution
+agent.actor.distribution_cfg.class_name: mjlab.tasks.tracking.config.rhps1.learner:LegsGaussian
 agent.actor.distribution_cfg.init_std: 1.0
 agent.actor.distribution_cfg.std_type: scalar
 agent.actor.hidden_dims: [512, 256, 128]
@@ -430,7 +428,7 @@ agent.algorithm.symmetry_cfg.data_augmentation_func: mjlab.tasks.tracking.config
 agent.algorithm.symmetry_cfg.mirror_loss_coeff: 1.0
 agent.algorithm.symmetry_cfg.use_data_augmentation: False
 agent.algorithm.symmetry_cfg.use_mirror_loss: True
-agent.algorithm.use_clipped_value_loss: True
+agent.algorithm.use_clipped_value_loss: False
 agent.algorithm.value_loss_coef: 1.0
 agent.class_name: OnPolicyRunner
 agent.clip_actions: 12.0
@@ -442,7 +440,7 @@ agent.critic.rnn_hidden_dim: 256
 agent.critic.rnn_num_layers: 1
 agent.experiment_name: rhps1_tracking
 agent.logger: wandb
-agent.max_iterations: 3501
+agent.max_iterations: 1501
 agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
