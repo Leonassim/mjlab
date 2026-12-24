@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -722,6 +723,10 @@ class Entity:
         self._actuators, self._custom_actuators, nworld, device)
     if fd_fusion.compile_enabled():
       fd_fusion.compile_computes(self._custom_actuators)
+    from mjlab.actuator import fd_warp
+
+    # RHPS1_WARP_ACT=1: the same motors as three GPU kernels per physics step.
+    self._warp_motors = fd_warp.take_over(self, self._custom_actuators, mj_model, data, device)
 
     # Root state.
     default_root_state = self._build_default_root_state(nworld, device)
@@ -1369,9 +1374,16 @@ class Entity:
   def _apply_actuator_controls(self, env_ids: torch.Tensor | None = None) -> None:
     self._builtin_group.apply_controls(self._data, env_ids)
     self._fused_actuator_group.apply_controls(self._data, env_ids)
+    if self._warp_motors is not None:
+      self._warp_motors.step(env_ids)
+      return
     rows = slice(None) if env_ids is None else env_ids
-    for act in self._custom_actuators:
-      command = act.get_command(self._data)
-      command.reset_env_ids = env_ids
-      command = act.apply_delay(command)
-      self._data.write_ctrl(act.compute(command)[rows], act.ctrl_ids, env_ids)
+    from mjlab.actuator import fd_fusion
+
+    guard = contextlib.nullcontext() if env_ids is None else fd_fusion.only_rows(self, self._custom_actuators, env_ids)
+    with guard:
+      for act in self._custom_actuators:
+        command = act.get_command(self._data)
+        command.reset_env_ids = env_ids
+        command = act.apply_delay(command)
+        self._data.write_ctrl(act.compute(command)[rows], act.ctrl_ids, env_ids)

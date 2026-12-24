@@ -15,6 +15,7 @@ Enabled by RHPS1_FUSE_ACT=1 (mjlab.entity.entity).
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import os
 
@@ -131,6 +132,33 @@ class GroupedDelay:
     if lags.ndim:
       lags = lags[:, None].expand(-1, self.g).reshape(-1)
     self.buf.set_lags(lags, rows)
+
+
+_ADVANCED = ("_posture_q", "_posture_qd", "_lag_q", "_lag_qd", "_drive_qm", "_drive_int", "_drive_v", "_last_position_target",
+             "_filtered_position_target", "_desired_velocity_target", "_elapsed_since_target_update", "_initialized",
+             "_executed_position_target", "_raw_torque_peak", "_raw_torque_peak_kp", "_raw_torque_peak_kd")
+
+
+@contextlib.contextmanager
+def only_rows(entity, custom: list, env_ids: torch.Tensor):
+  """After a reset the controls are computed once for the robots reset. compute() works on every robot and advances its motor state, so the
+  others' state is put back: until 2026-12-24 one reset moved the motors of all robots by one physics step (12 to 50 % too fast in training)."""
+  acts = [a for a in custom if isinstance(a, FiniteDifferencePdActuator)]
+  own = [(a, k) for a in acts for k in _ADVANCED if isinstance(getattr(a, k, None), torch.Tensor)]
+  own += [(entity, k) for k in ("_rhps1_deflection", "_rhps1_deflection_rate") if hasattr(entity, k)]
+  cyl = getattr(entity, "_rhps1_cyl", None)
+  own += [(cyl, k) for k in ("qm", "integral", "v")] if cyl is not None else []
+  old = [getattr(o, k).clone() for o, k in own]
+  yield
+  for (o, k), v in zip(own, old):
+    new = getattr(o, k)
+    row = torch.zeros(new.shape[0], *[1] * (new.ndim - 1), dtype=torch.bool, device=new.device)
+    row[env_ids] = True
+    new = torch.where(row, new, v)
+    if o is entity:
+      getattr(o, k)[:] = new  # shared with the observations
+    else:
+      setattr(o, k, new)
 
 
 def _per_target(vals: list, sizes: list[int], device: str):
