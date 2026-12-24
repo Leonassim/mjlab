@@ -1,10 +1,10 @@
 # What was tried on RHPS1, and what came out
 
-Newest first. "Slot" is the number of a policy in the controller. Slot numbers before 2026-10-20 were changed that day; the current ones are used here.
+Newest first. "Slot" is the number a policy had in the controller between 2026-10-20 and 2026-12-24.
 
 ## Walking and climbing on the robot
 
-Slot numbers in this repository are the old ones. Since 2026-12-24 the controller keeps three policies: 0 = imitation (old 18), 1 = RL from scratch (old 32), 2 = vision (old 23). The others and how to get one back: `docs/slots.md` of rl_controller.
+Since 2026-12-24 the controller keeps three policies: 0 = imitation (old 18), 1 = RL from scratch (old 32), 2 = vision (old 23). This repository uses the old numbers. The other policies and how to get one back: `docs/slots.md` of rl_controller.
 
 | Date | Policy | Result on the robot |
 |---|---|---|
