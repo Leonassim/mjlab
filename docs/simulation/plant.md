@@ -8,8 +8,8 @@ Checked on real robot logs, 2026-12-23. "On" means used by the recipes from `pn1
 |---|---|---|---|---|
 | Policy | 50 Hz, target held between two inferences | same (8 physics steps of 2.5 ms) | controller yaml | on |
 | Posture task | critically damped filter, K 1000, 63 ms of lag | same equation; the direct mode (20 ms) is an option | controller, checked to 0.15 deg on 10 of 12 leg joints | on |
-| QP limits | joint range, speed, self-collision | range and speed only | rl_controller | hip roll differs by about 0.9 deg |
-| Command delay | about 10 ms | 0 to 20 ms, random | replay of real logs | on |
+| QP limits | joint range, speed, self-collision | speed, since pr1 (`RHPS1_VEL_LIMITS=robot`); nothing before | rl_controller | slot 32 never meets them (knee 2.5 of 5.7 rad/s, hips moved by less than 0.1 deg); young gaits do |
+| Command delay | about 10 ms, plus one controller tick | 5 to 25 ms since pr1, 0 to 20 before, drawn per episode | slot 32's walk, `scripts/wm/gait_delay.sh` | on |
 | Hip and ankle cylinders | two motors per joint pair, closed linkage | exact geometry, two motors | RHPS1.in.conf, verified on 6 lengths | on |
 | Drive loops | P position + series PI speed | same gains as the drives | export of 2026-08-03, ankle KI 0.02 since 2026-10-29 | on; real effect 0.53 x nominal (measured) |
 | Knee drive | same kind of loop | same | same export | on since pn1 |
@@ -34,6 +34,26 @@ Checked on real robot logs, 2026-12-23. "On" means used by the recipes from `pn1
 | Knee gives by | 0.8 deg | 1.2 deg | 0.8 deg |
 
 Normal walking, 0.5 s replayed on logs never used to fit anything (`scripts/wm/replay.py`): joints 0.2 deg, pelvis 1.3 deg, before and after.
+
+## A fault that touched every training until 2026-12-24
+
+Each time one simulated robot restarted, the motor state of **all** robots advanced by one extra physics step. With 4096 robots that is nearly every policy step, so
+policies learnt on motors that were too fast: 12 % with 8 physics steps per policy step (slot 32), 25 % with 4 (pn4, pn5, pn6), up to 50 % with 2 (the 200 Hz policies:
+slots 18 to 28, 30). Benches with a few dozen robots hardly showed it. Same policies, 64 robots, 20 s, correct motors against the ones they were trained on
+(`scripts/learn/leak.sh`): pn4 8 falls against 6, pn1 7 against 3, 8 to 14 % slower, slightly harder landings. A real gap, not the main cause of the falls.
+Fixed in both motor models; `tests` of the library and `scripts/learn/motor_check.sh` pass.
+
+## Which delay matches the robot
+
+Slot 32, 48 robots, 5 ms physics step, forward walk, same code as on its real log (`scripts/wm/gait_delay.sh`).
+
+| | Robot | 0-20 ms | 5-25 ms | 10-30 ms |
+|---|---:|---:|---:|---:|
+| Steps per second | 1.17 | 1.21 | 1.16 | 1.14 |
+| Leg vibration 2-6 Hz (deg/s) | 5.4 | 6.1 | 5.5 | 5.3 |
+| Lift (cm) | 8.1 | 8.3 | 8.1 | 7.8 |
+| Knee, hip, ankle stroke (deg) | 32.3, 16.3, 9.4 | 33.4, 16.1, 10.5 | 32.8, 16.0, 10.3 | 31.9, 15.8, 9.9 |
+| Lag target to encoder (ms) | 95 | 82 | 87 | 92 |
 
 ## Physics step
 
