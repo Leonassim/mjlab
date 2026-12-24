@@ -1481,8 +1481,10 @@ def rhps1_flat_tracking_env_cfg(
   _delay_ms = float(os.environ.get("RHPS1_ACTION_DELAY_MS", "0"))
   if _delay_ms > 0:
     _lag = int(round(_delay_ms / 1000.0 / cfg.sim.mujoco.timestep))
+    # RHPS1_ACTION_DELAY_MIN_MS: the shortest one. With 0-20 ms at 5 ms physics slot 32's joints follow 82-86 ms behind their target, 95 on the robot.
+    _lag0 = int(round(float(os.environ.get("RHPS1_ACTION_DELAY_MIN_MS", "0")) / 1000.0 / cfg.sim.mujoco.timestep))
     for _act in cfg.scene.entities["robot"].articulation.actuators:
-      _act.delay_min_lag = 0
+      _act.delay_min_lag = _lag0
       _act.delay_max_lag = _lag
       _act.delay_update_period = 8000
       _act.delay_per_env_phase = False

@@ -22,7 +22,7 @@ if [ -n "$RC" ] && [ -n "$T" ]; then  # the same policy in the training simulato
   R=logs/rsl_rl/rhps1_tracking/pdloc; mkdir -p $R; ln -sf "$(ls $CK/$T/model_*.pt | head -1)" $R/$T.pt
   for c in "2.5 0.0025 8" "5 0.005 4"; do set -- $c; GATE_ENV=$S/$RC.env THREADS=4 bash $S/probe.sh fielddiag.py pdloc $T.pt "mjlab_$1ms" -- LEVEL=0 SMOKE_N=96 SMOKE_T=20 SEED=3 RHPS1_STAIRS_SCAN_FIELD=0 RHPS1_STAIRS_SCAN_DX=0 \
     RHPS1_STAIRS_OBST_H=0.001,0.001 RHPS1_STAIRS_OBST_TILT_P=0 RHPS1_STAIRS_SAT_T0=0 RHPS1_STAIRS_OBST_SLOPE=0.02 RHPS1_SERIES_K_CROTCH_P=5800,8500 RHPS1_SERIES_K_CROTCH_R=5800,8500 \
-    RHPS1_SERIES_DAMP_CROTCH_P=0.05,0.10 RHPS1_SERIES_DAMP_CROTCH_R=0.05,0.10 RHPS1_PHYS_DT=$2 RHPS1_DECIMATION=$3 > "$O/mjlab_$1.out" 2>&1 & done; wait
+    RHPS1_SERIES_DAMP_CROTCH_P=0.05,0.10 RHPS1_SERIES_DAMP_CROTCH_R=0.05,0.10 RHPS1_PHYS_DT=$2 RHPS1_DECIMATION=$3 RHPS1_STAIRS_AUTO_P0=1 > "$O/mjlab_$1.out" 2>&1 & done; wait
   grep -hE -A1 "^FIELDDIAG" "$O"/mjlab_*.out | sed -E 's/ \| last second.*//; s/ \| fall times.*//' >> "$O/all.log"
 fi
 $PY "$V/summary.py" "$O/all.log"; grep -hE "^(QP|FEET|FALL|FIELDDIAG)|loaded sole|Error" "$O/all.log"; echo "details: $O/all.log"

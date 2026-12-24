@@ -83,6 +83,10 @@ def apply_critic(cfg) -> None:
   for k in _DROPPED:
     t.pop(k, None)
   t["critic_state"] = ObservationTermCfg(func=critic_state)
+  # The same terms as the actor's, computed, stored and shuffled a second time for a distillation that does not run here: with 10 instants of
+  # history that was 1345 of the 3163 numbers kept per sample.
+  if cfg.observations.get("student") is not None and set(cfg.observations["student"].terms) == set(cfg.observations["actor"].terms):
+    cfg.observations.pop("student")
 
 
 class _Masked(nn.Module):

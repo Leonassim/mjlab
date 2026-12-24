@@ -514,6 +514,16 @@ class WarpMotors:
     self.wdev = wp.get_device(device)
     self.capture = self.wdev.is_cuda and self.wdev.is_mempool_enabled
 
+  def posture_toward(self, end: tuple[float, float, float], share: float) -> None:
+    """RHPS1_POSTURE_END="K,damping ratio,largest acceleration": the posture filter moved from the recipe's own to this one, 0 to 1.
+    "5000,0.7071,200" is the controller's pass-through mode at 20 ms (no posture task): 20 ms of lag instead of 63 at K 1000."""
+    if not hasattr(self, "_posture0"):
+      self._posture0 = (self.t["posture_k"].clone(), self.m.zeta.numpy().copy(), self.m.acc_max.numpy().copy())
+    k0, z0, a0 = self._posture0
+    self.t["posture_k"][:] = k0 * (end[0] / k0) ** share
+    self.m.zeta.assign(z0 + (end[1] - z0) * share)
+    self.m.acc_max.assign(a0 if share < 1.0 else a0 * 0.0 + end[2])
+
   def _launch(self, head: int, partial: int) -> None:
     wp.launch(_delay, dim=(self.n, self.nj), inputs=[self.m, self.cmd, head, self.only_wp, partial], device=self.wdev)
     self._launch_motors(partial, self.ctrl)

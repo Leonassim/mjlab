@@ -2252,6 +2252,9 @@ def w_sched(env, env_ids: torch.Tensor) -> dict:
       for n in names:
         if n == "target_vibration":  # a cost inside the learner (rl_ext), which reads auto_share itself
           continue
+        if n == "posture_end":
+          st[n] = tuple(float(x) for x in os.environ["RHPS1_POSTURE_END"].split(","))
+          continue
         if n == "push_robot" and not any(n in v for v in env.event_manager.active_terms.values()):  # play/export: no pushes
           continue
         if n == "push_robot":
@@ -2267,7 +2270,11 @@ def w_sched(env, env_ids: torch.Tensor) -> dict:
     for n in names:
       if n not in st:
         continue
-      if n == "push_robot":
+      if n == "posture_end":
+        if getattr(env, "_posture_share", None) != r:
+          env.scene["robot"]._warp_motors.posture_toward(st[n], r)
+          env._posture_share = r
+      elif n == "push_robot":
         env.event_manager.get_term_cfg(n).params["velocity_range"] = {k: (v[0] * r, v[1] * r) for k, v in st[n].items()}
       else:
         env.reward_manager.get_term_cfg(n).weight = st[n] * r
