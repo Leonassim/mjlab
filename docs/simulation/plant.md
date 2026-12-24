@@ -64,6 +64,9 @@ robot = its forward walks of 2026-12-18. No fall at any step. What separates the
 | Sole speed at contact (m/s) | 0.14 | 0.10 | 0.10 | 0.11 |
 | Lag target to encoder (ms) | 95 | 89 | 86 | 82 |
 
+**mc_mujoco with the same corrections is as close to the robot** (slot 32, 10 ms of delay, hips at 7000, `scripts/verify/verify.sh`): no fall in 9 walks, leg vibration 5.1 deg/s, pelvis 3.5,
+contact 0.10 m/s, lift 8.0 cm; its landing peak is higher, 1.44 body weights against 1.19 on the robot.
+
 **Old and new policies keep their ranking** (`scripts/wm/dtall.sh`, 2 x 93 robots, 20 s, falls at 2.5 then 5 ms). Through the posture task: cz6 5, 4; pn1 6, 9; cz0g 31, 36. Direct mode:
 pd1 18, 22; pn2 27, 35. Together 87 then 106 of 930: 5 ms may be slightly harsher, within chance. wkvmr (made for the old plant) falls over 500 times at both.
 Direct mode with exploration noise, on the fragile pn2 only: 22 then 36 of 93.
