@@ -11,7 +11,7 @@ Checked on real robot logs, 2026-12-23. "On" means used by the recipes from `pn1
 | QP limits | joint range, speed, self-collision | speed, since pr1 (`RHPS1_VEL_LIMITS=robot`); nothing before | rl_controller | slot 32 never meets them (knee 2.5 of 5.7 rad/s, hips moved by less than 0.1 deg); young gaits do |
 | Command delay | about 10 ms, plus one controller tick | 5 to 25 ms since pr1, 0 to 20 before, drawn per episode | slot 32's walk, `scripts/wm/gait_delay.sh` | on |
 | Hip and ankle cylinders | two motors per joint pair, closed linkage | exact geometry, two motors | RHPS1.in.conf, verified on 6 lengths | on |
-| Drive loops | P position + series PI speed | same gains as the drives | export of 2026-08-03, ankle KI 0.02 since 2026-10-29 | on; real effect 0.53 x nominal (measured) |
+| Drive loops | P position + series PI speed | same gains as the drives | export of 2026-08-03, ankle KI 0.02 since 2026-10-29 | on; real effect 0.70 x nominal: the drive amps are peak, not rms (RHPS1_gains). 0.53, used so far, counted the cylinder lever twice |
 | Knee drive | same kind of loop | same | same export | on since pn1 |
 | Hip yaw drive | same kind of loop | motor follows its target | the full loop shook at rest in October | simplified on purpose |
 | Speed reference to the drives | multiplied by 0 today | option `RHPS1_VEL_FF` | IOB source | off, never tried on the robot |
@@ -54,6 +54,16 @@ Slot 32, 48 robots, 5 ms physics step, forward walk, same code as on its real lo
 | Lift (cm) | 8.1 | 8.3 | 8.1 | 7.8 |
 | Knee, hip, ankle stroke (deg) | 32.3, 16.3, 9.4 | 33.4, 16.1, 10.5 | 32.8, 16.0, 10.3 | 31.9, 15.8, 9.9 |
 | Lag target to encoder (ms) | 95 | 82 | 87 | 92 |
+
+## Strength of the drives
+
+Scale on the nominal gains and current limits of the hips, ankles and knees, replayed on logs never used to fit anything (`scripts/wm/drive_scale.sh`, 5 ms step).
+Trainings draw it between 0.35 and 0.8 until the recipes of 2026-12-25; 0.35 is not this robot. The landings (peak 641 to 666 N) do not tell the scales apart, nor do these logs 0.70 from 1.0.
+
+| Error after 0.5 s (deg) | 0.35 | 0.53 | 0.70 | 1.0 |
+|---|---:|---:|---:|---:|
+| Joints | 0.50 | 0.19 | 0.14 | 0.13 |
+| Pelvis roll and pitch | 1.87 | 1.44 | 1.39 | 1.33 |
 
 ## Physics step
 
