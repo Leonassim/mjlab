@@ -1348,6 +1348,12 @@ def rhps1_flat_tracking_env_cfg(
   # RHPS1_DRIVE_ROT="CROTCH_Y,KNEE": the rotary joints' own cascade, per joint, next to
   # RHPS1_DRIVE=cyl (hip yaw Drive02/04 KI 45 Hz, knee Drive03/05 KI 0.02 Hz).
   _drive_rot = tuple(g for g in os.environ.get("RHPS1_DRIVE_ROT", "").split(",") if g)
+  # RHPS1_DRIVE_GAINS_<CROTCH|ANKLE|KNEE|CROTCH_Y>="KP3,KI": candidate gains, CROTCH = roll and pitch (rhps1_cylinders.py reads the first two as well).
+  for _k in _DRIVE:
+    _n = _k if _k in ("KNEE", "CROTCH_Y") else _k.split("_")[0]
+    if _o := os.environ.get(f"RHPS1_DRIVE_GAINS_{_n}"):
+      assert _k in _drive_groups + _drive_rot, f"RHPS1_DRIVE_GAINS_{_n}: no drive simulated for {_k}"
+      _DRIVE[_k] = (_DRIVE[_k][0], *(float(x) for x in _o.split(",")))
   _link_arm = float(os.environ.get("RHPS1_LINK_ARMATURE", "0"))  # link side, with RHPS1_DRIVE_ROTOR=1
   for _act in cfg.scene.entities["robot"].articulation.actuators:
     _expr = " ".join(_act.target_names_expr)
@@ -1432,12 +1438,17 @@ def rhps1_flat_tracking_env_cfg(
       _act.lowlevel_lag_hz = 0.0 if any(g in _expr for g in _drive_groups + _drive_rot) else _f
       _act.lowlevel_lag_scale_range = _rng
 
-  # RHPS1_VEL_FF=1: the IOB's velocity offset carries the reference's speed (off on the robot, TransListenerEx x0).
-  if os.environ.get("RHPS1_VEL_FF", "0") == "1":
+  # RHPS1_VEL_FF: share of the reference's speed carried by the IOB's velocity offset (off on the robot, TransListenerEx x0). 1 = all of it on every joint, or "KNEE:0.98,ANKLE:1".
+  _vf = os.environ.get("RHPS1_VEL_FF", "0")
+  if _vf != "0":
+    _share = {k: float(v) for k, v in (x.split(":") for x in _vf.split(","))} if ":" in _vf else {"": float(_vf)}
     for _act in cfg.scene.entities["robot"].articulation.actuators:
       _expr = " ".join(_act.target_names_expr)
+      _sh = next((v for k, v in _share.items() if k in _expr), 0.0)
+      if _sh == 0.0:
+        continue
       _g = next((g for g in _drive_groups + _drive_rot if g in _expr), None)
-      _act.velocity_ff_lead = 1.0 / _DRIVE[_g][1] if _g else 1.0 / (2.0 * math.pi * _act.lowlevel_lag_hz)
+      _act.velocity_ff_lead = _sh / _DRIVE[_g][1] if _g else _sh / (2.0 * math.pi * _act.lowlevel_lag_hz)
 
   motion_cmd = cfg.commands["motion"]
   assert isinstance(motion_cmd, MotionCommandCfg)
