@@ -64,8 +64,9 @@ robot = its forward walks of 2026-12-18. No fall at any step. What separates the
 | Sole speed at contact (m/s) | 0.14 | 0.10 | 0.10 | 0.11 |
 | Lag target to encoder (ms) | 95 | 89 | 86 | 82 |
 
-**Direct mode** (`RHPS1_POSTURE_DIRECT`), robot's hips, falls of 93 robots in 20 s: a policy that holds falls the same (avgpda3500, 6 and 6 at 2.5 and 5 ms); a fragile one falls more at 5 ms
-(avgpnb3500, 14 and 21; 22 and 36 with exploration noise).
+**Old and new policies keep their ranking** (`scripts/wm/dtall.sh`, 2 x 93 robots, 20 s, falls at 2.5 then 5 ms). Through the posture task: cz6 5, 4; pn1 6, 9; cz0g 31, 36. Direct mode:
+pd1 18, 22; pn2 27, 35. Together 87 then 106 of 930: 5 ms may be slightly harsher, within chance. wkvmr (made for the old plant) falls over 500 times at both.
+Direct mode with exploration noise, on the fragile pn2 only: 22 then 36 of 93.
 
 The last line is the hip stiffness of cz0g and pn1 to pn3: they need 2.5 ms. Before the rotors moved to the motor side, 5 ms also distorted the landings
 (force rise 375 N).
