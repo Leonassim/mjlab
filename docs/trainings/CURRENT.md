@@ -1,10 +1,10 @@
-# rhps1/stairs: 2026-12-24_17-12-33
+# rhps1/stairs: 2026-12-24_17-25-21
 
-**Status: running, launched 2026-12-24 17:12**
+**Status: running, launched 2026-12-24 17:25**
 
 - Starts from: scratch
 - Iterations: 0 → 6001, 4096 robots in parallel
-- Code: `c2d8fce0`, recipe: `pr1`
+- Code: `d0de0ad5`, recipe: `pr1`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -61,10 +61,22 @@ Builds on recipe `pq1`.
 | LEG_COLLISIONS | 1 |
 | ACTION_DELAY_MIN_MS | 5 |
 | ACTION_DELAY_MS | 25 |
-| REWARD_FLOOR | -50 |
+| REWARD_FLOOR | -100 |
 | SOLVER | 5,10 |
+| LAND_SHAPE | log |
+| LAND_CAP | 20 |
+| W_TD | -8 |
 
-Differences from the previous run (`2026-12-24_16-14-11`): none.
+<details><summary>Differences from the previous run (`2026-12-24_17-12-33`): 4</summary>
+
+| Name | Before | Now |
+|---|---|---|
+| stairs_touchdown | -5.0 | -8.0 |
+| REWARD_FLOOR | -50 | -100 |
+| LAND_CAP | 3 | 20 |
+| LAND_SHAPE | lin | log |
+
+</details>
 
 ## Rewards (what to do)
 
@@ -114,9 +126,9 @@ Differences from the previous run (`2026-12-24_16-14-11`): none.
 | -10 | foot placed with more than half of the sole over the void | `stairs_foothold` | fixed |
 | -8 | joints faster than in the reference walk | `stairs_bwc_jvel` | fixed |
 | -8 | distance between the feet different from the default posture | `stairs_stance` | fixed |
+| -8 | foot landing too fast | `stairs_touchdown` | 0 to 100 % between 0 and 25 % of the progress |
 | -6 | motor torque close to the maximum | `stairs_trq` | fixed |
 | -6 | sole not flat under load | `stairs_soleflat` | 0 to 100 % between 35 and 60 % of the progress |
-| -5 | foot landing too fast | `stairs_touchdown` | 0 to 100 % between 0 and 25 % of the progress |
 | -5 | jerky pelvis speed | `stairs_vinst` | 0 to 100 % between 0 and 25 % of the progress |
 | -4 | ankle vibration | `ankle_vibration` | 0 to 100 % between 15 and 40 % of the progress |
 | -4 | pelvis moving up or down abruptly (hopping) | `stairs_vz` | 0 to 100 % between 0 and 25 % of the progress |
@@ -186,7 +198,7 @@ Learning: gamma 0.99, lambda 0.95, entropy 0.002, seed 7, 10 s episodes.
 - no clip on the critic's correction
 - the policy acts on the twelve leg joints; arms, trunk and head keep their rest posture
 - the policy sees the last 10 instants (0.2 s) of every body sensor
-- running reward never below -50 per second, the fall cost apart
+- running reward never below -100 per second, the fall cost apart
 
 ```
 MJLAB_MOTION_FILE=docs/bwc_motion_v3.npz
@@ -235,7 +247,7 @@ RHPS1_PHYS_DT=0.005
 RHPS1_POSTURE_K=1000
 RHPS1_POSTURE_K_HI=0
 RHPS1_PUSH_SCALE=0.2
-RHPS1_REWARD_FLOOR=-50
+RHPS1_REWARD_FLOOR=-100
 RHPS1_ROBUST=obs,bias,gains,friction,com,push
 RHPS1_ROLL_RATE_W=-120
 RHPS1_SCAN_ENC=128,32
@@ -287,10 +299,10 @@ RHPS1_STAIRS_IMP_FMAX=735
 RHPS1_STAIRS_IMP_WIN=0.15
 RHPS1_STAIRS_INIT_LEVEL=0
 RHPS1_STAIRS_LAND_AIR=0.03
-RHPS1_STAIRS_LAND_CAP=3
+RHPS1_STAIRS_LAND_CAP=20
 RHPS1_STAIRS_LAND_RAMP=144000
 RHPS1_STAIRS_LAND_RAMP_OFF=0
-RHPS1_STAIRS_LAND_SHAPE=lin
+RHPS1_STAIRS_LAND_SHAPE=log
 RHPS1_STAIRS_LVL_MAX=6
 RHPS1_STAIRS_MID_DESC_P=0.5
 RHPS1_STAIRS_MODE_FIXED=1
@@ -375,7 +387,7 @@ RHPS1_STAIRS_W_STOP=10
 RHPS1_STAIRS_W_STOPPOSE=10
 RHPS1_STAIRS_W_SWINGH=40
 RHPS1_STAIRS_W_SWINGK=8
-RHPS1_STAIRS_W_TD=-5
+RHPS1_STAIRS_W_TD=-8
 RHPS1_STAIRS_W_TREAD=10
 RHPS1_STAIRS_W_TRQ=-6
 RHPS1_STAIRS_W_TRUNK=-1200
