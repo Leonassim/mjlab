@@ -7,9 +7,8 @@
 Forward kinematics of the
 MuJoCo RHPS1 model from the encoders (qIn, matched to the policy observation)
 and the IMU orientation. Per single-support phase (other foot below 20 N, this
-one above 100 N): the swing ankle's peak height above the stance ankle -- the
-same quantity lift_probe.py measures in sim -- and the stance foot's world yaw
-change, which is zero for a planted foot.
+one above 100 N): the swing ankle's peak height above the stance ankle, and the
+stance foot's world yaw change, which is zero for a planted foot.
 """
 
 import sys
