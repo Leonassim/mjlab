@@ -1,0 +1,1 @@
+Mean of pn6 (run 2026-12-24_13-37-43, from scratch, pn4 with 10 instants of history on every actor term and no base speed in the actor) 1500, 1750 and 2000 (avg_onnx.py, avg_pt.py). 50 Hz. From scratch. Not benched yet.
