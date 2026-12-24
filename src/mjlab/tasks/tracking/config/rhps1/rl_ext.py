@@ -39,10 +39,13 @@ _RULES = {
   "foot_wrench": ([6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5], [1.0, -1.0, 1.0, -1.0, 1.0, -1.0] * 2),
 }
 # RHPS1_STAIRS: the height map flips left-right; the task flags do not change.
+from .learner import critic_state_mirror  # noqa: E402
 from .stairs import scan_mirror_perm as _scan_perm  # noqa: E402
 
 _RULES["height_scan"] = (_scan_perm(), [1.0] * len(_scan_perm()))
 _RULES["stairs_state"] = ([0, 1, 2], [1.0, 1.0, 1.0])
+_RULES["stairs_cmd"] = ([0, 1, 2, 3, 4, 5, 6], [1.0, -1.0, -1.0, 1.0, -1.0, -1.0, 1.0])  # command, tracked velocity, stall timer
+_RULES["critic_state"] = None  # needs the joint names: filled in _build
 _JOINT_TERMS = ("joint_pos", "joint_vel", "actions")
 
 _specs: dict[int, dict] = {}
@@ -52,6 +55,7 @@ def _build(env) -> dict:
   u = env.unwrapped
   device = u.device
   jperm, jsign = _joint_perm_sign(list(u.scene["robot"].joint_names))
+  _RULES["critic_state"] = critic_state_mirror([n for n in u.scene["robot"].joint_names if any(k in n for k in ("CROTCH", "KNEE", "ANKLE"))])
   out: dict = {"groups": {}}
   om = u.observation_manager
   for group, names in om.active_terms.items():

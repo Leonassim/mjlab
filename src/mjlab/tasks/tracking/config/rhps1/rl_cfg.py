@@ -8,6 +8,8 @@ from mjlab.rl import (
   RslRlPpoAlgorithmCfg,
 )
 
+from . import learner
+
 
 def rhps1_tracking_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
   """Create RL runner configuration for RHPS1 tracking task."""
@@ -17,7 +19,10 @@ def rhps1_tracking_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
       activation="elu",
       obs_normalization=True,
       distribution_cfg={
-        "class_name": "GaussianDistribution",
+        # RHPS1_LEGS_ONLY=1: the twelve leg joints only (learner.py).
+        "class_name": (
+          "mjlab.tasks.tracking.config.rhps1.learner:LegsGaussian" if learner.LEGS_ONLY else "GaussianDistribution"
+        ),
         # RHPS1_INIT_STD: initial action std. 1.0 is ~3-6 deg of white noise per leg
         # joint every 20 ms, 10-30x the 20000 N.m/rad servo's linear range.
         "init_std": float(os.environ.get("RHPS1_INIT_STD", "1.0")),
@@ -37,7 +42,9 @@ def rhps1_tracking_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
     ),
     algorithm=RslRlPpoAlgorithmCfg(
       value_loss_coef=1.0,
-      use_clipped_value_loss=True,
+      # RHPS1_VALUE_CLIP=0: no clip on the critic's correction. The clip is 0.2 whatever the reward's scale; here the values are near 50, the
+      # correction asked 10 rms, and 92 % of the samples were past the clip (probe.py, pn4 3500).
+      use_clipped_value_loss=os.environ.get("RHPS1_VALUE_CLIP", "1") == "1",
       clip_param=0.2,
       entropy_coef=0.005,
       num_learning_epochs=5,
@@ -54,7 +61,8 @@ def rhps1_tracking_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
           "data_augmentation_func": (
             "mjlab.tasks.tracking.config.rhps1.rl_ext:rhps1_tracking_mirror"
           ),
-          "use_data_augmentation": False,
+          # RHPS1_SYM_AUG=1: every sample is also learnt mirrored, by the actor and the critic (needs RHPS1_CRITIC_STATE=1).
+          "use_data_augmentation": os.environ.get("RHPS1_SYM_AUG", "0") == "1",
           "use_mirror_loss": True,
           "mirror_loss_coeff": float(os.environ.get("RHPS1_MIRROR_COEFF", "1.0")),
         }

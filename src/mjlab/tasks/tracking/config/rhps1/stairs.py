@@ -2649,4 +2649,7 @@ def apply(cfg, play: bool = False) -> None:
       t = cfg.observations["critic"].terms.get(k)
       if t is not None:
         t.func = _zeroed(t.func)
+  from .learner import apply_critic
+
+  apply_critic(cfg)
 
