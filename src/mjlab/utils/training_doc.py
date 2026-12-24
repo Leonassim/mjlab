@@ -218,6 +218,11 @@ def _schedules() -> dict[str, str]:
       names, start, ramp = block.split(":")
       for n in names.split(","):
         out[n] = f"0 to 100 % from iteration {int(start)} to {int(start) + int(ramp)}"
+  for block in os.environ.get("RHPS1_STAIRS_AUTO", "").split(";"):  # automatic curriculum: marks on one progress instead of iterations
+    if block.count(":") == 2:
+      names, a, b = block.split(":")
+      for n in names.split(","):
+        out[n] = f"0 to 100 % between {100 * float(a):.0f} and {100 * float(b):.0f} % of the progress"
   return out
 
 
@@ -383,6 +388,13 @@ def render(
   for n, t in env.curriculum.items():
     if t is not None and n not in ("stairs_levels", "w_sched"):
       lines.append(f"- **{_meaning(n, t.func)}** (`{n}`): {_values(t.params)}")
+  if os.environ.get("RHPS1_STAIRS_AUTO"):
+    a = lambda k, d: float(os.environ.get(f"RHPS1_STAIRS_AUTO_{k}", d))  # noqa: E731
+    lines.append(
+      f"- **One automatic progress, from 0 to 100 %**, moved by the robots themselves: up by at most {100 / a('IT', '2000'):.2f} % per iteration while"
+      f" {100 * a('UP', '0.65'):.0f} % of the episodes reach their end and {100 * a('TRK', '0.5'):.0f} % of the commanded speed is followed, down under"
+      f" {100 * a('DOWN', '0.5'):.0f} %, still in between. Logged as `Curriculum/w_sched/auto_progress`."
+    )
   if len(lines) and lines[-1] == "" and not sched:
     lines.append("None: the task is the same from start to end.")
   if sched:
@@ -403,7 +415,9 @@ def render(
     lines.append(f"- {', '.join(names)}")
   for key, text in (
     ("PUSH_SCALE", "push strength (1 = normal)"),
+    ("ACTION_DELAY_MIN_MS", "command delay, at least (ms)"),
     ("ACTION_DELAY_MS", "command delay, up to (ms)"),
+    ("LEAN_N", "slow leaning pushes on the pelvis for 1 to 3 s, up to (N)"),
     ("CHEST_MASS_ADD", "mass added to the chest (kg)"),
     ("FRICTION_RANGE", "friction"),
     ("SERIES_K_CROTCH_R", "hip roll stiffness (N·m/rad)"),
@@ -432,6 +446,15 @@ def render(
     "",
     f"Learning: gamma {algo.gamma}, lambda {algo.lam}, entropy {algo.entropy_coef}, "
     f"seed {agent.seed}, {env.episode_length_s:g} s episodes.",
+    *(f"- {text}" for key, val, text in (
+      ("RHPS1_CRITIC_STATE", "1", "the critic also sees the tilt, the feet, the reward timers and the hidden joint deflections"),
+      ("RHPS1_VALUE_CLIP", "0", "no clip on the critic's correction"),
+      ("RHPS1_LEGS_ONLY", "1", "the policy acts on the twelve leg joints; arms, trunk and head keep their rest posture"),
+      ("RHPS1_SYM_AUG", "1", "every sample is also learnt mirrored left-right"),
+      ("RHPS1_FULL_HISTORY", "10", "the policy sees the last 10 instants (0.2 s) of every body sensor"),
+    ) if os.environ.get(key) == val),
+    *([f"- running reward never below {os.environ['RHPS1_REWARD_FLOOR']} per second, the fall cost apart"] if os.environ.get("RHPS1_REWARD_FLOOR") else []),
+    *([f"- learning rate moved to keep each update near a KL of {os.environ['RHPS1_LR_KL'].split(',')[0]}"] if os.environ.get("RHPS1_LR_KL") else []),
     "",
     "```",
     *(f"{k}={v}" for k, v in sorted(snap["settings"].items())),
