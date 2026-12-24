@@ -42,6 +42,7 @@ class Motors:
   axis: wp.array(dtype=wp.int32)
   zeta: wp.array(dtype=wp.float32)
   acc_max: wp.array(dtype=wp.float32)
+  vmax: wp.array(dtype=wp.float32)
   lag_hz: wp.array(dtype=wp.float32)
   lead: wp.array(dtype=wp.float32)
   drive_c: wp.array(dtype=wp.float32)
@@ -143,6 +144,9 @@ def _motor(m: Motors, cy: Cylinders, qpos: wp.array2d(dtype=wp.float32), qvel: w
   k = m.posture_k[e, j]
   acc = k * (t - pq) - 2.0 * m.zeta[j] * wp.sqrt(k) * pv
   acc = wp.clamp(acc, -m.acc_max[j], m.acc_max[j])
+  vm = m.vmax[j]
+  if vm > 0.0:  # the QP's joint speed limit, Proportional(100) as in the controller
+    acc = wp.clamp(acc, -100.0 * (vm + pv), 100.0 * (vm - pv))
   pv = pv + acc * dt
   pq = pq + pv * dt
   m.posture_q[e, j] = pq
@@ -407,7 +411,7 @@ class WarpMotors:
     self.dt = float(mj_model.opt.timestep)
     n, ix = data.nworld, entity.indexing
     self.n = n
-    names, kind, group, per = [], [], [], {k: [] for k in ("zeta", "acc_max", "lag_hz", "lead", "drive_c", "drive_kp", "drive_wi", "drive_j")}
+    names, kind, group, per = [], [], [], {k: [] for k in ("zeta", "acc_max", "vmax", "lag_hz", "lead", "drive_c", "drive_kp", "drive_wi", "drive_j")}
     groups, col, self.cols = 0, 0, []
     c0 = acts[0].cfg
     for a in acts:
@@ -426,7 +430,9 @@ class WarpMotors:
         groups += 1
       hz = a._p_lag_hz if c.lowlevel_lag_hz > 0.0 else 0.0
       ld = a._p_vff_lead if c.velocity_ff_lead > 0.0 else 0.0
-      for k, v in (("zeta", c.posture_task_damping_ratio), ("acc_max", min(c.posture_task_accel_max, 1e9)), ("lag_hz", hz), ("lead", ld),
+      # RHPS1_VEL_LIMITS=robot: the speeds of the robot's URDF x 0.95, held by the QP on the robot and by nothing in training until now.
+      vm = a._v_max if os.environ.get("RHPS1_VEL_LIMITS") == "robot" and a._v_max is not None else 0.0
+      for k, v in (("zeta", c.posture_task_damping_ratio), ("acc_max", min(c.posture_task_accel_max, 1e9)), ("vmax", vm), ("lag_hz", hz), ("lead", ld),
                    ("drive_c", c.drive_damping or 0.0), ("drive_kp", c.drive_kp_pos), ("drive_wi", 2.0 * math.pi * c.drive_ki_hz),
                    ("drive_j", c.drive_rotor_inertia)):
         per[k] += v.tolist() if isinstance(v, torch.Tensor) else [float(v)] * w

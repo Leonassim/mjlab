@@ -27,4 +27,5 @@ with torch.no_grad():
   det = r.alg.actor(o); act = r.alg.act(o); jit = r.alg.actor.as_jit()(o["actor"] if len(r.alg.actor.obs_groups) == 1 else None)
 print("exported = played", torch.allclose(det, jit, atol=1e-5), "| upper body output", float(det[:, :18].abs().max()), "sampled", float(act[:, :18].abs().max()), "| legs sampled", round(float(act[:, 18:].abs().mean()), 2))
 r.learn(1)
+print("policy moved by KL", round(r.alg._policy_move(), 4), "in one iteration, learning rate now", r.alg.learning_rate)
 print("SMOKE OK")

@@ -16,6 +16,7 @@ torch.manual_seed(5)
 cfg = load_env_cfg(TASK)
 cfg.commands["motion"].motion_file = os.environ.get("MJLAB_MOTION_FILE", "docs/bwc_motion_v3.npz")
 cfg.scene.num_envs, cfg.seed = N, 5
+if os.environ.get("LT_ITER"): cfg.sim.mujoco.iterations, cfg.sim.mujoco.ls_iterations = (int(x) for x in os.environ["LT_ITER"].split(","))  # solver effort
 raw = ManagerBasedRlEnv(cfg, device="cpu")
 env = RslRlVecEnvWrapper(raw, clip_actions=12.0)
 runner = load_runner_cls(TASK)(env, asdict(load_rl_cfg(TASK)), device="cpu")
@@ -38,4 +39,4 @@ from scipy.signal import butter, sosfiltfilt
 v = torch.stack(V).numpy(); s = butter(2, (2, 6), "bandpass", fs=1 / raw.step_dt, output="sos")
 shake = 57.3 * (sosfiltfilt(s, v, axis=0)[100:] ** 2).mean() ** 0.5
 L = torch.cat(L)
-print(f"LEAKTEST {sys.argv[2]:10s} {'motors as trained' if LEAK else 'correct motors   '} | falls {falls:3d} in {N} robots x {T * raw.step_dt:.0f} s | leg 2-6 Hz {shake:5.1f} deg/s | landing speed median {L.median():.2f} m/s ({len(L)} steps) | share of the commanded speed {sp / max(ns, 1):.2f}", flush=True)
+print(f"LEAKTEST {sys.argv[2]:10s} {'motors as trained' if LEAK else 'correct motors   '} solver {cfg.sim.mujoco.iterations}/{cfg.sim.mujoco.ls_iterations} | falls {falls:3d} in {N} robots x {T * raw.step_dt:.0f} s | leg 2-6 Hz {shake:5.1f} deg/s | landing speed median {L.median():.2f} m/s ({len(L)} steps) | share of the commanded speed {sp / max(ns, 1):.2f}", flush=True)

@@ -1452,6 +1452,24 @@ def rhps1_flat_tracking_env_cfg(
   # RHPS1_LEG_TERRAIN="KNEE_P,ANKLE_R": these links' hulls also collide with the terrain (bit 1), as in mc_mujoco
   # and on the robot; their self-collision (bit 2) is unchanged. They then touch the other foot's pads too. Only the
   # pairs that happen on stairs (Léo 2026-11-30): a shin on a nosing, not the head or the arms. Default off.
+  # RHPS1_LEG_COLLISIONS=1: self-collision only between the legs, and between the wrists and the thighs. With the policy on the legs
+  # only the arms, trunk and head stay in their rest posture: 311 mesh pairs become 14, 5 ms less per policy step (speed.py).
+  if os.environ.get("RHPS1_LEG_COLLISIONS", "0") == "1":
+    import dataclasses as _dc
+
+    from mjlab.asset_zoo.robots.RHPS1 import rhps1_constants as _rc
+
+    _hull = r"^rhps1_collision_"
+    _keep = {_rc._RHPS1_FOOT_COLLISION_EXPR: 1, _hull + r"[LR]_(KNEE_P|ANKLE_R)_LINK$": 2}
+    _none = {_hull + r"(?![LR]_(CROTCH_P|KNEE_P|ANKLE_R|WRIST_Y)_LINK$).*$": 0}
+    _rob = cfg.scene.entities["robot"]
+    _rob.collisions = tuple(_dc.replace(
+      _c, contype={**_keep, _hull + r"[LR]_CROTCH_P_LINK$": 2, _hull + r"[LR]_WRIST_Y_LINK$": 4, **_none},
+      conaffinity={**_keep, _hull + r"[LR]_CROTCH_P_LINK$": 6, _hull + r"[LR]_WRIST_Y_LINK$": 0, **_none}) for _c in _rob.collisions)
+    _arms = ("arm_torso_proximity", "shoulder_chest_proximity", "shoulder_body_proximity")
+    cfg.scene.sensors = tuple(_s for _s in cfg.scene.sensors if _s.name not in _arms)
+    for _k in _arms:
+      cfg.rewards.pop(_k, None)
   _legt = [_x for _x in os.environ.get("RHPS1_LEG_TERRAIN", "").split(",") if _x]
   if _legt:
     import dataclasses as _dc

@@ -432,8 +432,33 @@ class RHPS1PPO(_PPO):
     with torch.no_grad():
       self.actor.distribution.std_param.clamp_(max=hi + (lo - hi) * r)
 
+  def _policy_move(self) -> float:
+    """How far this iteration moved the policy: KL from the one that collected the rollout, on 8192 of its samples. 0.01 to 0.02 is the usual pace."""
+    st = self.storage
+    T, N = st.rewards.shape[:2]
+    t = torch.randint(0, T, (8192,), device=st.rewards.device)
+    e = torch.randint(0, N, (8192,), device=st.rewards.device)
+    with torch.no_grad():
+      self.actor(st.observations[t, e], stochastic_output=True)
+      new = self.actor.output_distribution_params
+      return float(self.actor.get_kl_divergence(tuple(p[t, e] for p in st.distribution_params), new).mean())
+
+  def _adapt_lr(self, kl: float) -> None:
+    """RHPS1_LR_KL="target,lowest,highest" with --agent.algorithm.schedule fixed: the learning rate is moved once per iteration, by 1.2, to keep
+    the move near the target. rsl-rl's own schedule reacts to every mini-batch and has pinned four trainings at its 1e-5 floor."""
+    spec = _os.environ.get("RHPS1_LR_KL", "")
+    if not spec:
+      return
+    target, lo, hi = (float(x) for x in spec.split(","))
+    lr = self.learning_rate / 1.2 if kl > 1.3 * target else self.learning_rate * 1.2 if kl < target / 1.3 else self.learning_rate
+    self.learning_rate = min(hi, max(lo, lr))
+    for g in self.optimizer.param_groups:
+      g["lr"] = self.learning_rate
+
   def update(self):
     loss = super().update()
+    loss["policy_move_kl"] = self._policy_move()
+    self._adapt_lr(loss["policy_move_kl"])
     self._auto_exploration()
     if self._tvib is not None and self._tvib.n:
       loss["target_vib_deg_s"] = (self._tvib.mean_sq / self._tvib.n) ** 0.5 * 57.2958
