@@ -1,16 +1,16 @@
-# rhps1/stairs: 2026-12-24_09-03-36
+# rhps1/stairs: 2026-12-24_11-20-20
 
-**Status: running, iteration 1000, launched 2026-12-24 09:03**
+**Status: running, iteration 1000, launched 2026-12-24 11:20**
 
 - Starts from: scratch
 - Iterations: 0 → 3501, 4096 robots in parallel
-- Code: `fd77d1ba`, recipe: `pn4`
+- Code: `125638aa`, recipe: `pn5`
 
 ## Progress
 
 | Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 46 % | 263.7 |
+| 1000 | — | — | — | — | 82 % | 54.0 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
@@ -38,31 +38,20 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pn4: pn1 at a 5 ms physics step (4 per policy step instead of 8), which needs the hips' real stiffness instead of the 50 000 N.m/rad of the first
-stage. Same behaviour as 1 ms on every check of docs/simulation/plant.md. To show: it learns to walk like pn1, faster on the clock.
-Builds on recipe `pn1`.
+pn5: pn4 (corrected plant, real hips, 5 ms physics) with the policy driving the joints directly, nothing else changed. Second try of the direct mode on
+this plant: pn2 (one seed, 2.5 ms, stiff hips) fell 8 times out of 9 in mc_mujoco, with its feet landing 4 cm too far back, where pd1 (direct, old
+plant) falls 0 of 9. 5 ms: six policies keep their ranking (docs/simulation/plant.md, scripts/wm/dtall.sh), and pn4 gives the comparison.
+Builds on recipe `pn4`.
 
 | Recipe setting | Value |
 |---|---|
-| PHYS_DT | 0.005 |
-| DECIMATION | 4 |
-| SERIES_K_CROTCH_P | 5800,8500 |
-| SERIES_K_CROTCH_R | 5800,8500 |
-| SERIES_DAMP_CROTCH_P | 0.05,0.10 |
-| SERIES_DAMP_CROTCH_R | 0.05,0.10 |
+| POSTURE_DIRECT | 0.02 |
 
-<details><summary>Differences from the previous run (`2026-12-24_05-41-05`): 8</summary>
+<details><summary>Differences from the previous run (`2026-12-24_09-03-36`): 1</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| DECIMATION | 8 | 4 |
-| NO_LINVEL | 1 | — |
-| PHYS_DT | — | 0.005 |
-| SERIES_DAMP_CROTCH_P | — | 0.05,0.10 |
-| SERIES_DAMP_CROTCH_R | — | 0.05,0.10 |
-| SERIES_K_CROTCH_P | — | 5800,8500 |
-| SERIES_K_CROTCH_R | — | 5800,8500 |
-| decimation | 8 | 4 |
+| POSTURE_DIRECT | — | 0.02 |
 
 </details>
 
@@ -218,6 +207,7 @@ RHPS1_LOWLEVEL_LAG=1
 RHPS1_MIRROR=1
 RHPS1_NOSLIP_W=3
 RHPS1_PHYS_DT=0.005
+RHPS1_POSTURE_DIRECT=0.02
 RHPS1_POSTURE_K=1000
 RHPS1_POSTURE_K_HI=0
 RHPS1_PUSH_SCALE=0.2

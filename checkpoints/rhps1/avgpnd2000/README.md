@@ -1,0 +1,1 @@
+Mean of pn4 (run 2026-12-24_09-03-36, from scratch, pn1 at a 5 ms physics step, 4 per policy step, real hip stiffness) 1500, 1750 and 2000 (avg_onnx.py, avg_pt.py). 50 Hz. From scratch. Not benched yet.
