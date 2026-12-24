@@ -20,6 +20,7 @@ import torch
 
 from mjlab.envs import mdp as envs_mdp
 from mjlab.managers.curriculum_manager import CurriculumTermCfg
+from mjlab.managers.event_manager import EventTermCfg, requires_model_fields
 from mjlab.managers.observation_manager import ObservationTermCfg
 from mjlab.managers.reward_manager import RewardTermCfg
 from mjlab.managers.termination_manager import TerminationTermCfg
@@ -201,6 +202,9 @@ OSEQ_T = tuple(float(x) for x in _env("OSEQ_T", "1.5,4.0").split(","))  # s per 
 OSEQ_ZERO = float(_env("OSEQ_ZERO", "0.25"))  # share of zero segments (stop and restart)
 OSEQ_COMBO = float(_env("OSEQ_COMBO", "0.3"))  # share of 2- and 3-axis sign combos among the moving segments
 OSEQ_V = tuple(float(x) for x in _env("OSEQ_V", "0.12,0.08,0.08,0.3").split(","))  # fwd, back, side m/s, yaw rad/s
+# OSEQ_SPEED="0.6,2.0": each moving axis of a segment asks for this share of OSEQ_V (uniform), and the policy reads that share instead of a sign.
+# "speed_range" in AUTO opens the range from 1: the walk is learnt at one speed first.
+OSEQ_SPEED = tuple(float(x) for x in _env("OSEQ_SPEED", "").split(",") if x)
 OSEQ_TAU = float(_env("OSEQ_TAU", "0.4"))  # s, body-velocity smoothing for the tracking reward
 OSEQ_STD = float(_env("OSEQ_STD", "0.7"))
 VRATE_DEAD = float(_env("VRATE_DEAD", "1.2"))  # stairs_vrate free band, slot 18 p95 (tardis 2026-11-25)
@@ -242,6 +246,7 @@ RETR_FREE = float(_env("RETR_FREE", "0.005"))  # m of pull-back allowed for free
 OVERHANG_FREE = float(_env("OVERHANG_FREE", "0.03"))  # m of sole past its level's edge allowed (stairs_overhang)
 STALL_S = float(_env("STALL_S", "3.0"))  # s without 1 cm of new progress before the stall cost
 STALL_DESC_X = float(_env("STALL_DESC_X", "1"))
+FLOOR_STEP = float(_env("FLOOR_STEP", "0"))  # m, > 0: every step finds the floor this much higher or lower at most (_floor_step)
 VMAX = float(_env("VMAX", "0.25"))  # m/s, smoothed; faster costs
 # rl1 ran the course at ~0.3 m/s and fell off the far edge: progress beyond VCAP on average is not paid.
 VCAP = float(_env("VCAP", "0"))  # m/s, 0 = off
@@ -699,6 +704,10 @@ class _State:
     cmd = torch.where((r < OSEQ_COMBO)[..., None], combo, single)
     cmd = cmd * (torch.rand(k, m, device=dev) >= OSEQ_ZERO)[..., None]
     cmd = cmd * (torch.arange(m, device=dev)[None] < nseg[:, None])[..., None]
+    if OSEQ_SPEED:
+      g = auto_share(env, "speed_range")
+      lo, hi = 1.0 + (OSEQ_SPEED[0] - 1.0) * g, 1.0 + (OSEQ_SPEED[1] - 1.0) * g
+      cmd = cmd * (lo + (hi - lo) * torch.rand(k, m, 3, device=dev))
     p_all = 1.0 if env.common_step_counter >= OSEQ_FWD_STEPS else 0.0
     if OSEQ_FWD_RAMP > 0:
       p_all = min(1.0, max(0.0, (env.common_step_counter - OSEQ_FWD_STEPS) / OSEQ_FWD_RAMP))
@@ -718,6 +727,24 @@ class _State:
     self.ov[ids] = 0.0
     self.goal[ids] = torch.where(sq, torch.full_like(self.goal[ids], 1e6), self.goal[ids])
     self.sign[ids] = torch.where(sq, torch.ones_like(self.sign[ids]), self.sign[ids])
+
+  def _floor_step(self, env):
+    """FLOOR_STEP: about 0.1 s after each lift-off the sole of that foot moves up or down in the foot, so every step finds the floor a few mm lower or higher than
+    the encoders say, as on the robot (scripts/wm/landing.py, 2026-12-24)."""
+    gp = env.sim.model.geom_pos
+    if not hasattr(self, "sole"):
+      m = env.sim.mj_model
+      self.sole = [torch.tensor([g for g in range(m.ngeom) if m.body(m.geom_bodyid[g]).name.endswith(f"{s}_ANKLE_P_LINK") and m.geom_contype[g] + m.geom_conaffinity[g] > 0],
+                                device=env.device) for s in "LR"]
+      assert all(len(x) for x in self.sole) and gp.shape[0] == env.num_envs, "FLOOR_STEP: no sole, or geom_pos not expanded per robot"
+      self.sole_z = [gp[0, x, 2].clone() for x in self.sole]
+    new = (self.air >= 0.09) & (self.air - env.step_dt < 0.09)  # not on a multiple of the step: rounding would skip it
+    a = FLOOR_STEP * auto_share(env, "floor_step")
+    dz = (torch.rand_like(self.air) * 2 - 1) * a
+    for f in (0, 1):
+      e = new[:, f].nonzero().flatten()
+      if len(e):
+        gp[e[:, None], self.sole[f][None], 2] = self.sole_z[f][None] + dz[e, f][:, None]
 
   def update(self, env):
     robot = env.scene["robot"]
@@ -798,7 +825,7 @@ class _State:
         self.oyr = torch.where(first, yaw, self.oyr + dy)
         self.oyr0 = torch.where(newseg, self.oyr, self.oyr0)
         self.obest = torch.where(newseg, torch.zeros_like(self.obest), self.obest)
-        proj = ((p - self.op0) * self.odir_w).sum(-1) + OSEQ_R * c[:, 2] * (self.oyu - self.oy0)
+        proj = ((p - self.op0) * self.odir_w).sum(-1) + OSEQ_R * (torch.sign(c[:, 2]) if OSEQ_SPEED else c[:, 2]) * (self.oyu - self.oy0)
         moving = self.oseq & (t >= 0) & (c != 0).any(-1)
         vx_t = torch.where(c[:, 0] > 0, OSEQ_V[0], OSEQ_V[1]) * c[:, 0].abs()
         rate = torch.sqrt(vx_t**2 + (OSEQ_V[2] * c[:, 1]) ** 2) + OSEQ_R * OSEQ_V[3] * c[:, 2].abs()
@@ -901,6 +928,8 @@ class _State:
       self.up = torch.where((self.sup >= UP_T) | fresh, torch.zeros_like(self.up), self.up + env.step_dt)
     else:
       self.up = self.air
+    if FLOOR_STEP > 0:
+      self._floor_step(env)
     anyl = self.land.any(-1)
     self.land_gap = self.since_land.clone()
     self.since_land = torch.where(fr, torch.full_like(self.since_land, 10.0),
@@ -926,7 +955,7 @@ class _State:
       vmax = torch.stack([torch.where(c[:, 0] > 0, OSEQ_V[0], OSEQ_V[1]), torch.full_like(c[:, 0], OSEQ_V[2]),
                           torch.full_like(c[:, 0], OSEQ_V[3])], 1)
       nz = (c != 0).sum(-1)
-      ratio = (self.ov * c / vmax).sum(-1) / nz.clamp(min=1)
+      ratio = (self.ov * c / (vmax * c**2 if OSEQ_SPEED else vmax).clamp(min=1e-6)).sum(-1) / nz.clamp(min=1)  # share of the speed asked
       moved = (self.best < self.mark - 0.01) | (self.oseq & ((nz == 0) | (ratio >= OSEQ_STALL)))
       if AUTO:  # 2 s after the start of a move, once the 1 s window is full
         k = self.oseq & (nz > 0) & (self.t_go > 2.0)
@@ -1062,6 +1091,11 @@ class StairsMotionCommandCfg(StandingStartMotionCommandCfg):
 # ---------------------------------------------------------------------------
 # Command, masks
 # ---------------------------------------------------------------------------
+
+
+@requires_model_fields("geom_pos")
+def _floor_step_fields(env, env_ids) -> None:
+  """Gives every robot its own geom_pos; _State._floor_step moves the soles."""
 
 
 def _command_wrapper(orig):
@@ -1725,7 +1759,12 @@ def stairs_stall(env) -> torch.Tensor:
 
 def stairs_overspeed(env) -> torch.Tensor:
   st = env._stairs
-  return _stairs_only(((st.v_ema.norm(dim=-1) - VMAX).clamp(min=0.0) / VMAX) ** 2, env)
+  vm = VMAX
+  if OSEQ_SPEED:  # the limit follows the speed asked, with the same margin
+    c = st.ocmd
+    v = torch.stack([torch.where(c[:, 0] > 0, OSEQ_V[0], OSEQ_V[1]) * c[:, 0], OSEQ_V[2] * c[:, 1]], 1).norm(dim=-1)
+    vm = VMAX * (v / OSEQ_V[0]).clamp(min=1.0)
+  return _stairs_only(((st.v_ema.norm(dim=-1) - vm).clamp(min=0.0) / VMAX) ** 2, env)
 
 
 def stairs_fall_cost(env) -> torch.Tensor:
@@ -2254,7 +2293,7 @@ def w_sched(env, env_ids: torch.Tensor) -> dict:
     st = env._wsched = {}
     for names, _, _ in WSCHED + AUTO:
       for n in names:
-        if n in ("target_vibration", "lean_robot"):  # inside the learner (rl_ext) and pushes.py, which read auto_share themselves
+        if n in ("target_vibration", "lean_robot", "speed_range", "floor_step"):  # they read auto_share themselves
           continue
         if n == "posture_end":
           st[n] = tuple(float(x) for x in os.environ["RHPS1_POSTURE_END"].split(","))
@@ -2640,6 +2679,8 @@ def apply(cfg, play: bool = False) -> None:
       cfg.rewards["stairs_long_swing"] = RewardTermCfg(func=stairs_long_swing, weight=w("LSWING", "0"))
     if w("STANCE", "0") != 0:
       cfg.rewards["stairs_stance"] = RewardTermCfg(func=stairs_stance, weight=w("STANCE", "0"))
+    if FLOOR_STEP > 0:
+      cfg.events["floor_step"] = EventTermCfg(func=_floor_step_fields, mode="startup")
     if TD_PUSH_FREE > 0 and "push_robot" in cfg.events:
       cfg.events["push_robot"].func = _push_marked(cfg.events["push_robot"].func)
     if w("TD", "0") != 0:
