@@ -50,8 +50,22 @@ Normal walking, 0.5 s replayed on logs never used to fit anything (`scripts/wm/r
 | Unseen logs: joints, pelvis (deg) | 0.19, 1.31 | 0.20, 1.32 | | 0.20, 1.37 |
 | Quiet walk with 50 000 N.m/rad hips | 9 | 9 | 816 | 1934 |
 
-**This holds for the K 1000 posture task only.** In direct mode (`RHPS1_POSTURE_DIRECT`), avgpnb3500 with the robot's hips falls 14 times at 2.5 ms and 21 at 5 ms, 22 and 36
-with exploration noise (93 robots, 20 s): train the direct mode at 2.5 ms.
+**The same policy walks the same.** Slot 32 (avgee29000), proven on the robot, 48 simulated robots, 9 s forward, medians of the robot's own metrics (`scripts/wm/gait_dt.sh`);
+robot = its forward walks of 2026-12-18. No fall at any step. What separates the simulation from the robot is the same at 1 ms and at 5 ms.
+
+| | Robot | 1 ms | 2.5 ms | 5 ms |
+|---|---:|---:|---:|---:|
+| Steps per second | 1.17 | 1.15 | 1.17 | 1.21 |
+| Lift (cm) | 8.1 | 8.1 | 8.2 | 8.3 |
+| Knee, hip, ankle stroke (deg) | 32.3, 16.3, 9.4 | 32.8, 16.0, 10.2 | 33.1, 16.1, 10.2 | 33.5, 16.2, 10.3 |
+| Leg vibration 2-6 Hz (deg/s) | 5.4 | 5.4 | 5.5 | 6.0 |
+| Pelvis 2-6 Hz (deg/s) | 4.6 | 3.8 | 3.8 | 3.9 |
+| Peak load at landing (body weights) | 1.19 | 1.06 | 1.08 | 1.12 |
+| Sole speed at contact (m/s) | 0.14 | 0.10 | 0.10 | 0.11 |
+| Lag target to encoder (ms) | 95 | 89 | 86 | 82 |
+
+**Direct mode** (`RHPS1_POSTURE_DIRECT`), robot's hips, falls of 93 robots in 20 s: a policy that holds falls the same (avgpda3500, 6 and 6 at 2.5 and 5 ms); a fragile one falls more at 5 ms
+(avgpnb3500, 14 and 21; 22 and 36 with exploration noise).
 
 The last line is the hip stiffness of cz0g and pn1 to pn3: they need 2.5 ms. Before the rotors moved to the motor side, 5 ms also distorted the landings
 (force rise 375 N).
