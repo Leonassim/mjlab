@@ -2250,7 +2250,7 @@ def w_sched(env, env_ids: torch.Tensor) -> dict:
     st = env._wsched = {}
     for names, _, _ in WSCHED + AUTO:
       for n in names:
-        if n == "target_vibration":  # a cost inside the learner (rl_ext), which reads auto_share itself
+        if n in ("target_vibration", "lean_robot"):  # inside the learner (rl_ext) and pushes.py, which read auto_share themselves
           continue
         if n == "posture_end":
           st[n] = tuple(float(x) for x in os.environ["RHPS1_POSTURE_END"].split(","))
@@ -2735,4 +2735,7 @@ def apply(cfg, play: bool = False) -> None:
   from .learner import apply_critic
 
   apply_critic(cfg)
+  from . import pushes
+
+  pushes.apply(cfg, play=play)
 
