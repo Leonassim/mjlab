@@ -76,12 +76,12 @@ print("term | mean per s | spread of its discounted return | share of the total 
 for sd, n, m, c, w in rows:
   if sd > 1e-6 or abs(m) > 1e-6: print(f"  {n:26s} {m:+8.2f} {sd:7.2f} {100 * c:+6.1f} % {w:g}")
 print("inactive terms:", sum(1 for r in rows if r[0] <= 1e-6 and abs(r[2]) <= 1e-6), "of", len(rows))
-fc = names.index("stairs_fall_cost") if "stairs_fall_cost" in names else None
-run = S.sum(-1) - (S[..., fc] if fc is not None else 0)  # everything but the one-shot fall cost
+from mjlab.tasks.tracking.config.rhps1.rl_ext import PAID_ONCE
+once = S[..., [i for i, n in enumerate(names) if n in PAID_ONCE]].sum(-1)  # falls, landings, steps: outside the floor
+run = S.sum(-1) - once
 print("running reward per s: percentiles 0.1 / 1 / 5 / 50 %", [round(float((run[keep].flatten() / raw.step_dt).quantile(q)), 1) for q in (.001, .01, .05, .5)])
 for fl in (-100, -50, -30):
-  r2 = run.clamp(min=fl * raw.step_dt) + (S[..., fc] if fc is not None else 0)
-  g2 = disc(r2)[keep].flatten()
+  g2 = disc(run.clamp(min=fl * raw.step_dt) + once)[keep].flatten()
   print(f"with a floor of {fl}/s on the running reward: spread of the return {g2.std():.1f} instead of {gt.sum(-1).std():.1f}, steps on the floor {100 * (run[keep] < fl * raw.step_dt).float().mean():.2f} %")
 term = raw.action_manager.get_term(raw.action_manager.active_terms[0])
 sc = torch.as_tensor(term._scale); sc = sc[0] if sc.ndim == 2 else sc.expand(term.action_dim)

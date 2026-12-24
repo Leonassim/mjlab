@@ -31,7 +31,7 @@ Measured on stochastic rollouts of the policies themselves (`scripts/learn/probe
 
 | Finding | Measure | Correction |
 |---|---|---|
-| A falling robot drowned the rest | on slot 32's final rewards the squared sole cost reaches -2000/s during a fall and makes 59 % of the return's variance; steps under -50/s are 2.6 % of the time and multiply the return's spread by 2.9 | `RHPS1_REWARD_FLOOR=-50`: floor on the running reward, the fall itself still costs 200 |
+| A falling robot drowned the rest | on slot 32's final rewards the squared sole cost reaches -2000/s during a fall and makes 59 % of the return's variance; steps under -50/s are 2.6 % of the time and multiply the return's spread by 2.9 | `RHPS1_REWARD_FLOOR=-100`: floor on the running reward; what is paid once (a fall, a landing, a step) is kept apart |
 | The critic could hardly correct itself | PPO clips its correction to 0.2; it needs 10 on average, 92 % of the samples were past the clip. In one iteration on the same data it gains twice as much without the clip | `RHPS1_VALUE_CLIP=0` |
 | The critic did not see the robot's tilt, its feet, nor the reward timers | on unseen robots it can explain 64 % of the return with them, 60 % without | `RHPS1_CRITIC_STATE=1` |
 | 18 of the 30 actions do nothing | arms, trunk and head move by 0.007 rad per unit; their noise grew to 2.1 with the entropy bonus | `RHPS1_LEGS_ONLY=1` |
@@ -55,6 +55,15 @@ Falls: share of the training episodes. pq1 reaches in 1000 iterations what took 
 `RHPS1_STAIRS_AUTO` gives each tightening term, and the pushes, a place on one progress between 0 and 1. The progress is moved by the robots themselves, once per iteration:
 up while 60 % of the episodes reach their end and half of the commanded speed is followed, down under 45 %, still in between. It is logged as
 `Curriculum/w_sched/auto_progress`, next to `auto_end_reached` and `auto_speed`. A run that stays near 0 does not walk yet; one that oscillates has met a term it cannot satisfy.
+
+### What the first complete run showed
+
+`pr1`'s first run (2026-12-24 16:14, stopped at 2300 by a full disk) fell in 2 % of its training episodes at iteration 2000 and followed 87 % of the commanded speed. Without
+noise, 64 robots, 20 s: 3 falls and 5.6 deg/s of leg vibration, where slot 32 gives 7 falls and 6.0 on the same plant. Its landings stayed hard, 0.30 m/s against 0.07, for two reasons
+in the recipe, both corrected before the second run:
+
+- the reward floor also cut what is paid in a single step, so a landing cost 1 instead of up to 15;
+- the landing cost was flat above 0.24 m/s, a price per step rather than a slope: the robot took fewer steps instead of softer ones (`RHPS1_STAIRS_LAND_SHAPE=log`).
 
 ## Tools
 

@@ -258,6 +258,8 @@ LAND_AIR = float(_env("LAND_AIR", "0.08"))
 LAND_RAMP = int(_env("LAND_RAMP", "12000"))  # env steps from this launch (the counter survives a resume)
 LAND_RAMP_OFF = int(_env("LAND_RAMP_OFF", "0"))  # env steps of the ramp already done (resume)
 # rl7 stomped at 2 m/s / 4 kN p90: a squared excess capped at 2x prices every stomp alike. "lin": linear, capped at LAND_CAP x.
+# "log" with a high LAND_CAP: a slope at every speed. The linear cost is flat past 0.24 m/s (cap 3, TD_VMAX 0.06), where every young gait lands: there it is
+# a price per step, so the policy takes fewer steps instead of softer ones.
 LAND_SHAPE = _env("LAND_SHAPE", "sq")
 LAND_CAP = float(_env("LAND_CAP", "1.0"))
 # rl8 at 3000: knee at its limit 20-70 % of the time, pelvis p95 10-32 deg, hopping (Leo: neutral trunk, slow).
@@ -1178,6 +1180,8 @@ def _land_ramp(env) -> float:
 
 
 def _land_cost(e: torch.Tensor) -> torch.Tensor:
+  if LAND_SHAPE == "log":
+    return torch.log1p(e)
   return e if LAND_SHAPE == "lin" else e**2
 
 

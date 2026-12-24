@@ -355,6 +355,10 @@ class _TargetVibration:
     return c
 
 
+PAID_ONCE = tuple("stairs_" + n for n in (
+  "fall_cost", "touchdown", "impact", "retr", "cadence", "step", "inpl", "tread", "arrival", "progress", "oprog", "riser_kick"))
+
+
 class RHPS1PPO(_PPO):
   """PPO with the optional Lipschitz gradient penalty and action-mean bound above."""
 
@@ -419,9 +423,10 @@ class RHPS1PPO(_PPO):
     return super().process_env_step(obs, rewards, dones, extras)
 
   def _floored(self, rewards):
-    """RHPS1_REWARD_FLOOR=-50 (per second): lowest running reward of a step, the one-shot fall cost kept apart. The squared posture costs have no
-    bound: while a robot falls, the sole cost alone reaches -2000/s and made 59 % of the return's variance on slot 32's final rewards (probe.py), so
-    after the advantages are normalised everything the robot does on its feet weighed almost nothing."""
+    """RHPS1_REWARD_FLOOR=-50 (per second): lowest running reward of a step. The squared posture costs have no bound: while a robot falls, the sole cost
+    alone reaches -2000/s and made 59 % of the return's variance on slot 32's final rewards (probe.py), so after the advantages are normalised everything
+    the robot does on its feet weighed almost nothing. What is paid once (a fall, a landing, a step) is kept apart: it falls in a single 20 ms step, where
+    the floor would erase it. pr1's first run had that fault: landings cost 1 instead of up to 15, and stayed at 0.30 m/s."""
     e = self._floor_env
     if e is None:
       inner = self.symmetry
@@ -429,12 +434,12 @@ class RHPS1PPO(_PPO):
         inner = inner.inner
       e = self._floor_env = inner.env.unwrapped
       names = e.reward_manager.active_terms
-      self._floor_i = names.index("stairs_fall_cost") if "stairs_fall_cost" in names else None
-    fall = e.reward_manager._step_reward[:, self._floor_i] * e.step_dt if self._floor_i is not None else 0.0
-    run = rewards - fall
+      self._floor_i = [i for i, n in enumerate(names) if n in PAID_ONCE]
+    once = e.reward_manager._step_reward[:, self._floor_i].sum(-1) * e.step_dt
+    run = rewards - once
     self._floor_hits += float((run < self._floor * e.step_dt).float().mean())
     self._floor_n += 1
-    return run.clamp(min=self._floor * e.step_dt) + fall
+    return run.clamp(min=self._floor * e.step_dt) + once
 
   def _auto_exploration(self):
     """RHPS1_AUTO_STD="1.0,0.6:0.1:0.4": cap on the exploration noise, from 1.0 at progress 0.1 to 0.6 at 0.4 (the smoothness terms bill the noise
