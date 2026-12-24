@@ -393,6 +393,8 @@ class RHPS1PPO(_PPO):
         return kl((old[0].clamp(-kc, kc), *old[1:]), (new[0].clamp(-kc, kc), *new[1:]))
 
       self.actor.get_kl_divergence = _clipped_kl
+    self._floor, self._floor_env = float(_os.environ.get("RHPS1_REWARD_FLOOR", "0")), None
+    self._floor_hits, self._floor_n = 0.0, 0
     self._kl_log = _os.environ.get("RHPS1_KL_LOG", "0") == "1"
     if self._kl_log:
       # Diagnostics for the adaptive-LR floor: the KL seen by each minibatch (the first one comes before any
@@ -412,7 +414,27 @@ class RHPS1PPO(_PPO):
     if self._tvib is not None:
       rewards = rewards - self._tvib.cost(self.transition.actions, self.transition.distribution_params[0])
       self._tvib.fresh = self._tvib.fresh | (dones > 0)
+    if self._floor < 0:
+      rewards = self._floored(rewards)
     return super().process_env_step(obs, rewards, dones, extras)
+
+  def _floored(self, rewards):
+    """RHPS1_REWARD_FLOOR=-50 (per second): lowest running reward of a step, the one-shot fall cost kept apart. The squared posture costs have no
+    bound: while a robot falls, the sole cost alone reaches -2000/s and made 59 % of the return's variance on slot 32's final rewards (probe.py), so
+    after the advantages are normalised everything the robot does on its feet weighed almost nothing."""
+    e = self._floor_env
+    if e is None:
+      inner = self.symmetry
+      while not hasattr(inner, "env"):
+        inner = inner.inner
+      e = self._floor_env = inner.env.unwrapped
+      names = e.reward_manager.active_terms
+      self._floor_i = names.index("stairs_fall_cost") if "stairs_fall_cost" in names else None
+    fall = e.reward_manager._step_reward[:, self._floor_i] * e.step_dt if self._floor_i is not None else 0.0
+    run = rewards - fall
+    self._floor_hits += float((run < self._floor * e.step_dt).float().mean())
+    self._floor_n += 1
+    return run.clamp(min=self._floor * e.step_dt) + fall
 
   def _auto_exploration(self):
     """RHPS1_AUTO_STD="1.0,0.6:0.1:0.4": cap on the exploration noise, from 1.0 at progress 0.1 to 0.6 at 0.4 (the smoothness terms bill the noise
@@ -458,6 +480,9 @@ class RHPS1PPO(_PPO):
   def update(self):
     loss = super().update()
     loss["policy_move_kl"] = self._policy_move()
+    if self._floor_n:
+      loss["steps_on_reward_floor"] = self._floor_hits / self._floor_n
+      self._floor_hits, self._floor_n = 0.0, 0
     self._adapt_lr(loss["policy_move_kl"])
     self._auto_exploration()
     if self._tvib is not None and self._tvib.n:
