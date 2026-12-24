@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-24_19-55-12
+# rhps1/stairs: 2026-12-24_22-31-45
 
-**Status: finished at iteration 6000 (launched 2026-12-24 19:55, ended 2026-12-24 22:31)**
+**Status: running, launched 2026-12-24 22:31**
 
 - Starts from: scratch
 - Iterations: 0 → 6001, 4096 robots in parallel
-- Code: `f0e8c306`, recipe: `pr1d`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 12 % | 309.7 |
-| 2000 | — | — | — | — | 3 % | -45.7 |
-| 3000 | — | — | — | — | 2 % | 283.6 |
-| 4000 | — | — | — | — | 4 % | 348.3 |
-| 5000 | — | — | — | — | 3 % | 413.8 |
-| 6000 | — | — | — | — | 4 % | 414.3 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `4f5f7fd0`, recipe: `pr1c`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,22 +30,23 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pr1d: pr1 that ends in the direct mode. The walk is learnt through the posture task (its filter smooths the exploration), then over the last third of the
-progress the filter becomes the controller's pass-through at 20 ms: 40 ms less lag between the policy and the joints. Direct mode from scratch
-failed twice (pn2, pn5): this asks the question of a walk that already works. To show against pr1: falls, pushes, vibration.
+pr1c: direct mode and smooth commands from the first iteration (Léo 2026-12-24: a policy that produces the right actions by construction, rather than a filter
+removed at the end). No posture task: pass-through at 20 ms all along. The smoothness terms start at 29 % of their weight and are complete at a quarter of the
+progress; in pn2 and pn5, which failed in direct mode, they were off. To show against pr1 (posture task) and pr1d (direct at the end): falls, vibration, iterations.
 Builds on recipe `pr1`.
 
 | Recipe setting | Value |
 |---|---|
-| POSTURE_END | 5000,0.7071,200 |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0;posture_end:0.6:0.95 |
+| POSTURE_DIRECT | 0.02 |
+| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:-0.1:0.25;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 |
 
-<details><summary>Differences from the previous run (`2026-12-24_17-25-21`): 2</summary>
+<details><summary>Differences from the previous run (`2026-12-24_19-55-12`): 3</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| POSTURE_END | — | 5000,0.7071,200 |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0;posture_end:0.6:0.95 |
+| POSTURE_DIRECT | — | 0.02 |
+| POSTURE_END | 5000,0.7071,200 | — |
+| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0;posture_end:0.6:0.95 | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:-0.1:0.25;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 |
 
 </details>
 
@@ -92,15 +80,15 @@ Builds on recipe `pr1`.
 | -200 | fall (paid once) | `stairs_fall_cost` | fixed |
 | -150 | trunk leaning sideways | `stairs_roll` | 0 to 100 % between 35 and 60 % of the progress |
 | -150 | pelvis dropping towards the lifted foot | `stairs_hike` | 0 to 100 % between 35 and 60 % of the progress |
-| -120 | pelvis rocking quickly from side to side | `roll_rate` | 0 to 100 % between 15 and 40 % of the progress |
+| -120 | pelvis rocking quickly from side to side | `roll_rate` | 0 to 100 % between -10 and 25 % of the progress |
 | -100 | knee bent too much under load | `stairs_knee` | fixed |
 | -60 | feet sliding while stopped | `stairs_stillslip` | 0 to 100 % between 35 and 60 % of the progress |
 | -40 | foot in the air too close to the ground | `stairs_fclear` | 0 to 100 % between 0 and 25 % of the progress |
-| -30 | leg vibration | `leg_vibration` | 0 to 100 % between 15 and 40 % of the progress |
+| -30 | leg vibration | `leg_vibration` | 0 to 100 % between -10 and 25 % of the progress |
 | -30 | going faster than asked | `stairs_overspeed` | fixed |
 | -30 | landing force too high | `stairs_impact` | 0 to 100 % between 0 and 25 % of the progress |
 | -20 | foot sliding on the ground | `slip_speed` | fixed |
-| -20 | pelvis vibration | `torso_vibration` | 0 to 100 % between 15 and 40 % of the progress |
+| -20 | pelvis vibration | `torso_vibration` | 0 to 100 % between -10 and 25 % of the progress |
 | -20 | standing still while asked to move | `stairs_stall` | fixed |
 | -20 | foot in the air tilted too much | `stairs_bwc_swing_foot` | fixed |
 | -20 | foot staying in the air too long | `stairs_long_swing` | fixed |
@@ -114,7 +102,7 @@ Builds on recipe `pr1`.
 | -6 | motor torque close to the maximum | `stairs_trq` | fixed |
 | -6 | sole not flat under load | `stairs_soleflat` | 0 to 100 % between 35 and 60 % of the progress |
 | -5 | jerky pelvis speed | `stairs_vinst` | 0 to 100 % between 0 and 25 % of the progress |
-| -4 | ankle vibration | `ankle_vibration` | 0 to 100 % between 15 and 40 % of the progress |
+| -4 | ankle vibration | `ankle_vibration` | 0 to 100 % between -10 and 25 % of the progress |
 | -4 | pelvis moving up or down abruptly (hopping) | `stairs_vz` | 0 to 100 % between 0 and 25 % of the progress |
 | -3 | not facing the stairs (large angle error) | `stairs_headerr` | fixed |
 | -2 | legs too close (hips) | `crotch_proximity` | fixed |
@@ -127,7 +115,7 @@ Builds on recipe `pr1`.
 | -2 | leg touching the stairs | `stairs_leg_contact` | fixed |
 | -2 | Dynamic balance (required): in double support, and while standing, the capture | `stairs_capture_point` | fixed |
 | -1 | stance foot tipping | `stairs_foot_tip` | fixed |
-| -0.00625 | commands changing too fast from one step to the next | `action_rate_l2` | 0 to 100 % between 15 and 40 % of the progress |
+| -0.00625 | commands changing too fast from one step to the next | `action_rate_l2` | 0 to 100 % between -10 and 25 % of the progress |
 | -0.005 | Penalize joint velocities on the articulation using L2 squared kernel. | `stairs_joint_vel` | fixed |
 
 On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12.
@@ -140,7 +128,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - **Start**: 0.3 - 2.0 m from the stairs, turned by up to ±30°.
 - **Terrain**: 0 % stairs, the rest is flat.
 - **One automatic progress, from 0 to 100 %**, moved by the robots themselves: up by at most 0.03 % per iteration while 60 % of the episodes reach their end and 50 % of the commanded speed is followed, down under 45 %, still in between. Logged as `Curriculum/w_sched/auto_progress`.
-- **Weights that increase gradually**: `stairs_touchdown` 0 to 100 % between 0 and 25 % of the progress; `stairs_impact` 0 to 100 % between 0 and 25 % of the progress; `stairs_vz` 0 to 100 % between 0 and 25 % of the progress; `stairs_vinst` 0 to 100 % between 0 and 25 % of the progress; `stairs_fclear` 0 to 100 % between 0 and 25 % of the progress; `action_rate_l2` 0 to 100 % between 15 and 40 % of the progress; `ankle_vibration` 0 to 100 % between 15 and 40 % of the progress; `leg_vibration` 0 to 100 % between 15 and 40 % of the progress; `torso_vibration` 0 to 100 % between 15 and 40 % of the progress; `roll_rate` 0 to 100 % between 15 and 40 % of the progress; `target_vibration` 0 to 100 % between 15 and 40 % of the progress; `stairs_trunk` 0 to 100 % between 0 and 70 % of the progress; `stairs_pdrift` 0 to 100 % between 35 and 60 % of the progress; `stairs_soleflat` 0 to 100 % between 35 and 60 % of the progress; `stairs_roll` 0 to 100 % between 35 and 60 % of the progress; `stairs_hike` 0 to 100 % between 35 and 60 % of the progress; `stairs_skim` 0 to 100 % between 35 and 60 % of the progress; `stairs_stop` 0 to 100 % between 35 and 60 % of the progress; `stairs_stoppose` 0 to 100 % between 35 and 60 % of the progress; `stairs_stillslip` 0 to 100 % between 35 and 60 % of the progress; `push_robot` 0 to 100 % between 60 and 100 % of the progress; `posture_end` 0 to 100 % between 60 and 95 % of the progress.
+- **Weights that increase gradually**: `stairs_touchdown` 0 to 100 % between 0 and 25 % of the progress; `stairs_impact` 0 to 100 % between 0 and 25 % of the progress; `stairs_vz` 0 to 100 % between 0 and 25 % of the progress; `stairs_vinst` 0 to 100 % between 0 and 25 % of the progress; `stairs_fclear` 0 to 100 % between 0 and 25 % of the progress; `action_rate_l2` 0 to 100 % between -10 and 25 % of the progress; `ankle_vibration` 0 to 100 % between -10 and 25 % of the progress; `leg_vibration` 0 to 100 % between -10 and 25 % of the progress; `torso_vibration` 0 to 100 % between -10 and 25 % of the progress; `roll_rate` 0 to 100 % between -10 and 25 % of the progress; `target_vibration` 0 to 100 % between -10 and 25 % of the progress; `stairs_trunk` 0 to 100 % between 0 and 70 % of the progress; `stairs_pdrift` 0 to 100 % between 35 and 60 % of the progress; `stairs_soleflat` 0 to 100 % between 35 and 60 % of the progress; `stairs_roll` 0 to 100 % between 35 and 60 % of the progress; `stairs_hike` 0 to 100 % between 35 and 60 % of the progress; `stairs_skim` 0 to 100 % between 35 and 60 % of the progress; `stairs_stop` 0 to 100 % between 35 and 60 % of the progress; `stairs_stoppose` 0 to 100 % between 35 and 60 % of the progress; `stairs_stillslip` 0 to 100 % between 35 and 60 % of the progress; `push_robot` 0 to 100 % between 60 and 100 % of the progress.
 
 ## Commands
 
@@ -228,7 +216,7 @@ RHPS1_LOWLEVEL_LAG=1
 RHPS1_MIRROR=1
 RHPS1_NOSLIP_W=3
 RHPS1_PHYS_DT=0.005
-RHPS1_POSTURE_END=5000,0.7071,200
+RHPS1_POSTURE_DIRECT=0.02
 RHPS1_POSTURE_K=1000
 RHPS1_POSTURE_K_HI=0
 RHPS1_PUSH_SCALE=0.2
@@ -258,7 +246,7 @@ RHPS1_STAIRS_APPROACH_RAMP=72000
 RHPS1_STAIRS_ARRIVE_DESC=0.8
 RHPS1_STAIRS_ARRIVE_FEET=1
 RHPS1_STAIRS_ARRIVE_LOADED=1
-RHPS1_STAIRS_AUTO=stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0;posture_end:0.6:0.95
+RHPS1_STAIRS_AUTO=stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:-0.1:0.25;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0
 RHPS1_STAIRS_AUTO_DOWN=0.45
 RHPS1_STAIRS_AUTO_IT=3000
 RHPS1_STAIRS_AUTO_UP=0.6
