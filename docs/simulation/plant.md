@@ -50,7 +50,7 @@ Normal walking, 0.5 s replayed on logs never used to fit anything (`scripts/wm/r
 | Unseen logs: joints, pelvis (deg) | 0.19, 1.31 | 0.20, 1.32 | | 0.20, 1.37 |
 | Quiet walk with 50 000 N.m/rad hips | 9 | 9 | 816 | 1934 |
 
-**The same policy walks the same.** Slot 32 (avgee29000), proven on the robot, 48 simulated robots, 9 s forward, medians of the robot's own metrics (`scripts/wm/gait_dt.sh`);
+**The same policy walks the same.** Slot 32 (avgee29000), proven on the robot, 48 simulated robots, 9 s forward, means of the robot's own metrics (`scripts/wm/gait_dt.sh`);
 robot = its forward walks of 2026-12-18. No fall at any step. What separates the simulation from the robot is the same at 1 ms and at 5 ms.
 
 | | Robot | 1 ms | 2.5 ms | 5 ms |
