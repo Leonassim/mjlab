@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-25_01-02-41
+# rhps1/stairs: 2026-12-25_03-33-38
 
-**Status: finished at iteration 6000 (launched 2026-12-25 01:02, ended 2026-12-25 03:32)**
+**Status: running, launched 2026-12-25 03:33**
 
 - Starts from: scratch
 - Iterations: 0 → 6001, 4096 robots in parallel
-- Code: `5555981e`, recipe: `pr1p`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 20 % | 178.3 |
-| 2000 | — | — | — | — | 3 % | 56.3 |
-| 3000 | — | — | — | — | 42 % | -316.4 |
-| 4000 | — | — | — | — | 42 % | -345.0 |
-| 5000 | — | — | — | — | 41 % | -266.9 |
-| 6000 | — | — | — | — | 41 % | -237.3 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `c1b70acf`, recipe: `pr1k`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,32 +30,29 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pr1p: pr1 with stronger and longer disturbances at the end of the progress. Instant pushes of 0.3 m/s and 18 deg/s instead of 0.1 m/s and 6 deg/s, and slow
-leaning pushes up to 50 N for 1 to 3 s (pushes.py). Slot 32 holds 0.22 m/s and falls at 0.3 in mc_mujoco; on the robot a slow lean to 17 deg toppled it.
-To show against pr1: falls under both kinds of push, without losing the soft walk.
+pr1k: pr1 with a learning rate that follows the policy: moved once per iteration to keep each update at a KL of about 0.012, between 1e-4 and 1e-3.
+pr1 and every run since November use a fixed 1e-4, chosen because rsl-rl's own schedule got stuck at 1e-5. To show against pr1: the same quality sooner.
 Builds on recipe `pr1`.
 
 | Recipe setting | Value |
 |---|---|
-| PUSH_SCALE | 0.6 |
-| LEAN_N | 50 |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot,lean_robot:0.6:1.0 |
+| LR_KL | 0.012,1e-4,1e-3 |
 
-<details><summary>Differences from the previous run (`2026-12-24_22-31-45`): 11</summary>
+<details><summary>Differences from the previous run (`2026-12-25_01-02-41`): 11</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| LEAN_N | — | 50 |
-| POSTURE_DIRECT | 0.02 | — |
-| PUSH_SCALE | 0.2 | 0.6 |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:-0.1:0.25;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot,lean_robot:0.6:1.0 |
-| events.lean_robot.newtons | — | 50.0 |
-| events.push_robot.velocity_range.pitch | [-0.104, 0.104] | [-0.312, 0.312] |
-| events.push_robot.velocity_range.roll | [-0.104, 0.104] | [-0.312, 0.312] |
-| events.push_robot.velocity_range.x | [-0.1, 0.1] | [-0.3, 0.3] |
-| events.push_robot.velocity_range.y | [-0.1, 0.1] | [-0.3, 0.3] |
-| events.push_robot.velocity_range.yaw | [-0.156, 0.156] | [-0.468, 0.468] |
-| events.push_robot.velocity_range.z | [-0.04, 0.04] | [-0.12, 0.12] |
+| LEAN_N | 50 | — |
+| LR_KL | — | 0.012,1e-4,1e-3 |
+| PUSH_SCALE | 0.6 | 0.2 |
+| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot,lean_robot:0.6:1.0 | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 |
+| events.lean_robot.newtons | 50.0 | — |
+| events.push_robot.velocity_range.pitch | [-0.312, 0.312] | [-0.104, 0.104] |
+| events.push_robot.velocity_range.roll | [-0.312, 0.312] | [-0.104, 0.104] |
+| events.push_robot.velocity_range.x | [-0.3, 0.3] | [-0.1, 0.1] |
+| events.push_robot.velocity_range.y | [-0.3, 0.3] | [-0.1, 0.1] |
+| events.push_robot.velocity_range.yaw | [-0.468, 0.468] | [-0.156, 0.156] |
+| events.push_robot.velocity_range.z | [-0.12, 0.12] | [-0.04, 0.04] |
 
 </details>
 
@@ -150,7 +134,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - **Start**: 0.3 - 2.0 m from the stairs, turned by up to ±30°.
 - **Terrain**: 0 % stairs, the rest is flat.
 - **One automatic progress, from 0 to 100 %**, moved by the robots themselves: up by at most 0.03 % per iteration while 60 % of the episodes reach their end and 50 % of the commanded speed is followed, down under 45 %, still in between. Logged as `Curriculum/w_sched/auto_progress`.
-- **Weights that increase gradually**: `stairs_touchdown` 0 to 100 % between 0 and 25 % of the progress; `stairs_impact` 0 to 100 % between 0 and 25 % of the progress; `stairs_vz` 0 to 100 % between 0 and 25 % of the progress; `stairs_vinst` 0 to 100 % between 0 and 25 % of the progress; `stairs_fclear` 0 to 100 % between 0 and 25 % of the progress; `action_rate_l2` 0 to 100 % between 15 and 40 % of the progress; `ankle_vibration` 0 to 100 % between 15 and 40 % of the progress; `leg_vibration` 0 to 100 % between 15 and 40 % of the progress; `torso_vibration` 0 to 100 % between 15 and 40 % of the progress; `roll_rate` 0 to 100 % between 15 and 40 % of the progress; `target_vibration` 0 to 100 % between 15 and 40 % of the progress; `stairs_trunk` 0 to 100 % between 0 and 70 % of the progress; `stairs_pdrift` 0 to 100 % between 35 and 60 % of the progress; `stairs_soleflat` 0 to 100 % between 35 and 60 % of the progress; `stairs_roll` 0 to 100 % between 35 and 60 % of the progress; `stairs_hike` 0 to 100 % between 35 and 60 % of the progress; `stairs_skim` 0 to 100 % between 35 and 60 % of the progress; `stairs_stop` 0 to 100 % between 35 and 60 % of the progress; `stairs_stoppose` 0 to 100 % between 35 and 60 % of the progress; `stairs_stillslip` 0 to 100 % between 35 and 60 % of the progress; `push_robot` 0 to 100 % between 60 and 100 % of the progress; `lean_robot` 0 to 100 % between 60 and 100 % of the progress.
+- **Weights that increase gradually**: `stairs_touchdown` 0 to 100 % between 0 and 25 % of the progress; `stairs_impact` 0 to 100 % between 0 and 25 % of the progress; `stairs_vz` 0 to 100 % between 0 and 25 % of the progress; `stairs_vinst` 0 to 100 % between 0 and 25 % of the progress; `stairs_fclear` 0 to 100 % between 0 and 25 % of the progress; `action_rate_l2` 0 to 100 % between 15 and 40 % of the progress; `ankle_vibration` 0 to 100 % between 15 and 40 % of the progress; `leg_vibration` 0 to 100 % between 15 and 40 % of the progress; `torso_vibration` 0 to 100 % between 15 and 40 % of the progress; `roll_rate` 0 to 100 % between 15 and 40 % of the progress; `target_vibration` 0 to 100 % between 15 and 40 % of the progress; `stairs_trunk` 0 to 100 % between 0 and 70 % of the progress; `stairs_pdrift` 0 to 100 % between 35 and 60 % of the progress; `stairs_soleflat` 0 to 100 % between 35 and 60 % of the progress; `stairs_roll` 0 to 100 % between 35 and 60 % of the progress; `stairs_hike` 0 to 100 % between 35 and 60 % of the progress; `stairs_skim` 0 to 100 % between 35 and 60 % of the progress; `stairs_stop` 0 to 100 % between 35 and 60 % of the progress; `stairs_stoppose` 0 to 100 % between 35 and 60 % of the progress; `stairs_stillslip` 0 to 100 % between 35 and 60 % of the progress; `push_robot` 0 to 100 % between 60 and 100 % of the progress.
 
 ## Commands
 
@@ -159,10 +143,9 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 ## Randomised
 
 - sensor noise, sensor bias, motor gains, ground friction, center of mass, pushes
-- push strength (1 = normal): 0.6
+- push strength (1 = normal): 0.2
 - command delay, at least (ms): 5
 - command delay, up to (ms): 25
-- slow leaning pushes on the pelvis for 1 to 3 s, up to (N): 50
 - mass added to the chest (kg): 3 to 6
 - friction: 0.3 to 1.2
 - hip roll stiffness (N·m/rad): 5800 to 8500
@@ -177,8 +160,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 | Randomize body mass. | startup | `chest_mass` | operation add, ranges [3.0, 6.0] |
 | Draw the estimator offsets held for the episode. | reset | `obs_bias` | lin 0.1, grav 0.03 |
 | Randomize PD stiffness and damping gains. | reset | `pd_gains` | kp_range [0.8, 1.2], kd_range [0.8, 1.2] |
-| Push an entity by overwriting its root velocity with a sampled offset. | interval | `push_robot` | velocity_range.x [-0.3, 0.3], velocity_range.y [-0.3, 0.3], velocity_range.z [-0.12, 0.12], velocity_range.roll [-0.312, 0.312], velocity_range.pitch [-0.312, 0.312], velocity_range.yaw [-0.468, 0.468] |
-| lean robot | step | `lean_robot` | newtons 50.0 |
+| Push an entity by overwriting its root velocity with a sampled offset. | interval | `push_robot` | velocity_range.x [-0.1, 0.1], velocity_range.y [-0.1, 0.1], velocity_range.z [-0.04, 0.04], velocity_range.roll [-0.104, 0.104], velocity_range.pitch [-0.104, 0.104], velocity_range.yaw [-0.156, 0.156] |
 
 ## An episode ends on
 
@@ -195,6 +177,7 @@ Learning: gamma 0.99, lambda 0.95, entropy 0.002, seed 7, 10 s episodes.
 - the policy acts on the twelve leg joints; arms, trunk and head keep their rest posture
 - the policy sees the last 10 instants (0.2 s) of every body sensor
 - running reward never below -100 per second, the fall cost apart
+- learning rate moved to keep each update near a KL of 0.012
 
 ```
 MJLAB_MOTION_FILE=docs/bwc_motion_v3.npz
@@ -230,7 +213,6 @@ RHPS1_FUSE_ACT=1
 RHPS1_HEADING_W=1
 RHPS1_HOLD_LAST_ACTION=1
 RHPS1_KL_CLIP=10
-RHPS1_LEAN_N=50
 RHPS1_LEGS_ONLY=1
 RHPS1_LEG_COLLISIONS=1
 RHPS1_LEG_VIB_RAMP=0
@@ -238,12 +220,13 @@ RHPS1_LEG_VIB_RAMP_OFF=24000
 RHPS1_LEG_VIB_W=-30
 RHPS1_LINK_ARMATURE=0.03
 RHPS1_LOWLEVEL_LAG=1
+RHPS1_LR_KL=0.012,1e-4,1e-3
 RHPS1_MIRROR=1
 RHPS1_NOSLIP_W=3
 RHPS1_PHYS_DT=0.005
 RHPS1_POSTURE_K=1000
 RHPS1_POSTURE_K_HI=0
-RHPS1_PUSH_SCALE=0.6
+RHPS1_PUSH_SCALE=0.2
 RHPS1_REWARD_FLOOR=-100
 RHPS1_ROBUST=obs,bias,gains,friction,com,push
 RHPS1_ROLL_RATE_W=-120
@@ -270,7 +253,7 @@ RHPS1_STAIRS_APPROACH_RAMP=72000
 RHPS1_STAIRS_ARRIVE_DESC=0.8
 RHPS1_STAIRS_ARRIVE_FEET=1
 RHPS1_STAIRS_ARRIVE_LOADED=1
-RHPS1_STAIRS_AUTO=stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot,lean_robot:0.6:1.0
+RHPS1_STAIRS_AUTO=stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0
 RHPS1_STAIRS_AUTO_DOWN=0.45
 RHPS1_STAIRS_AUTO_IT=3000
 RHPS1_STAIRS_AUTO_UP=0.6
@@ -527,17 +510,16 @@ events.encoder_bias.bias_range: [-0.01, 0.01]
 events.foot_friction.operation: abs
 events.foot_friction.ranges: [0.3, 1.2]
 events.foot_friction.shared_random: True
-events.lean_robot.newtons: 50.0
 events.obs_bias.grav: 0.03
 events.obs_bias.lin: 0.1
 events.pd_gains.kd_range: [0.8, 1.2]
 events.pd_gains.kp_range: [0.8, 1.2]
-events.push_robot.velocity_range.pitch: [-0.312, 0.312]
-events.push_robot.velocity_range.roll: [-0.312, 0.312]
-events.push_robot.velocity_range.x: [-0.3, 0.3]
-events.push_robot.velocity_range.y: [-0.3, 0.3]
-events.push_robot.velocity_range.yaw: [-0.468, 0.468]
-events.push_robot.velocity_range.z: [-0.12, 0.12]
+events.push_robot.velocity_range.pitch: [-0.104, 0.104]
+events.push_robot.velocity_range.roll: [-0.104, 0.104]
+events.push_robot.velocity_range.x: [-0.1, 0.1]
+events.push_robot.velocity_range.y: [-0.1, 0.1]
+events.push_robot.velocity_range.yaw: [-0.156, 0.156]
+events.push_robot.velocity_range.z: [-0.04, 0.04]
 rewards.ankle_vibration.hp_hz: 3.0
 rewards.ankle_vibration.joint_names: ['L_ANKLE_R', 'L_ANKLE_P', 'R_ANKLE_R', 'R_ANKLE_P']
 rewards.ankle_vibration.lp_hz: 10.0
