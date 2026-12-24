@@ -1,6 +1,6 @@
 """speed.py [checkpoint .pt]: where the time of one policy step goes, on the GPU, with the exported recipe (stairs_env <recipe>.env first).
 Two passes: free running (the real cost), then with a GPU sync around every part (their shares; the total is a little higher).
-SP_N robots (4096), SP_T steps (100), SP_TASK, SP_DROP=prox,scan,rewards to time the step without these parts."""
+SP_N robots (4096), SP_T steps (100), SP_TASK, SP_DROP=prox,uppercol to time the step without the proximity sensors or the arms' and trunk's self-collision."""
 import os, sys, time
 from collections import defaultdict
 from dataclasses import asdict
@@ -20,6 +20,11 @@ if "prox" in drop:
   bad = [s.name for s in cfg.scene.sensors if "proximity" in s.name]
   cfg.scene.sensors = tuple(s for s in cfg.scene.sensors if s.name not in bad)
   for k in bad: cfg.rewards.pop(k, None)
+if "uppercol" in drop:  # self-collision between the legs only: the arms, trunk and head hulls collide with nothing
+  import dataclasses
+  from mjlab.asset_zoo.robots.RHPS1 import rhps1_constants as rc
+  rob = cfg.scene.entities["robot"]; bits = {rc._RHPS1_FOOT_COLLISION_EXPR: 1, rc._RHPS1_LEG_LINK_COLLISION_EXPR: 2, r"^rhps1_collision_(?![LR]_(CROTCH_P|KNEE_P|ANKLE_R)_LINK).*$": 0}
+  rob.collisions = tuple(dataclasses.replace(c, contype=bits, conaffinity=bits) for c in rob.collisions)
 if os.environ.get("SP_ITER"): cfg.sim.mujoco.iterations = int(os.environ["SP_ITER"])
 if os.environ.get("SP_LS"): cfg.sim.mujoco.ls_iterations = int(os.environ["SP_LS"])
 if os.environ.get("SP_NCON"): cfg.sim.nconmax = int(os.environ["SP_NCON"])
