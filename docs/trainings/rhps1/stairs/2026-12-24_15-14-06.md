@@ -1,10 +1,10 @@
 # rhps1/stairs: 2026-12-24_15-14-06
 
-**Status: running, iteration 1000, launched 2026-12-24 15:14**
+**Status: finished at iteration 1500 (launched 2026-12-24 15:14, ended 2026-12-24 16:11)**
 
 - Starts from: scratch
 - Iterations: 0 → 1501, 4096 robots in parallel
-- Code: `104efe3f`, recipe: `pq1`
+- Code: `4788f6a8`, recipe: `pq1`
 
 ## Progress
 
