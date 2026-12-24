@@ -16,7 +16,7 @@
 # moins contraintes qu'a l'execution, ce qui est ce qui bloque le pas lateral.
 #
 # PAS de `lift` : la reference est p0 brut. flat_touchdown a -0.018 et non -1.8,
-# voir docs/plan_nuit_2026-08-27.md section 1.
+# voir docs/archive/plan_nuit_2026-08-27.md section 1.
 #
 # DEPLOIEMENT : 510 dims -> obs_format 5 (rl_controller utils.cpp case 5).
 set -u

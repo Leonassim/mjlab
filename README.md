@@ -1,3 +1,5 @@
+> **RHPS1:** this copy of mjlab trains RHPS1 to walk and climb. Start with [RHPS1.md](RHPS1.md). What follows is mjlab's own page.
+
 ![Project banner](https://raw.githubusercontent.com/mujocolab/mjlab/main/docs/source/_static/mjlab-banner.jpg)
 
 # mjlab

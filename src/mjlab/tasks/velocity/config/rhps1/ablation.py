@@ -526,7 +526,7 @@ def _feet(cfg, full) -> None:
 #
 # Weights are overridable from the environment -- RHPS1_W_flat_support=-12.4 --
 # because a measurement change rescales a penalty and the weight that goes with
-# it has to be found rather than assumed. See docs/reward_tuning.md.
+# it has to be found rather than assumed. See docs/archive/reward_tuning.md.
 ##
 
 
@@ -1230,7 +1230,7 @@ def _static(cfg, full) -> None:
 # covers, so including them would double-apply and break the completeness check.
 ##
 # Repair rungs. Everything above restores or isolates what policy 0 already had;
-# these change the objective on purpose, on the diagnosis in docs/reward_map.md.
+# these change the objective on purpose, on the diagnosis in docs/archive/reward_map.md.
 # Untested by anyone -- judged on the same four criteria as the rest.
 ##
 

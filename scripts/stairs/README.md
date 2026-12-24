@@ -1,7 +1,7 @@
 # Escaliers RHPS1 : entraîner, suivre, tester
 
 Tout ce qu'il faut pour reproduire l'entraînement escaliers à 50 Hz (run s50 / s50e, novembre 2026) sur une autre
-machine. L'historique complet du sujet est dans [`docs/historique_escaliers.md`](../../docs/historique_escaliers.md),
+machine. L'historique complet du sujet est dans [`docs/archive/historique_escaliers.md`](../../docs/archive/historique_escaliers.md),
 les checkpoints de référence dans [`checkpoints/rhps1/`](../../checkpoints/rhps1/README.md).
 
 ## Mise en place sur un nouvel ordinateur

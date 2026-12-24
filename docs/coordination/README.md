@@ -65,4 +65,4 @@ dépôt** (`Leonassim/mjlab`, branche `main`). Léo a demandé ce partage le 202
   - Ne pas conclure sur un seul run pour de petits écarts.
 - **Pour démarrer** : lire [`scripts/stairs/README.md`](../../scripts/stairs/README.md), puis
   [`checkpoints/rhps1/README.md`](../../checkpoints/rhps1/README.md). L'historique et les leçons sont dans
-  [`docs/historique_escaliers.md`](../historique_escaliers.md).
+  [`docs/archive/historique_escaliers.md`](../historique_escaliers.md).
