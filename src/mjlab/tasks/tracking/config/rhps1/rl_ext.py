@@ -40,6 +40,7 @@ _RULES = {
 }
 # RHPS1_STAIRS: the height map flips left-right; the task flags do not change.
 from .learner import critic_state_mirror  # noqa: E402
+from . import stairs as _stairs  # noqa: E402
 from .stairs import scan_mirror_perm as _scan_perm  # noqa: E402
 
 _RULES["height_scan"] = (_scan_perm(), [1.0] * len(_scan_perm()))
@@ -343,6 +344,8 @@ class _TargetVibration:
     self.steps += 1
     k = self.steps - 24 * int(_os.environ.get("RHPS1_TGT_VIB_START", "0"))  # it -> env steps (24 per it)
     r = min(1.0, max(0.0, k / self.ramp)) if self.ramp > 0 else float(k >= 0)
+    if _stairs.AUTO:
+      r = _stairs.auto_share(self.env, "target_vibration")
     c = r * self.weight * self.dt * (y[0] ** 2 - y[1] ** 2).sum(-1)
     e = ((y[0] - y[1]) ** 2).mean(-1)
     self.mean_sq += float(e.mean())
@@ -411,8 +414,27 @@ class RHPS1PPO(_PPO):
       self._tvib.fresh = self._tvib.fresh | (dones > 0)
     return super().process_env_step(obs, rewards, dones, extras)
 
+  def _auto_exploration(self):
+    """RHPS1_AUTO_STD="1.0,0.6:0.1:0.4": cap on the exploration noise, from 1.0 at progress 0.1 to 0.6 at 0.4 (the smoothness terms bill the noise
+    otherwise); the entropy bonus fades to zero over the same stretch."""
+    spec = _os.environ.get("RHPS1_AUTO_STD", "")
+    if not (_stairs.AUTO and spec):
+      return
+    inner = self.symmetry
+    while not hasattr(inner, "env"):
+      inner = inner.inner
+    caps, a, b = spec.split(":")
+    hi, lo = (float(x) for x in caps.split(","))
+    r = min(1.0, max(0.0, (_stairs.auto_progress(inner.env.unwrapped) - float(a)) / (float(b) - float(a))))
+    if not hasattr(self, "_ent0"):
+      self._ent0 = self.entropy_coef
+    self.entropy_coef = self._ent0 * (1.0 - r)
+    with torch.no_grad():
+      self.actor.distribution.std_param.clamp_(max=hi + (lo - hi) * r)
+
   def update(self):
     loss = super().update()
+    self._auto_exploration()
     if self._tvib is not None and self._tvib.n:
       loss["target_vib_deg_s"] = (self._tvib.mean_sq / self._tvib.n) ** 0.5 * 57.2958
       loss["target_vib_median_deg_s"] = (self._tvib.med / self._tvib.n) ** 0.5 * 57.2958

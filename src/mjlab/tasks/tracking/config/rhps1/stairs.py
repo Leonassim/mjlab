@@ -551,6 +551,7 @@ class _State:
     self.gain = torch.zeros(n, device=dev)  # its decrease over the last step
     self.mark = torch.zeros(n, device=dev)
     self.last_gain = torch.zeros(n, dtype=torch.long, device=dev)
+    self.trk = torch.zeros(2, device=dev)  # AUTO: share of the commanded speed reached, summed, and the number of samples
     self.credit = torch.zeros(n, device=dev)
     self.air = torch.zeros(n, 2, device=dev)  # time since each foot was last loaded, s
     self.sup = torch.zeros(n, 2, device=dev)  # time each foot has carried UP_LOAD continuously, s
@@ -925,6 +926,9 @@ class _State:
       nz = (c != 0).sum(-1)
       ratio = (self.ov * c / vmax).sum(-1) / nz.clamp(min=1)
       moved = (self.best < self.mark - 0.01) | (self.oseq & ((nz == 0) | (ratio >= OSEQ_STALL)))
+      if AUTO:  # 2 s after the start of a move, once the 1 s window is full
+        k = self.oseq & (nz > 0) & (self.t_go > 2.0)
+        self.trk += torch.stack([(ratio.clamp(0.0, 1.0) * k).sum(), k.float().sum()])
     self.mark = torch.where(fr | moved, self.best, self.mark)
     self.last_gain = torch.where(fr | moved | ~on | self.arrived, ep, self.last_gain)
     if SETTLE_T > 0:
@@ -1157,7 +1161,16 @@ def stairs_progress(env) -> torch.Tensor:
   return _stairs_only(env._stairs.gain / env.step_dt, env)
 
 
+def _auto_base(env) -> float:
+  c0 = getattr(env, "_land_c0", None)
+  if c0 is None:
+    c0 = env._land_c0 = env.common_step_counter
+  return min(1.0, max(auto_progress(env) / AUTO_BASE, (env.common_step_counter - c0) / (24 * AUTO_BASE_IT)))
+
+
 def _land_ramp(env) -> float:
+  if AUTO:
+    return _auto_base(env)
   c0 = getattr(env, "_land_c0", None)
   if c0 is None:
     c0 = env._land_c0 = env.common_step_counter
@@ -1191,6 +1204,8 @@ def stairs_cadence(env) -> torch.Tensor:
   Quick steps balance dynamically; on stairs Leo wants ~2 s per step to place the foot."""
   st = env._stairs
   r = min(1.0, (env.common_step_counter - getattr(env, "_land_c0", env.common_step_counter) + LAND_RAMP_OFF) / CAD_RAMP) if CAD_RAMP > 0 else 1.0
+  if AUTO:
+    r = _auto_base(env)
   if CAD_C > 0:
     # Penalty only: not landing is the cheapest answer, rl21/22 froze. Two-sided (cf. feet air time): standing
     # earns 0, the rate (g - c) / gap peaks at gap = T_STEP. Pay full from launch, shortfall ramped.
@@ -1776,6 +1791,8 @@ BWC_RAMP_OFF = float(_env("BWC_RAMP_OFF", "0"))  # env steps of the BWC ramp alr
 
 
 def _bwc_ramp(env, key: str) -> float:
+  if AUTO:
+    return _auto_base(env)
   c0 = getattr(env, key, None)
   if c0 is None:
     c0 = env.common_step_counter
@@ -2157,7 +2174,7 @@ def stairs_saturation(env) -> torch.Tensor:
   env._st_sat_run = torch.where(sat & ~fresh, env._st_sat_run + env.step_dt, torch.zeros_like(env._st_sat_run))
   t = SAT_T
   if SAT_T0 > SAT_T and SAT_RAMP > 0:
-    r = min(1.0, (env.common_step_counter - env._st_sat_c0) / SAT_RAMP)
+    r = _auto_base(env) if AUTO else min(1.0, (env.common_step_counter - env._st_sat_c0) / SAT_RAMP)
     t = SAT_T0 + (SAT_T - SAT_T0) * r
   return env._stairs.is_stairs & (env._st_sat_run > t) & (env.episode_length_buf >= env._stairs.hold_end)
 
@@ -2173,22 +2190,80 @@ WSCHED = [(n.split(","), int(a), int(b)) for n, a, b in
           (x.split(":") for x in _env("WSCHED", "").split(";") if x.strip())]
 
 
+# AUTO (Léo 2026-12-24: one run instead of nine stages resumed by hand): same form as WSCHED with progress marks in place of iterations,
+# "names:a:b;..." = 0 up to progress a, the configured value from b on. One progress for everything, 0 at launch, 1 at the end, moved by the
+# robot itself once per iteration: up by 1/AUTO_IT while at least AUTO_UP of the finished episodes reached their end and the commanded speed is
+# followed at AUTO_TRK, down at that pace under AUTO_DOWN, still in between (both measured over about AUTO_WIN iterations). The launch ramps (fall
+# cost, regularisers, envelope, saturation, cadence) follow it too, complete at AUTO_BASE, or with time over AUTO_BASE_IT iterations if that is sooner.
+AUTO = [(n.split(","), float(a), float(b)) for n, a, b in
+        (x.split(":") for x in _env("AUTO", "").split(";") if x.strip())]
+AUTO_IT, AUTO_WIN = float(_env("AUTO_IT", "2000")), float(_env("AUTO_WIN", "30"))
+AUTO_UP, AUTO_DOWN, AUTO_TRK = (float(_env(k, d)) for k, d in (("AUTO_UP", "0.65"), ("AUTO_DOWN", "0.5"), ("AUTO_TRK", "0.5")))
+AUTO_BASE, AUTO_P0, AUTO_BASE_IT = float(_env("AUTO_BASE", "0.5")), float(_env("AUTO_P0", "0")), float(_env("AUTO_BASE_IT", "4000"))
+
+
+def auto_progress(env) -> float:
+  return getattr(env, "_auto_p", AUTO_P0)
+
+
+def auto_share(env, name: str) -> float:
+  """Share of its final value a scheduled item has now, 1 when it is not in AUTO."""
+  for names, a, b in AUTO:
+    if name in names:
+      return min(1.0, max(0.0, (auto_progress(env) - a) / max(b - a, 1e-6)))
+  return 1.0
+
+
+def _auto_step(env, env_ids: torch.Tensor) -> dict:
+  st, tm = env._stairs, env.termination_manager
+  s = getattr(env, "_auto_s", None)
+  if s is None:
+    env._auto_p, env._auto_it = AUTO_P0, env.common_step_counter // 24
+    s = env._auto_s = torch.zeros(4, device=env.device)  # episodes finished, reached their end, speed ratio summed, over how many samples
+    env._auto_m = [0.0] * 4
+  if env.common_step_counter > 0:
+    s[0] += len(env_ids)
+    s[1] += (~tm.terminated[env_ids]).sum()
+  it = env.common_step_counter // 24
+  if it > env._auto_it:
+    s[2:] += st.trk
+    st.trk.zero_()
+    now = s.tolist()
+    s.zero_()
+    k = 1.0 - (it - env._auto_it) / AUTO_WIN
+    env._auto_m = m = [max(0.0, k) * a + b for a, b in zip(env._auto_m, now)]
+    env._auto_end, env._auto_trk = m[1] / max(m[0], 1.0), m[3] and m[2] / m[3]
+    d = (it - env._auto_it) / AUTO_IT
+    if m[0] >= 200 and env._auto_end >= AUTO_UP and env._auto_trk >= AUTO_TRK:
+      env._auto_p = min(1.0, env._auto_p + d)
+    elif m[0] >= 200 and env._auto_end < AUTO_DOWN:
+      env._auto_p = max(0.0, env._auto_p - d)
+    env._auto_it = it
+  return {k: torch.tensor(float(v)) for k, v in
+          (("auto_progress", env._auto_p), ("auto_end_reached", getattr(env, "_auto_end", 0.0)), ("auto_speed", getattr(env, "_auto_trk", 0.0)))}
+
+
 def w_sched(env, env_ids: torch.Tensor) -> dict:
   it = env.common_step_counter / 24
   st = getattr(env, "_wsched", None)
   if st is None:
     st = env._wsched = {}
-    for names, _, _ in WSCHED:
+    for names, _, _ in WSCHED + AUTO:
       for n in names:
+        if n == "target_vibration":  # a cost inside the learner (rl_ext), which reads auto_share itself
+          continue
         if n == "push_robot" and not any(n in v for v in env.event_manager.active_terms.values()):  # play/export: no pushes
           continue
         if n == "push_robot":
           st[n] = {k: tuple(v) for k, v in env.event_manager.get_term_cfg(n).params["velocity_range"].items()}
         else:
           st[n] = env.reward_manager.get_term_cfg(n).weight
-  out = {}
-  for names, a, b in WSCHED:
-    r = min(1.0, max(0.0, (it - a) / b)) if b > 0 else float(it >= a)
+  out = _auto_step(env, env_ids) if AUTO else {}
+  for names, a, b in WSCHED + AUTO:
+    if AUTO:
+      r = auto_share(env, names[0])
+    else:
+      r = min(1.0, max(0.0, (it - a) / b)) if b > 0 else float(it >= a)
     for n in names:
       if n not in st:
         continue
@@ -2609,7 +2684,8 @@ def apply(cfg, play: bool = False) -> None:
   if cfg.curriculum is None:
     cfg.curriculum = {}
   cfg.curriculum["stairs_levels"] = CurriculumTermCfg(func=stairs_levels)
-  if WSCHED:
+  assert not (WSCHED and AUTO), "WSCHED and AUTO both set"
+  if WSCHED or AUTO:
     cfg.curriculum["w_sched"] = CurriculumTermCfg(func=w_sched)
 
   scan = dict(func=envs_mdp.height_scan, params={"sensor_name": "stairs_scan", "offset": SCAN_OFFSET},
