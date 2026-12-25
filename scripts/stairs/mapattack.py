@@ -1,5 +1,6 @@
 """mapattack.py <checkpoint.pt> <label>: does a wrong map make the robot fall? Called by mapattack.sh with the policy's own recipe.
-GROUND=floor: no obstacle; GROUND=step: everyone climbs a step of 6.5 cm. From a random moment on, the map read by the policy is wrong in one of the ways below,
+GROUND=floor: no obstacle; GROUND=stairs: three steps of 6.5 cm up, as in training; GROUND=down: the same three, down; GROUND=block: 40 x 40 cm, 6.5 cm, the robot's. (One step before a wide platform: the
+policies stop in front of it even with the right map, 4 to 17 % go up.) From a random moment on, the map read by the policy is wrong in one of the ways below,
 at three strengths. The first seven are close to vs1's training, the others were never met. One line per kind: falls, crossings, stopped by a guard (one leg, motor limit)."""
 import json, math, os, sys, tempfile
 from dataclasses import asdict
@@ -12,11 +13,11 @@ KINDS = {"right": (0,), "too low": (0.02, 0.04, 0.06), "too high": (0.02, 0.04, 
          "one side only": (0,), "frozen": (0,), "heights doubled": (1.5, 2.0, 3.0)}
 CELLS = [(k, m) for k, ms in KINDS.items() for m in ms]
 if "ONLY" in os.environ: CELLS = [c for c in CELLS if c[0] in os.environ["ONLY"].split(",")]
-G = os.environ.get("GROUND", "step"); H = {"floor": 0.001, "step": 0.065}[G]  # the same height at every level: the curriculum moves the robots between levels
-N, T = int(os.environ.get("PER", "80")) * len(CELLS), float(os.environ.get("SECONDS_", "30"))
+G = os.environ.get("GROUND", "stairs"); H = 0.001 if G == "floor" else 0.065; UP = G != "down"  # the same height at every level: the curriculum moves the robots between levels
+N, T = int(os.environ.get("PER", "40")) * len(CELLS), float(os.environ.get("SECONDS_", "30"))
 f = tempfile.mktemp(suffix="_lvl.pt")
-torch.save({"lvl": torch.zeros(N, dtype=torch.long), "climb": torch.ones(N, dtype=torch.bool)}, f)
-os.environ.update({f"RHPS1_STAIRS_{k}": v for k, v in dict(LVL_FILE=f, REPLAY_P="0", FRAC="1.0", OBST_FRAC="0", NSTEPS="1", H=f"{H},{H}", ROWS="3", MODE_FIXED="1", CLIMB_FRAC="1",
+torch.save({"lvl": torch.zeros(N, dtype=torch.long), "climb": torch.full((N,), UP)}, f)
+os.environ.update({f"RHPS1_STAIRS_{k}": v for k, v in dict(LVL_FILE=f, REPLAY_P="0", FRAC="1.0", OBST_FRAC="0", NSTEPS="3" if G in ("stairs", "down") else "1", PLATFORM="0.4" if G == "block" else "1.6", H=f"{H},{H}", ROWS="3", MODE_FIXED="1", CLIMB_FRAC=str(int(UP)),
                                                            GAP="0.3,0.9", WRONG_P="1", STAND_P="0", PAUSE_P="0", STAIR_PAUSE_P="0", EPISODE_S="60", APPROACH_RAMP="0").items()})
 os.environ["RHPS1_PUSH_SCALE"] = "0"
 from mjlab.envs import ManagerBasedRlEnv
@@ -107,4 +108,4 @@ for k, ms in KINDS.items():
 for t, ks in (("near vs1's training", list(KINDS)[1:8]), ("never met", list(KINDS)[8:])):
   v = [(x, k) for k in ks if k in res for x in res[k][0]]
   if v: print(f"ATTACK {L} kinds {t}: mean falls {sum(x for x, _ in v) / len(v):.1f} %, worst {max(v)}")
-os.makedirs("logs/stairs_runs/mapattack", exist_ok=True); json.dump(res, open(f"logs/stairs_runs/mapattack/{sys.argv[2]}_{G}.json", "w"))
+os.makedirs("logs/stairs_runs/mapattack", exist_ok=True); json.dump(res, open(f"logs/stairs_runs/mapattack/{sys.argv[2]}_{G}_s{os.environ.get('SEED', '0')}.json", "w"))
