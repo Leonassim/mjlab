@@ -23,7 +23,7 @@ m_low2 0.065 0.055 0 0.025
 m_high2 0.065 0.095 0 0.025
 m_far5 0.065 0.075 0.05 0.025
 m_near5 0.065 0.075 -0.05 0.025"
-[ -n "$B" ] && T+=$'\nblind20 0.02 0 0 0\nblind40 0.04 0 0 0\nblind65 0.065 0 0 0'
+[ -n "$B" ] && T+=$'\nblind1 0.001 0 0 0\nblind3 0.003 0 0 0\nblind6 0.006 0 0 0\nblind10 0.01 0 0 0\nblind20 0.02 0 0 0\nblind40 0.04 0 0 0\nblind65 0.065 0 0 0'
 [ -n "$SC" ] && T=$(grep -E "^($(tr ' ' '|' <<< "$SC")) " <<< "$T"$'\n'"$M")
 while read -r s; do for x in ${XS:-0.6 0.7 0.8 0.9}; do for y in ${YS:--0.05 0.05}; do echo "$s $x $y"; done; done; done <<< "$T" | xargs -P "${P:-3}" -L1 bash -c 'one "$@"' _
 awk '{print $1}' <<< "$T" | while read -r s; do n=$(cat "$D/${s}"_x*.txt | grep -c "fall"); c=$(cat "$D/${s}"_x*.txt | grep -c "fall none.*platform 1 down 1"); f=$(cat "$D/${s}"_x*.txt | grep "fall" | grep -vc "fall none")
