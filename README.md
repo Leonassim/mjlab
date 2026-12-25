@@ -1,141 +1,79 @@
-![Project banner](https://raw.githubusercontent.com/mujocolab/mjlab/main/docs/source/_static/mjlab-banner.jpg)
+# Unitree H1
 
-# mjlab
+Locomotion policies of the Unitree H1 humanoid (19 joints): training and tests. Built on
+[mjlab](https://github.com/mujocolab/mjlab) at commit `1b5c91c92`; the framework is
+unchanged except for the files listed at the end.
 
-[![GitHub Actions](https://img.shields.io/github/actions/workflow/status/mujocolab/mjlab/ci.yml?branch=main)](https://github.com/mujocolab/mjlab/actions/workflows/ci.yml?query=branch%3Amain)
-[![Documentation](https://github.com/mujocolab/mjlab/actions/workflows/docs.yml/badge.svg)](https://mujocolab.github.io/mjlab/)
-[![License](https://img.shields.io/github/license/mujocolab/mjlab)](https://github.com/mujocolab/mjlab/blob/main/LICENSE)
-[![MuJoCo Warp](https://img.shields.io/badge/MuJoCo_Warp-4.0.1-blue)](https://github.com/google-deepmind/mujoco_warp/releases/tag/v4.0.1)
-[![Nightly Benchmarks](https://img.shields.io/badge/Nightly-Benchmarks-blue)](https://mujocolab.github.io/mjlab/nightly/)
-[![PyPI](https://img.shields.io/pypi/v/mjlab)](https://pypi.org/project/mjlab/)
-[![PyPI downloads](https://img.shields.io/pypi/dm/mjlab?color=blue)](https://pypistats.org/packages/mjlab)
+| Folder | Content |
+|---|---|
+| `src/mjlab/asset_zoo/robots/unitree_h1` | robot: model, motors, hand plates |
+| `src/mjlab/tasks/velocity/config/h1` | training tasks; the box task is in `carry/` |
+| `scripts/h1` | tests of the policies and export |
+| `docs/trainings` | one page per training, written by the training itself |
 
-mjlab combines [Isaac Lab](https://github.com/isaac-sim/IsaacLab)'s manager-based API with [MuJoCo Warp](https://github.com/google-deepmind/mujoco_warp), a GPU-accelerated version of [MuJoCo](https://github.com/google-deepmind/mujoco).
-The framework provides composable building blocks for environment design,
-with minimal dependencies and direct access to native MuJoCo data structures.
+The controller that runs the policies on the robot is in a separate repository.
 
-## Getting Started
-
-mjlab requires an NVIDIA GPU for training. macOS is supported for evaluation only.
-
-**Try it now:**
-
-Run the demo (no installation needed):
+## Set up
 
 ```bash
-uvx --from mjlab --refresh demo
+uv sync
 ```
 
-Or try in [Google Colab](https://colab.research.google.com/github/mujocolab/mjlab/blob/main/notebooks/demo.ipynb) (no local setup required).
+When ROS is sourced, start the Python commands with `env -u PYTHONPATH`.
 
-**Install from source:**
+## Train
+
+| Task | Use | Continues from | Iterations | Entropy |
+|---|---|---|---|---|
+| `Mjlab-Velocity-Flat-Unitree-H1` | walk | scratch | 20000 | 0.01 |
+| `Mjlab-Velocity-Flat-Unitree-H1-Finetune` | walk, softer steps | Flat | 3000 | 0.002 |
+| `Mjlab-Velocity-Stand-Unitree-H1` | stand, on the floor and on the crane | Finetune | 4000 | 0.002 |
+| `Mjlab-Velocity-Flat-Unitree-H1-Human` | walk with a human-like gait | scratch | 20000 | 0.01 |
+| `Mjlab-Velocity-Blind-Unitree-H1` | walk over steps and slopes, without vision | Finetune | 3500 | 0.002 |
+| `Mjlab-Velocity-Limp-Unitree-H1` | walk with a dead right hip roll motor | Finetune | 2000 | 0.01 |
+| `Mjlab-Velocity-Carry-Unitree-H1` | take a box, walk with it, put it down | Finetune | 6000 | 0.01 |
+| `Mjlab-Velocity-Rough-Unitree-H1` | walk on uneven floor | scratch | | |
+
+The human-like gait, the box and the dead motor took several trainings in a row, each from
+the last one (1500 to 4000 iterations), while the rewards were being set. The tasks hold
+the last settings: one training from the start with them has not been tried.
 
 ```bash
-git clone https://github.com/mujocolab/mjlab.git && cd mjlab
-uv run demo
+uv run train Mjlab-Velocity-Flat-Unitree-H1 --env.scene.num-envs 4096 \
+  --agent.run-name <name> --agent.max-iterations 20000 --video True
+uv run train Mjlab-Velocity-Flat-Unitree-H1-Finetune --env.scene.num-envs 4096 \
+  --agent.run-name <name> --agent.max-iterations 3000 --video True \
+  --agent.algorithm.entropy-coef 0.002 \
+  --agent.resume True --agent.load-run <run> --agent.load-checkpoint <model.pt>
 ```
 
-For alternative installation methods (PyPI, Docker), see the [Installation Guide](https://mujocolab.github.io/mjlab/main/source/installation.html).
+The box task starts from a walking checkpoint converted by `scripts/h1/carry_init.py`, and
+its legs follow two trained policies: put the converted checkpoint in
+`logs/h1_carry/walk.pt` and the one of Stand in `logs/h1_carry/stand.pt`.
 
-## Training Examples
+`MJLAB_TRAIN_NOTE="what changes and why"` goes at the top of the training page.
+`MJLAB_TRAIN_DOC=0` turns the page off.
 
-### 1. Velocity Tracking
-
-Train a Unitree G1 humanoid to follow velocity commands on flat terrain:
+## Test
 
 ```bash
-uv run train Mjlab-Velocity-Flat-Unitree-G1 --env.scene.num-envs 4096
+uv run play Mjlab-Velocity-Flat-Unitree-H1-Finetune --checkpoint-file <model.pt>
+uv run python scripts/h1/gait_audit.py <model.pt>         # gait, in the training simulation
+uv run python scripts/h1/export_onnx.py <model.pt> <policy.onnx>
+uv run python scripts/h1/deploy_bench.py <policy.onnx>    # control chain of the robot
 ```
 
-**Multi-GPU Training:** Scale to multiple GPUs using `--gpu-ids`:
+`uv run --with inputs play ... --gamepad True` drives the robot with a gamepad. A policy
+goes on the robot only after `deploy_bench.py` with `--suite full`, and `--suite stand`
+then `--suite still` for the standing policy.
 
-```bash
-uv run train Mjlab-Velocity-Flat-Unitree-G1 \
-  --gpu-ids "[0, 1]" \
-  --env.scene.num-envs 4096
-```
+## Changes to mjlab
 
-See the [Distributed Training guide](https://mujocolab.github.io/mjlab/main/source/training/distributed_training.html) for details.
-
-Evaluate a policy while training (fetches latest checkpoint from Weights & Biases):
-
-```bash
-uv run play Mjlab-Velocity-Flat-Unitree-G1 --wandb-run-path your-org/mjlab/run-id
-```
-
-### 2. Motion Imitation
-
-Train a humanoid to mimic reference motions. See the [motion imitation guide](https://mujocolab.github.io/mjlab/main/source/training/motion_imitation.html) for preprocessing setup.
-
-```bash
-uv run train Mjlab-Tracking-Flat-Unitree-G1 --registry-name your-org/motions/motion-name --env.scene.num-envs 4096
-uv run play Mjlab-Tracking-Flat-Unitree-G1 --wandb-run-path your-org/mjlab/run-id
-```
-
-### 3. Sanity-check with Dummy Agents
-
-Use built-in agents to sanity check your MDP before training:
-
-```bash
-uv run play Mjlab-Your-Task-Id --agent zero  # Sends zero actions
-uv run play Mjlab-Your-Task-Id --agent random  # Sends uniform random actions
-```
-
-When running motion-tracking tasks, add `--registry-name your-org/motions/motion-name` to the command.
-
-
-## Documentation
-
-Full documentation is available at **[mujocolab.github.io/mjlab](https://mujocolab.github.io/mjlab/)**.
-
-## Development
-
-```bash
-make test          # Run all tests
-make test-fast     # Skip slow tests
-make format        # Format and lint
-make docs          # Build docs locally
-```
-
-For development setup: `uvx pre-commit install`
-
-## Citation
-
-mjlab is used in published research and open-source robotics projects. See the [Research](https://mujocolab.github.io/mjlab/main/source/research.html) page for publications and projects, or share your own in [Show and Tell](https://github.com/mujocolab/mjlab/discussions/categories/show-and-tell).
-
-If you use mjlab in your research, please consider citing:
-
-```bibtex
-@misc{zakka2026mjlablightweightframeworkgpuaccelerated,
-  title={mjlab: A Lightweight Framework for GPU-Accelerated Robot Learning},
-  author={Kevin Zakka and Qiayuan Liao and Brent Yi and Louis Le Lay and Koushil Sreenath and Pieter Abbeel},
-  year={2026},
-  eprint={2601.22074},
-  archivePrefix={arXiv},
-  primaryClass={cs.RO},
-  url={https://arxiv.org/abs/2601.22074},
-}
-```
+`rl/exporter_utils.py` (gains of the motors with a torque-speed curve, more digits),
+`scripts/play.py` (gamepad), `scripts/train.py` and `utils/training_doc.py` (training
+pages), `utils/gamepad.py`.
 
 ## License
 
-mjlab is licensed under the [Apache License, Version 2.0](LICENSE).
-
-### Third-Party Code
-
-Some portions of mjlab are forked from external projects:
-
-- **`src/mjlab/utils/lab_api/`** — Utilities forked from [NVIDIA Isaac
-  Lab](https://github.com/isaac-sim/IsaacLab) (BSD-3-Clause license, see file
-  headers)
-
-Forked components retain their original licenses. See file headers for details.
-
-## Acknowledgments
-
-mjlab wouldn't exist without the excellent work of the Isaac Lab team, whose API
-design and abstractions mjlab builds upon.
-
-Thanks to the MuJoCo Warp team — especially Erik Frey and Taylor Howell — for
-answering our questions, giving helpful feedback, and implementing features
-based on our requests countless times.
+[Apache 2.0](LICENSE), as mjlab. The H1 model comes from Unitree
+([license](src/mjlab/asset_zoo/robots/unitree_h1/xmls/LICENSE)).
