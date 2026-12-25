@@ -2342,6 +2342,8 @@ def stairs_levels(env, env_ids: torch.Tensor) -> dict:
     fell = env.termination_manager.terminated[env_ids]
     up = up | (o & st.arrived[env_ids] & ~fell)
     down = down | (o & fell)
+  if WRONG_CHECK > 0 and "lost" in (getattr(env, "_scan_wrong", None) or {}):
+    down = down & ~(env._scan_wrong["lost"][env_ids] & ~env.termination_manager.terminated[env_ids])  # stopped by the footfall check: says nothing on the level
   if env.common_step_counter == 0 or LVL_FREEZE:
     up = torch.zeros_like(up)
     down = torch.zeros_like(down)

@@ -15,7 +15,7 @@ PYR = (
   os.environ.get("FAM") == "pyr"
 )  # control: the staircase pyramids instead of the obstacle fields
 f = tempfile.mktemp(suffix="_lvl.pt")
-torch.save({"lvl": torch.full((n,), lvl), "climb": torch.ones(n, dtype=torch.bool)}, f)
+torch.save({"lvl": torch.full((n,), lvl), "climb": torch.full((n,), os.environ.get("CLIMB", "1") == "1")}, f)
 os.environ.update(
   RHPS1_STAIRS_LVL_FILE=f,
   RHPS1_STAIRS_LVL_FREEZE="1",
