@@ -25,30 +25,30 @@ from mjlab.terrains import TerrainEntityCfg
 
 def test_list_to_csv_str():
   """Test CSV string conversion utility."""
-  # Test with floats.
-  result = list_to_csv_str([1.23456, 2.34567, 3.45678], decimals=3)
-  assert result == "1.235,2.346,3.457"
+  # Significant digits, so that small gains and scales are not rounded away.
+  result = list_to_csv_str([1.23456, 0.0123456, 0.0], digits=3)
+  assert result == "1.23,0.0123,0"
 
   # Test with integers.
-  result = list_to_csv_str([1, 2, 3], decimals=2)
-  assert result == "1.00,2.00,3.00"
+  result = list_to_csv_str([1, 2, 3], digits=2)
+  assert result == "1,2,3"
 
   # Test with mixed types.
-  result = list_to_csv_str([1.5, "hello", 2.5], decimals=1)
+  result = list_to_csv_str([1.5, "hello", 2.5])
   assert result == "1.5,hello,2.5"
 
   # Test custom delimiter.
-  result = list_to_csv_str([1.0, 2.0, 3.0], decimals=1, delimiter=";")
-  assert result == "1.0;2.0;3.0"
+  result = list_to_csv_str([1.5, 2.5, 3.5], delimiter=";")
+  assert result == "1.5;2.5;3.5"
 
   # Test nested sequence entries (e.g. per-term clip ranges or vector scales):
   # each entry is joined with the sub-delimiter so the outer delimiter stays
   # unambiguous and round-trips via a plain split.
-  result = list_to_csv_str([[1.0, 2.0], 3.0, [4.0, 5.0]], decimals=1)
-  assert result == "1.0;2.0,3.0,4.0;5.0"
+  result = list_to_csv_str([[1.5, 2.0], 3.0, [4.0, 5.0]])
+  assert result == "1.5;2,3,4;5"
   entries = result.split(",")
-  assert entries == ["1.0;2.0", "3.0", "4.0;5.0"]
-  assert entries[0].split(";") == ["1.0", "2.0"]
+  assert entries == ["1.5;2", "3", "4;5"]
+  assert entries[0].split(";") == ["1.5", "2"]
 
 
 def test_attach_metadata_to_onnx():
@@ -139,11 +139,11 @@ def test_attach_metadata_to_onnx_nested_clip_and_scale():
     metadata_props = {prop.key: prop.value for prop in loaded_model.metadata_props}
 
     clip_entries = metadata_props["observation_terms_clip"].split(",")
-    assert clip_entries == ["-inf;inf", "-1.000;1.000", "-inf;inf"]
+    assert clip_entries == ["-inf;inf", "-1;1", "-inf;inf"]
     assert [float(x) for x in clip_entries[1].split(";")] == [-1.0, 1.0]
 
     scale_entries = metadata_props["observation_terms_scale"].split(",")
-    assert scale_entries == ["1.000", "0.500;1.200;0.300", "2.000"]
+    assert scale_entries == ["1", "0.5;1.2;0.3", "2"]
     assert [float(x) for x in scale_entries[1].split(";")] == [0.5, 1.2, 0.3]
 
 

@@ -3,22 +3,23 @@
 import onnx
 import torch
 
+from mjlab.actuator import DcMotorActuatorCfg
 from mjlab.entity import Entity
 from mjlab.envs import ManagerBasedRlEnv
 from mjlab.envs.mdp.actions import JointPositionAction
 
 
 def list_to_csv_str(
-  arr, *, decimals: int = 3, delimiter: str = ",", sub_delimiter: str = ";"
+  arr, *, digits: int = 10, delimiter: str = ",", sub_delimiter: str = ";"
 ) -> str:
-  """Convert list to CSV string with specified decimal precision.
+  """Convert list to CSV string with a number of significant digits.
 
   Elements that are themselves sequences (e.g. a per-dimension scale or a
   [min, max] clip range) are joined with `sub_delimiter` instead of being
   `str()`-formatted, which would otherwise embed a second, ambiguous set of
   commas inside the top-level comma-delimited string.
   """
-  fmt = f"{{:.{decimals}f}}"
+  fmt = f"{{:.{digits}g}}"
 
   def format_scalar(x) -> str:
     return fmt.format(x) if isinstance(x, (int, float)) else str(x)
@@ -58,8 +59,15 @@ def get_base_metadata(
     for jname in robot.joint_names  # global joint order
     if jname in joint_name_to_ctrl_id  # skip non-actuated joints
   ]
-  joint_stiffness = env.sim.mj_model.actuator_gainprm[ctrl_ids_natural, 0]
-  joint_damping = -env.sim.mj_model.actuator_biasprm[ctrl_ids_natural, 2]
+  joint_stiffness = env.sim.mj_model.actuator_gainprm[ctrl_ids_natural, 0].copy()
+  joint_damping = -env.sim.mj_model.actuator_biasprm[ctrl_ids_natural, 2].copy()
+  # The gains of the DC motors are in their config, not in the MuJoCo model.
+  actuated = [name for name in robot.joint_names if name in joint_name_to_ctrl_id]
+  for actuator in robot.actuators:
+    if isinstance(actuator.cfg, DcMotorActuatorCfg):
+      ids = [actuated.index(name) for name in actuator.target_names]
+      joint_stiffness[ids] = actuator.cfg.stiffness
+      joint_damping[ids] = actuator.cfg.damping
   observation_term_scale: list = []
   observation_term_flatten_history_dim: list = []
   observation_term_history_length: list = []

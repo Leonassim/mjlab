@@ -50,6 +50,8 @@ class PlayConfig:
   viewer: Literal["auto", "native", "viser"] = "auto"
   no_terminations: bool = False
   """Disable all termination conditions (useful for viewing motions with dummy agents)."""
+  gamepad: bool = False
+  """Drive the velocity command of the first environment with a gamepad."""
   log_root: str = "logs/rsl_rl"
   """Root directory under which experiment logs are written."""
 
@@ -161,6 +163,12 @@ def run_play(task_id: str, cfg: PlayConfig):
       )
     log_dir = resume_path.parent
 
+  if cfg.gamepad:
+    commands = [c for c in env_cfg.commands.values() if hasattr(c, "use_gamepad")]
+    if not commands:
+      raise ValueError(f"{task_id} has no command that a gamepad can drive.")
+    for command in commands:
+      setattr(command, "use_gamepad", True)  # noqa: B010
   if cfg.num_envs is not None:
     env_cfg.scene.num_envs = cfg.num_envs
   if cfg.video_height is not None:
