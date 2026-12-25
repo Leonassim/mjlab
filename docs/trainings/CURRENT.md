@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-25_16-47-14
+# rhps1/stairs: 2026-12-25_19-49-16
 
-**Status: finished at iteration 6000 (launched 2026-12-25 16:47, ended 2026-12-25 19:47)**
+**Status: running, launched 2026-12-25 19:49**
 
-- Starts from: scratch
-- Iterations: 0 → 6001, 4096 robots in parallel
-- Code: `67f9bc7c`, recipe: `pr1u`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 31 % | 324.3 |
-| 2000 | — | — | — | — | 17 % | -287.5 |
-| 3000 | — | — | — | — | 17 % | -139.4 |
-| 4000 | — | — | — | — | 19 % | 38.9 |
-| 5000 | — | — | — | — | 17 % | 122.5 |
-| 6000 | — | — | — | — | 15 % | 209.4 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Starts from: `vp1_start/model_6000.pt`
+- Iterations: 6000 → 12001, 4096 robots in parallel
+- Code: `60e59678`, recipe: `vp1`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,111 +30,64 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pr1u: pr1 that also walks over low obstacles it is never shown, on 3 tiles in 10: 0.5 cm at the first level, 3 cm at the last. Its map stays flat at the level of the
-foot that carries the robot, as on the robot without a camera. Slot 1 (old 32) falls every time on an unseen block of 2 cm (mc_mujoco, maperr.sh, 2026-12-25), and a
-vision that fails can only fall back on this walk. Expected: a higher foot and a landing that waits for the floor.
-To show against pr1: no fall on unseen blocks of 2 cm, same vibration, landings and pushes on flat ground.
-Builds on recipe `pr1`.
+vp1: the walk that survives unseen obstacles (pr1u) learns to use the camera map, instead of a map reader learning to survive a wrong map. Tried on 2026-12-25 the other way
+round: slot 2's policy, tuned 3000 iterations on wrong maps (vs1), falls as often as before (33 of 56 runs on wrong maps, 31 before), and reading the map through two edges (vs2) it
+no longer climbs. Here the map is right 4 times in 10, else moved, too high or low, empty or with an obstacle that is not there; obstacles from 0.5 to 8 cm.
+Start: pr1u's last mean, scan normaliser reset by scan_std.py (its map never changed: std 1 cm, an 8 cm block would read as 8). Same learner as pr1u (rate 1e-4, exploration kept, which vs1 did not have: entropy 0).
+To show, mc_mujoco (maperr.sh), 6.5 cm block: right map 7 of 8 crossed; wrong maps at most 10 falls of 56; walk on flat ground as pr1 (verify.sh).
+Builds on recipe `pr1u`.
 
 | Recipe setting | Value |
 |---|---|
-| OBST_FRAC | 0.3 |
-| OBST_H | 0.005,0.03 |
-| OBST_COLS | 8 |
-| OBST_N0 | 2 |
-| WRONG_P | 1 |
-| WRONG_SET | blind |
-| WRONG_BRIEF | 0 |
-| WRONG_T | 0 |
+| DRIVE_SCALE | 0.6,0.85 |
+| AUTO_P0 | 1 |
+| LAND_RAMP_OFF | 144000 |
+| BWC_RAMP_OFF | 72000 |
+| OBST_FRAC | 0.5 |
+| OBST_H | 0.005,0.08 |
+| LVL_MAX | 10 |
+| INIT_LEVEL | 2 |
+| WRONG_P | 0.6 |
+| WRONG_SET | moved,height,blind,blind,ghost |
+| WRONG_H | 0.02,0.08 |
+| WRONG_BRIEF | 0.3 |
+| WRONG_T | 10 |
+| SCAN_FIELD | 0.018 |
+| SCAN_FIELD_L | 0.25 |
+| SCAN_DX | 0.01 |
+| SOLEFLAT_REL | 1 |
+| W_OVERHANG | -4 |
+| OVERHANG_FREE | -0.015 |
+| TRUNK_FWD | 15 |
+| LEG_TERRAIN | KNEE_P,ANKLE_R |
 
-<details><summary>Differences from the previous run (`2026-12-25_15-07-58`): 84</summary>
+<details><summary>Differences from the previous run (`2026-12-25_16-47-14`): 23</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_capture_point | 0.0 | -2.0 |
-| stairs_fclear | -10.0 | -40.0 |
-| stairs_inpl | -3.0 | — |
-| stairs_joint_vel | 0.0 | -0.005 |
-| stairs_overhang | -4.0 | — |
-| stairs_retr | -3.0 | — |
-| stairs_skim | — | -400.0 |
-| stairs_static_balance | 0.0 | 1.0 |
-| stairs_swingh | — | 40.0 |
-| stairs_touchdown | -10.0 | -8.0 |
-| stairs_trunk | -120.0 | -1200.0 |
-| stairs_upright | 0.0 | -2.0 |
-| MJLAB_RESUME_LR | 1e-4 | — |
-| MJLAB_RESUME_STD | — | 0 |
-| AUTO_STD | — | 1.0,0.6:0.1:0.4 |
-| CRITIC_STATE | — | 1 |
-| DRIVE_SCALE | 0.6,0.85 | 0.35,0.8 |
-| FULL_HISTORY | — | 10 |
-| LEGS_ONLY | — | 1 |
-| LEG_TERRAIN | KNEE_P,ANKLE_R | — |
-| LEG_VIB_RAMP_OFF | — | 24000 |
-| REWARD_FLOOR | — | -100 |
-| APPROACH_OFF | 72000 | 0 |
-| AUTO | — | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 |
-| AUTO_DOWN | — | 0.45 |
-| AUTO_IT | — | 3000 |
-| AUTO_UP | — | 0.6 |
-| BWC_RAMP | 0 | 72000 |
-| CLEAR_H | — | 0.08 |
-| EDGES | 1 | — |
-| FRAC | 0.5 | 0 |
-| INIT_LEVEL | 4 | 0 |
-| KNEE_FLEX_DESC | 45 | — |
-| KNEE_FLEX_H_DESC | 2.5 | — |
-| LAND_CAP | 3 | 20 |
-| LAND_RAMP | 72000 | 144000 |
-| LAND_RAMP_OFF | 72000 | 0 |
-| LAND_SHAPE | lin | log |
-| LVL_MAX | 10 | 6 |
-| OBST_COLS | — | 8 |
-| OBST_H | — | 0.005,0.03 |
-| OBST_N0 | — | 2 |
-| OBST_SLOPE | 0.5 | — |
-| OBST_TILT | 4 | — |
-| OBST_TILT_P | 0.5 | — |
-| OSEQ_FWD_STEPS | 0 | — |
-| OSEQ_GRACE | — | 0.8 |
-| OSEQ_V | — | 0.12,0.12,0.12,0.3 |
-| OVERHANG_FREE | -0.015 | — |
-| PDRIFT_FREE_H | 1.5 | — |
-| PDRIFT_STAIRS | 0 | — |
-| SAT_RAMP | 0 | 72000 |
-| SAT_T0 | 0 | 1.0 |
-| SCAN_DX | 0.01 | — |
-| SCAN_FIELD | 0.018 | — |
-| SCAN_FIELD_L | 0.25 | — |
-| SCAN_UNC_RAMP | 0 | — |
-| SKIM_STOP | — | 1 |
-| SKIM_T | — | 2.0 |
-| SOLEFLAT_LEAD | 1 | — |
-| SOLEFLAT_LOAD_ST | 0.6 | — |
-| SOLEFLAT_REL | 1 | — |
-| STRIDE_MIN | 0.05 | — |
-| SWINGH_TRK | — | 1 |
-| SWINGK_PROG | 0.1 | — |
-| TD_VMAX | 0.13 | 0.06 |
-| TREADS | 0.27,0.30,0.33,0.36 | — |
-| TRUNK_DEAD | 5 | 4 |
-| TRUNK_FWD | 15 | — |
-| TRUNK_FWD_DESC | 15 | — |
-| WRONG_BRIEF | — | 0 |
-| WRONG_P | 0.5 | 1 |
-| WRONG_SET | — | blind |
-| WRONG_T | — | 0 |
-| WSCHED | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000 |  |
-| TGT_VIB_RAMP | 1 | 0 |
-| VALUE_CLIP | — | 0 |
-| agent.actor.distribution_cfg.class_name | GaussianDistribution | mjlab.tasks.tracking.config.rhps1.learner:LegsGaussian |
-| agent.algorithm.entropy_coef | 0.0 | 0.002 |
-| agent.algorithm.use_clipped_value_loss | True | False |
-| agent.max_iterations | 3001 | 6001 |
-| commands.motion.stairs_kinds | ['up', 'up', 'up', 'up', 'flat', 'obst'] | — |
-| commands.motion.stairs_treads | [0.27, 0.3, 0.33, 0.36, 0.0, 0.0] | — |
-| rewards.leg_vibration.ramp_off | 0 | 24000 |
+| stairs_overhang | — | -4.0 |
+| MJLAB_RESUME_LR | — | 1e-4 |
+| DRIVE_SCALE | 0.35,0.8 | 0.6,0.85 |
+| LEG_TERRAIN | — | KNEE_P,ANKLE_R |
+| APPROACH_OFF | 0 | 72000 |
+| AUTO_P0 | — | 1 |
+| BWC_RAMP_OFF | — | 72000 |
+| INIT_LEVEL | 0 | 2 |
+| LAND_RAMP_OFF | 0 | 144000 |
+| LVL_MAX | 6 | 10 |
+| OBST_FRAC | 0.3 | 0.5 |
+| OBST_H | 0.005,0.03 | 0.005,0.08 |
+| OVERHANG_FREE | — | -0.015 |
+| SCAN_DX | — | 0.01 |
+| SCAN_FIELD | — | 0.018 |
+| SCAN_FIELD_L | — | 0.25 |
+| SOLEFLAT_REL | — | 1 |
+| TRUNK_FWD | — | 15 |
+| WRONG_BRIEF | 0 | 0.3 |
+| WRONG_H | — | 0.02,0.08 |
+| WRONG_P | 1 | 0.6 |
+| WRONG_SET | blind | moved,height,blind,blind,ghost |
+| WRONG_T | 0 | 10 |
 
 </details>
 
@@ -205,6 +145,7 @@ Builds on recipe `pr1`.
 | -5 | jerky pelvis speed | `stairs_vinst` | 0 to 100 % between 0 and 25 % of the progress |
 | -4 | ankle vibration | `ankle_vibration` | 0 to 100 % between 15 and 40 % of the progress |
 | -4 | pelvis moving up or down abruptly (hopping) | `stairs_vz` | 0 to 100 % between 0 and 25 % of the progress |
+| -4 | sole sticking out over the edge of the step | `stairs_overhang` | fixed |
 | -3 | not facing the stairs (large angle error) | `stairs_headerr` | fixed |
 | -2 | legs too close (hips) | `crotch_proximity` | fixed |
 | -2 | legs too close | `leg_proximity` | fixed |
@@ -223,7 +164,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 
 ## Curriculum
 
-- **Step height**: 0.5 to 6.0 cm (levels 0 to 6, about 0.9 cm per level). Starts between levels 0 and 0, or at the previous run's levels on a resume.
+- **Step height**: 0.5 to 9.7 cm (levels 0 to 10, about 0.9 cm per level). Starts between levels 0 and 2, or at the previous run's levels on a resume.
 - A robot goes up one level when it reaches the end without falling, and down one level when it covers less than half of the way.
 - **Step depth**: 27, 30 cm.
 - **Start**: 0.3 - 2.0 m from the stairs, turned by up to ±30°.
@@ -244,8 +185,9 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - mass added to the chest (kg): 3 to 6
 - friction: 0.3 to 1.2
 - hip roll stiffness (N·m/rad): 5800 to 8500
+- height map error (m): 0.018
 - height map noise (m): 0
-- share of the episodes whose height map turns wrong: 1
+- share of the episodes whose height map turns wrong: 0.6
 - posture task stiffness: 1000
 
 | What | When | Name | Values |
@@ -276,6 +218,7 @@ Learning: gamma 0.99, lambda 0.95, entropy 0.002, seed 7, 10 s episodes.
 
 ```
 MJLAB_MOTION_FILE=docs/bwc_motion_v3.npz
+MJLAB_RESUME_LR=1e-4
 MJLAB_RESUME_STD=0
 RHPS1_ABLATION=p0+hist5+mirror+masscom+prox+instr+swt+fclr+comshift+clock+steplen+swingbonus+descent
 RHPS1_ACTION_DELAY_MIN_MS=5
@@ -298,7 +241,7 @@ RHPS1_DOUBLE_SUPPORT_W=2
 RHPS1_DRIVE=cyl
 RHPS1_DRIVE_ROT=KNEE
 RHPS1_DRIVE_ROTOR=1
-RHPS1_DRIVE_SCALE=0.35,0.8
+RHPS1_DRIVE_SCALE=0.6,0.85
 RHPS1_FEET_HEIGHT_STD=0.015
 RHPS1_FEET_HEIGHT_W=5
 RHPS1_FOOT_FRICTION=1.0
@@ -310,6 +253,7 @@ RHPS1_HOLD_LAST_ACTION=1
 RHPS1_KL_CLIP=10
 RHPS1_LEGS_ONLY=1
 RHPS1_LEG_COLLISIONS=1
+RHPS1_LEG_TERRAIN=KNEE_P,ANKLE_R
 RHPS1_LEG_VIB_RAMP=0
 RHPS1_LEG_VIB_RAMP_OFF=24000
 RHPS1_LEG_VIB_W=-30
@@ -342,7 +286,7 @@ RHPS1_SOLVER=5,10
 RHPS1_STAIRS=1
 RHPS1_STAIRS_AIR_WIN=0.3,1.2
 RHPS1_STAIRS_AIR_WIN0=0.05,0.6
-RHPS1_STAIRS_APPROACH_OFF=0
+RHPS1_STAIRS_APPROACH_OFF=72000
 RHPS1_STAIRS_APPROACH_RAMP=72000
 RHPS1_STAIRS_ARRIVE_DESC=0.8
 RHPS1_STAIRS_ARRIVE_FEET=1
@@ -350,8 +294,10 @@ RHPS1_STAIRS_ARRIVE_LOADED=1
 RHPS1_STAIRS_AUTO=stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0
 RHPS1_STAIRS_AUTO_DOWN=0.45
 RHPS1_STAIRS_AUTO_IT=3000
+RHPS1_STAIRS_AUTO_P0=1
 RHPS1_STAIRS_AUTO_UP=0.6
 RHPS1_STAIRS_BWC_RAMP=72000
+RHPS1_STAIRS_BWC_RAMP_OFF=72000
 RHPS1_STAIRS_CAD_C=0.45
 RHPS1_STAIRS_CAD_RAMP=72000
 RHPS1_STAIRS_CLEAR_FWD=1
@@ -371,18 +317,18 @@ RHPS1_STAIRS_GAP=0.3,2.0
 RHPS1_STAIRS_H=0.005,0.18
 RHPS1_STAIRS_IMP_FMAX=735
 RHPS1_STAIRS_IMP_WIN=0.15
-RHPS1_STAIRS_INIT_LEVEL=0
+RHPS1_STAIRS_INIT_LEVEL=2
 RHPS1_STAIRS_LAND_AIR=0.03
 RHPS1_STAIRS_LAND_CAP=20
 RHPS1_STAIRS_LAND_RAMP=144000
-RHPS1_STAIRS_LAND_RAMP_OFF=0
+RHPS1_STAIRS_LAND_RAMP_OFF=144000
 RHPS1_STAIRS_LAND_SHAPE=log
-RHPS1_STAIRS_LVL_MAX=6
+RHPS1_STAIRS_LVL_MAX=10
 RHPS1_STAIRS_MID_DESC_P=0.5
 RHPS1_STAIRS_MODE_FIXED=1
 RHPS1_STAIRS_OBST_COLS=8
-RHPS1_STAIRS_OBST_FRAC=0.3
-RHPS1_STAIRS_OBST_H=0.005,0.03
+RHPS1_STAIRS_OBST_FRAC=0.5
+RHPS1_STAIRS_OBST_H=0.005,0.08
 RHPS1_STAIRS_OBST_N0=2
 RHPS1_STAIRS_ONE_LEG_T=2.0
 RHPS1_STAIRS_OSEQ_GRACE=0.8
@@ -394,6 +340,7 @@ RHPS1_STAIRS_OSEQ_T=5.0,9.0
 RHPS1_STAIRS_OSEQ_V=0.12,0.12,0.12,0.3
 RHPS1_STAIRS_OSEQ_WIN=1.0
 RHPS1_STAIRS_OSEQ_YAW_SS=1
+RHPS1_STAIRS_OVERHANG_FREE=-0.015
 RHPS1_STAIRS_PAUSE_P=0.5
 RHPS1_STAIRS_PDRIFT_FREE=0.02
 RHPS1_STAIRS_PDRIFT_REF=stance
@@ -404,12 +351,16 @@ RHPS1_STAIRS_ROWS=20
 RHPS1_STAIRS_SAT_RAMP=72000
 RHPS1_STAIRS_SAT_T=0.4
 RHPS1_STAIRS_SAT_T0=1.0
+RHPS1_STAIRS_SCAN_DX=0.01
+RHPS1_STAIRS_SCAN_FIELD=0.018
+RHPS1_STAIRS_SCAN_FIELD_L=0.25
 RHPS1_STAIRS_SCAN_FWD=0.3
 RHPS1_STAIRS_SCAN_NOISE=0
 RHPS1_STAIRS_SETTLE_T=0.3
 RHPS1_STAIRS_SETTLE_V=0.12
 RHPS1_STAIRS_SKIM_STOP=1
 RHPS1_STAIRS_SKIM_T=2.0
+RHPS1_STAIRS_SOLEFLAT_REL=1
 RHPS1_STAIRS_STAIR_PAUSE_P=0.5
 RHPS1_STAIRS_STALL_DESC_X=2
 RHPS1_STAIRS_STALL_S=2
@@ -424,15 +375,17 @@ RHPS1_STAIRS_TD_VMAX=0.06
 RHPS1_STAIRS_TRQ_FRAC=0.9
 RHPS1_STAIRS_TRQ_SHAPE=lin
 RHPS1_STAIRS_TRUNK_DEAD=4
+RHPS1_STAIRS_TRUNK_FWD=15
 RHPS1_STAIRS_T_STEP=1.0
 RHPS1_STAIRS_UP_LOAD=0.15
 RHPS1_STAIRS_VCAP=0.12
 RHPS1_STAIRS_VEL_TAU=1.0
 RHPS1_STAIRS_VMAX=0.15
-RHPS1_STAIRS_WRONG_BRIEF=0
-RHPS1_STAIRS_WRONG_P=1
-RHPS1_STAIRS_WRONG_SET=blind
-RHPS1_STAIRS_WRONG_T=0
+RHPS1_STAIRS_WRONG_BRIEF=0.3
+RHPS1_STAIRS_WRONG_H=0.02,0.08
+RHPS1_STAIRS_WRONG_P=0.6
+RHPS1_STAIRS_WRONG_SET=moved,height,blind,blind,ghost
+RHPS1_STAIRS_WRONG_T=10
 RHPS1_STAIRS_WSCHED=
 RHPS1_STAIRS_W_AIR=1
 RHPS1_STAIRS_W_ALIVE=2
@@ -454,6 +407,7 @@ RHPS1_STAIRS_W_KNEE=-100
 RHPS1_STAIRS_W_LSWING=-20
 RHPS1_STAIRS_W_OPROG=60
 RHPS1_STAIRS_W_OTRACK=24
+RHPS1_STAIRS_W_OVERHANG=-4
 RHPS1_STAIRS_W_OVERSPEED=-30
 RHPS1_STAIRS_W_PDRIFT=-2.0
 RHPS1_STAIRS_W_PROG=60
