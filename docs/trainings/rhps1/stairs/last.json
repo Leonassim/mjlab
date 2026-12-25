@@ -133,12 +133,6 @@
    1000000000.0
   ],
   "commands.motion.sampling_mode": "adaptive",
-  "commands.motion.stairs_kinds": [
-   "flat"
-  ],
-  "commands.motion.stairs_treads": [
-   0.0
-  ],
   "commands.motion.standing_start_prob": 0.8,
   "commands.motion.velocity_range.pitch": [
    -0.13,
@@ -262,7 +256,7 @@
   "rewards.wrist_thigh_proximity.min_dist": 0.05,
   "rewards.wrist_thigh_proximity.sensor_name": "wrist_thigh_proximity"
  },
- "run": "2026-12-25_11-20-37",
+ "run": "2026-12-25_13-52-18",
  "settings": {
   "MJLAB_MOTION_FILE": "docs/bwc_motion_v3.npz",
   "MJLAB_RESUME_STD": "0",
@@ -336,7 +330,7 @@
   "RHPS1_STAIRS_ARRIVE_DESC": "0.8",
   "RHPS1_STAIRS_ARRIVE_FEET": "1",
   "RHPS1_STAIRS_ARRIVE_LOADED": "1",
-  "RHPS1_STAIRS_AUTO": "stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0;floor_step:0.25:0.6",
+  "RHPS1_STAIRS_AUTO": "stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0",
   "RHPS1_STAIRS_AUTO_DOWN": "0.45",
   "RHPS1_STAIRS_AUTO_IT": "3000",
   "RHPS1_STAIRS_AUTO_UP": "0.6",
@@ -352,7 +346,6 @@
   "RHPS1_STAIRS_FALL_S0": "0.15",
   "RHPS1_STAIRS_FCLEAR_RAMP": "1",
   "RHPS1_STAIRS_FLAT_RL": "1",
-  "RHPS1_STAIRS_FLOOR_STEP": "0.005",
   "RHPS1_STAIRS_FOOTHOLD_PRE": "1",
   "RHPS1_STAIRS_FOOTHOLD_REL": "1",
   "RHPS1_STAIRS_FPEAK_SUB": "1",
@@ -370,6 +363,10 @@
   "RHPS1_STAIRS_LVL_MAX": "6",
   "RHPS1_STAIRS_MID_DESC_P": "0.5",
   "RHPS1_STAIRS_MODE_FIXED": "1",
+  "RHPS1_STAIRS_OBST_COLS": "8",
+  "RHPS1_STAIRS_OBST_FRAC": "0.3",
+  "RHPS1_STAIRS_OBST_H": "0.005,0.03",
+  "RHPS1_STAIRS_OBST_N0": "2",
   "RHPS1_STAIRS_ONE_LEG_T": "2.0",
   "RHPS1_STAIRS_OSEQ_GRACE": "0.8",
   "RHPS1_STAIRS_OSEQ_N": "3,4",
@@ -415,6 +412,10 @@
   "RHPS1_STAIRS_VCAP": "0.12",
   "RHPS1_STAIRS_VEL_TAU": "1.0",
   "RHPS1_STAIRS_VMAX": "0.15",
+  "RHPS1_STAIRS_WRONG_BRIEF": "0",
+  "RHPS1_STAIRS_WRONG_P": "1",
+  "RHPS1_STAIRS_WRONG_SET": "blind",
+  "RHPS1_STAIRS_WRONG_T": "0",
   "RHPS1_STAIRS_WSCHED": "",
   "RHPS1_STAIRS_W_AIR": "1",
   "RHPS1_STAIRS_W_ALIVE": "2",
