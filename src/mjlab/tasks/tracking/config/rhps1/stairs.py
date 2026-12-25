@@ -2573,8 +2573,8 @@ def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
   return torch.where((kind == 4)[:, None] & inside, h - b[:, 5:6], out)
 
 
-# EDGES=1: the actor reads the map through edges.py, two parallel straight edges at most, heights counted from the foot that carries the robot. Whatever is wrong in the
-# map becomes an error on five bounded numbers.
+# EDGES=1: the actor reads the map through edges.py, two straight edges at most across the path and a border on each side, heights counted from the foot that
+# carries the robot. Whatever is wrong in the map becomes an error on nine bounded numbers.
 EDGES = _env("EDGES", "0") == "1"
 
 

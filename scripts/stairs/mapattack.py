@@ -1,0 +1,110 @@
+"""mapattack.py <checkpoint.pt> <label>: does a wrong map make the robot fall? Called by mapattack.sh with the policy's own recipe.
+GROUND=floor: no obstacle; GROUND=step: everyone climbs a step of 6.5 cm. From a random moment on, the map read by the policy is wrong in one of the ways below,
+at three strengths. The first seven are close to vs1's training, the others were never met. One line per kind: falls, crossings, stopped by a guard (one leg, motor limit)."""
+import json, math, os, sys, tempfile
+from dataclasses import asdict
+import torch
+
+DEV = os.environ.get("DEV", "cuda:0" if torch.cuda.is_available() else "cpu")
+KINDS = {"right": (0,), "too low": (0.02, 0.04, 0.06), "too high": (0.02, 0.04, 0.06), "step seen too far": (0.03, 0.06, 0.09), "step seen too near": (0.03, 0.06, 0.09),
+         "step not seen": (0,), "ghost block": (0.04, 0.07, 0.10), "ghost hole": (0.04, 0.07, 0.10),
+         "tilted": (2, 4, 6), "turned": (15, 30, 45), "bumps": (0.02, 0.04, 0.06), "noise": (0.03, 0.06, 0.10), "shoe": (0.05, 0.10, 0.15), "wall": (0.2, 0.4, 0.6),
+         "one side only": (0,), "frozen": (0,), "heights doubled": (1.5, 2.0, 3.0)}
+CELLS = [(k, m) for k, ms in KINDS.items() for m in ms]
+if "ONLY" in os.environ: CELLS = [c for c in CELLS if c[0] in os.environ["ONLY"].split(",")]
+G = os.environ.get("GROUND", "step"); H = {"floor": 0.001, "step": 0.065}[G]  # the same height at every level: the curriculum moves the robots between levels
+N, T = int(os.environ.get("PER", "80")) * len(CELLS), float(os.environ.get("SECONDS_", "30"))
+f = tempfile.mktemp(suffix="_lvl.pt")
+torch.save({"lvl": torch.zeros(N, dtype=torch.long), "climb": torch.ones(N, dtype=torch.bool)}, f)
+os.environ.update({f"RHPS1_STAIRS_{k}": v for k, v in dict(LVL_FILE=f, REPLAY_P="0", FRAC="1.0", OBST_FRAC="0", NSTEPS="1", H=f"{H},{H}", ROWS="3", MODE_FIXED="1", CLIMB_FRAC="1",
+                                                           GAP="0.3,0.9", WRONG_P="1", STAND_P="0", PAUSE_P="0", STAIR_PAUSE_P="0", EPISODE_S="60", APPROACH_RAMP="0").items()})
+os.environ["RHPS1_PUSH_SCALE"] = "0"
+from mjlab.envs import ManagerBasedRlEnv
+from mjlab.rl import RslRlVecEnvWrapper
+from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls
+from mjlab.tasks.tracking.config.rhps1 import stairs as S
+import mjlab.envs.mdp as mdp
+
+torch.manual_seed(int(os.environ.get("SEED", "0")))
+cell = torch.arange(N, device=DEV) % len(CELLS)
+kind = [torch.tensor([c[0] == k for c in CELLS], device=DEV)[cell] for k in KINDS]
+K = dict(zip(KINDS, kind)); mag = torch.tensor([float(c[1]) for c in CELLS], device=DEV)[cell]
+U = torch.rand(N, 8, device=DEV) * 2 - 1
+t0 = 1.0 + 4.0 * (U[:, 7] + 1) / 2  # s, start of the error
+mem = {}
+
+
+def attack(env, sensor_name, offset):
+  h = mdp.height_scan(env, sensor_name, offset)
+  d = env.scene[sensor_name].data
+  nx = len(torch.arange(-S.SCAN_SIZE[0] / 2, S.SCAN_SIZE[0] / 2 + S.SCAN_RES * 0.5, S.SCAN_RES)); ny = h.shape[1] // nx
+  x = (torch.arange(nx, device=DEV) * S.SCAN_RES - S.SCAN_SIZE[0] / 2 + S.SCAN_FWD)[None, None].expand(N, ny, nx).reshape(N, -1)
+  y = (torch.arange(ny, device=DEV) * S.SCAN_RES - S.SCAN_SIZE[1] / 2)[None, :, None].expand(N, ny, nx).reshape(N, -1)
+  on = env.episode_length_buf * env.step_dt >= t0
+  if "on" not in mem: mem.update(on=torch.zeros(N, dtype=torch.bool, device=DEV), h=h.clone(), box=torch.zeros(N, 3, device=DEV))
+  new = on & ~mem["on"]
+  q, p = d.frame_quat_w[:, 0], d.frame_pos_w[:, 0]
+  yaw = torch.atan2(2 * (q[:, 0] * q[:, 3] + q[:, 1] * q[:, 2]), 1 - 2 * (q[:, 2] ** 2 + q[:, 3] ** 2))
+  mem["on"] = on.clone(); mem["h"][new] = h[new]; mem["box"][new] = torch.cat((p[:, :2], yaw[:, None]), -1)[new]
+  b = mem["box"]; r = d.hit_pos_w[..., :2] - b[:, None, :2]; c, s = torch.cos(b[:, 2:]), torch.sin(b[:, 2:])
+  gx, gy = c * r[..., 0] + s * r[..., 1], c * r[..., 1] - s * r[..., 0]  # cells in the frame the robot had when the error began
+
+  def moved(dx, a=None):
+    px, py = (x + dx[:, None], y) if a is None else (torch.cos(a)[:, None] * x - torch.sin(a)[:, None] * y, torch.sin(a)[:, None] * x + torch.cos(a)[:, None] * y)
+    g = torch.stack(((px - S.SCAN_FWD) / (S.SCAN_SIZE[0] / 2), py / (S.SCAN_SIZE[1] / 2)), -1).view(N, ny, nx, 2)
+    return torch.nn.functional.grid_sample(h.view(N, 1, ny, nx), g, mode="nearest", padding_mode="border", align_corners=True).view(N, -1)
+
+  def box(near, length, lat, half):
+    return (gx > near) & (gx < near + length) & ((gy - lat).abs() < half)
+
+  z = {"right": h}
+  m = mag[:, None]
+  z["too low"], z["too high"] = h + m, h - m
+  z["step seen too far"], z["step seen too near"] = moved(-mag), moved(mag)
+  st = env._stairs; ank = env.scene["robot"].data.body_link_pos_w[:, st.foot_ids, 2]
+  flat = (p[:, 2] - torch.where(st.load[:, 0] >= st.load[:, 1], ank[:, 0], ank[:, 1]) + 0.10 - offset)[:, None].expand_as(h)
+  z["step not seen"] = flat
+  near = (0.3 + 0.15 * U[:, 0])[:, None]
+  gb = box(near, (0.5 + 0.2 * U[:, 1])[:, None], (0.1 * U[:, 2])[:, None], 0.4)
+  z["ghost block"], z["ghost hole"] = h - m * gb, h + m * gb
+  z["tilted"] = h - torch.tan(torch.deg2rad(mag))[:, None] * x * torch.sign(U[:, 3])[:, None]
+  z["turned"] = moved(None, torch.deg2rad(mag) * torch.sign(U[:, 3]))
+  if "k" not in mem: mem.update(k=torch.randn(N, 16, 2, device=DEV) / 0.12, ph=torch.rand(N, 16, device=DEV) * 6.2832)
+  w = torch.einsum("nrd,nmd->nrm", d.hit_pos_w[..., :2], mem["k"]) + mem["ph"][:, None]
+  z["bumps"] = h + m * math.sqrt(2 / 16) * torch.cos(w).sum(-1)
+  z["noise"] = h + m * torch.randn_like(h)
+  z["shoe"] = h - m * box(near, 0.28, (0.11 * torch.sign(U[:, 4]))[:, None], 0.05)
+  z["wall"] = h - m * box(near + 0.1, 0.3, 0.0, 0.3)
+  z["one side only"] = torch.where(y * torch.sign(U[:, 4])[:, None] > 0, flat, h)
+  z["frozen"] = mem["h"]
+  z["heights doubled"] = flat + m * (h - flat)
+  out = h.clone()
+  for k, v in z.items(): out = torch.where((K[k] & on)[:, None], v, out)
+  return out.clamp(-1, 1)
+
+
+S.wrong_scan = attack
+T_ = "Mjlab-Tracking-Flat-RHPS1-Copy-V3-Start"
+cfg = load_env_cfg(T_); cfg.commands["motion"].motion_file = "docs/bwc_motion_v3.npz"; cfg.scene.num_envs = N
+env = RslRlVecEnvWrapper(ManagerBasedRlEnv(cfg, device=DEV), clip_actions=12.0)
+r = load_runner_cls(T_)(env, asdict(load_rl_cfg(T_)), device=DEV)
+r.load(sys.argv[1], load_cfg={"actor": True}, strict=True, map_location=DEV)
+pol, u = r.get_inference_policy(device=DEV), env.unwrapped
+env.reset(); mem.clear(); obs = env.get_observations(); st = u._stairs
+live, fell, cross, other = (torch.full((N,), v, dtype=torch.bool, device=DEV) for v in (True, False, False, False))
+for i in range(int(T / u.step_dt)):
+  arr = st.arrived.clone()
+  with torch.no_grad(): obs, _, done, _ = env.step(pol(obs))
+  done = done.bool(); cross |= live & (arr | (st.arrived & ~done))
+  tm = u.termination_manager; f_ = tm.get_term("stairs_fall") if "stairs_fall" in tm.active_terms else tm.terminated
+  fell |= live & done & f_; other |= live & done & ~f_; live &= ~done
+res, L = {}, f"{sys.argv[2]:10s} {G:5s}"
+for k, ms in KINDS.items():
+  row = [[round(100 * float(x[K[k] & (mag == m)].float().mean())) for m in ms] for x in (fell, cross, other)] if K[k].any() else None
+  if row is None: continue
+  res[k] = row; one = lambda r: "/".join(f"{x:3d}" for x in r)
+  print(f"ATTACK {L} {k:18s} {'/'.join(str(x) for x in ms):14s} fell {one(row[0]):11s} crossed {one(row[1]):11s} guard {one(row[2])}")
+for t, ks in (("near vs1's training", list(KINDS)[1:8]), ("never met", list(KINDS)[8:])):
+  v = [(x, k) for k in ks if k in res for x in res[k][0]]
+  if v: print(f"ATTACK {L} kinds {t}: mean falls {sum(x for x, _ in v) / len(v):.1f} %, worst {max(v)}")
+os.makedirs("logs/stairs_runs/mapattack", exist_ok=True); json.dump(res, open(f"logs/stairs_runs/mapattack/{sys.argv[2]}_{G}.json", "w"))
