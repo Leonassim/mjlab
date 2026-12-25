@@ -424,6 +424,7 @@ def render(
     ("STAIRS_SCAN_FIELD", "height map error (m)"),
     ("STAIRS_SCAN_NOISE", "height map noise (m)"),
     ("STAIRS_WRONG_P", "share of the episodes whose height map turns wrong"),
+    ("STAIRS_EDGES", "height map reduced to two straight edges at most, counted from the support foot"),
     ("POSTURE_K", "posture task stiffness"),
   ):
     if g(f"RHPS1_{key}"):

@@ -2571,6 +2571,35 @@ def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
   return torch.where((kind == 4)[:, None] & inside, h - b[:, 5:6], out)
 
 
+# EDGES=1: the actor reads the map through edges.py, two parallel straight edges at most, heights counted from the foot that carries the robot. Whatever is wrong in the
+# map becomes an error on five bounded numbers.
+EDGES = _env("EDGES", "0") == "1"
+
+
+def _edge_scan(orig):
+  def edge_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
+    h = orig(env, sensor_name, offset)
+    fit = getattr(env, "_edge_fit", None)
+    if fit is None:
+      from mjlab.tasks.tracking.config.rhps1.edges import EdgeFit
+
+      x = torch.arange(-SCAN_SIZE[0] / 2, SCAN_SIZE[0] / 2 + SCAN_RES * 0.5, SCAN_RES, device=h.device) + SCAN_FWD
+      y = torch.arange(-SCAN_SIZE[1] / 2, SCAN_SIZE[1] / 2 + SCAN_RES * 0.5, SCAN_RES, device=h.device)
+      gy, gx = torch.meshgrid(y, x, indexing="ij")
+      fit = env._edge_fit = EdgeFit(torch.stack((gx, gy), -1).view(-1, 2))
+    st, data = env._stairs, env.scene[sensor_name].data
+    base, q = data.frame_pos_w[:, 0], data.frame_quat_w[:, 0]
+    yaw = torch.atan2(2 * (q[:, 0] * q[:, 3] + q[:, 1] * q[:, 2]), 1 - 2 * (q[:, 2] ** 2 + q[:, 3] ** 2))
+    c, s_ = torch.cos(yaw), torch.sin(yaw)
+    p = env.scene["robot"].data.body_link_pos_w[:, st.foot_ids]
+    p = torch.where((st.load[:, 1] > st.load[:, 0])[:, None], p[:, 1], p[:, 0])
+    r = p[:, :2] - base[:, :2]
+    foot = torch.stack((c * r[:, 0] + s_ * r[:, 1] + 0.015, c * r[:, 1] - s_ * r[:, 0]), -1)  # middle of the sole
+    return fit(h, foot, base[:, 2] - (p[:, 2] + _SOLE_PTS[0][2]) - offset)
+
+  return edge_scan
+
+
 def scan_mirror_perm() -> list[int]:
   nx = len(torch.arange(-SCAN_SIZE[0] / 2, SCAN_SIZE[0] / 2 + SCAN_RES * 0.5, SCAN_RES))
   ny = len(torch.arange(-SCAN_SIZE[1] / 2, SCAN_SIZE[1] / 2 + SCAN_RES * 0.5, SCAN_RES))
@@ -2816,6 +2845,8 @@ def apply(cfg, play: bool = False) -> None:
     cfg.observations["actor"].terms["height_scan"].func = uncertain_scan
   if not play and WRONG_P > 0:
     cfg.observations["actor"].terms["height_scan"].func = wrong_scan
+  if EDGES:
+    cfg.observations["actor"].terms["height_scan"].func = _edge_scan(cfg.observations["actor"].terms["height_scan"].func)
   from mjlab.tasks.tracking.config.rhps1 import vision_map
 
   if vision_map.VIS:
