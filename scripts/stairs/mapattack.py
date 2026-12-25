@@ -81,12 +81,15 @@ def attack(env, sensor_name, offset):
   z["heights doubled"] = flat + m * (h - flat)
   out = h.clone()
   for k, v in z.items(): out = torch.where((K[k] & on)[:, None], v, out)
-  return out.clamp(-1, 1)
+  out = out.clamp(-1, 1); e = (out - h.clamp(-1, 1)).abs().mean(1) * on
+  mem["err"] = torch.maximum(mem.get("err", e), e)
+  return out
 
 
-S.wrong_scan = attack
 T_ = "Mjlab-Tracking-Flat-RHPS1-Copy-V3-Start"
 cfg = load_env_cfg(T_); cfg.commands["motion"].motion_file = "docs/bwc_motion_v3.npz"; cfg.scene.num_envs = N
+# On the built config: it keeps the functions it was made with, replacing S.wrong_scan changed nothing (results before 2026-12-25 17:00 are void).
+cfg.observations["actor"].terms["height_scan"].func = S._edge_scan(attack) if S.EDGES else attack
 env = RslRlVecEnvWrapper(ManagerBasedRlEnv(cfg, device=DEV), clip_actions=12.0)
 r = load_runner_cls(T_)(env, asdict(load_rl_cfg(T_)), device=DEV)
 r.load(sys.argv[1], load_cfg={"actor": True}, strict=True, map_location=DEV)
@@ -100,6 +103,10 @@ for i in range(int(T / u.step_dt)):
   tm = u.termination_manager; f_ = tm.get_term("stairs_fall") if "stairs_fall" in tm.active_terms else tm.terminated
   fell |= live & done & f_; other |= live & done & ~f_; live &= ~done
 res, L = {}, f"{sys.argv[2]:10s} {G:5s}"
+for k in KINDS:  # the wrong map must have reached the policy
+  if K[k].any():
+    x = 100 * float(mem["err"][K[k]].mean()); print(f"ATTACK {L} {k:18s} largest mean error of the map {x:.1f} cm")
+    assert (x < 1e-3) == (k == "right"), f"{k}: the map of the policy is {'wrong' if k == 'right' else 'right'}"
 for k, ms in KINDS.items():
   row = [[round(100 * float(x[K[k] & (mag == m)].float().mean())) for m in ms] for x in (fell, cross, other)] if K[k].any() else None
   if row is None: continue
