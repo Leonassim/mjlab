@@ -1,20 +1,10 @@
-# rhps1/stairs: 2026-12-25_13-53-01
+# rhps1/stairs: 2026-12-25_15-07-58
 
-**Status: finished at iteration 77000 (launched 2026-12-25 13:53, ended 2026-12-25 15:06)**
+**Status: running, launched 2026-12-25 15:07**
 
 - Starts from: `avgod_74000/model_74000.pt`
 - Iterations: 74000 → 77001, 4096 robots in parallel
-- Code: `3e82606d`, recipe: `vs1`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 75000 | 5.9 | 6.5 | 60 % | 43 % | 40 % | 22.9 |
-| 76000 | 5.8 | 6.6 | 56 % | 40 % | 41 % | 20.0 |
-| 77000 | 5.7 | 6.8 | 52 % | 43 % | 41 % | -3.2 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `5f90636f`, recipe: `vs2`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -40,103 +30,21 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-vs1: vs0 whose map turns wrong in half of the episodes, at a random moment, for 1 to 4 s or until the end: moved by up to 6 cm, 4 cm too high or too low, blind to the
-obstacles, or with an obstacle or a hole of 2 to 10 cm that is not there. Slot 2 only met a smooth error of 1.8 cm and a shift of 1 cm: with a map 2 cm too low it
-climbs 1 time in 12, and it falls on a block that is not there (mc_mujoco, scripts/stairs/maperr.sh, 2026-12-25).
-To show against vs0: falls on wrong maps down to nearly none, same crossings with a right map.
-Builds on recipe `vs0`.
+vs2: vs1 whose policy reads the map through a narrow passage (edges.py): two parallel straight edges at most across the path of the feet and a border on each side,
+heights within 12 cm and counted from the foot that carries the robot, steps under 1.5 cm not shown. Whatever is wrong in the map becomes an error on nine bounded numbers, which training can cover and a test can search for the
+worst case; the 325 cells that vs1 reads cannot be covered. The exact maps of the training ground are described within 0.3 cm (median).
+To show against vs1: as many crossings with a right map, fewer falls on kinds of error that neither met in training.
+Builds on recipe `vs1`.
 
 | Recipe setting | Value |
 |---|---|
-| WRONG_P | 0.5 |
+| EDGES | 1 |
 
-<details><summary>Differences from the previous run (`2026-12-25_13-52-18`): 83</summary>
+<details><summary>Differences from the previous run (`2026-12-25_13-53-01`): 1</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_capture_point | -2.0 | 0.0 |
-| stairs_fclear | -40.0 | -10.0 |
-| stairs_inpl | — | -3.0 |
-| stairs_joint_vel | -0.005 | 0.0 |
-| stairs_overhang | — | -4.0 |
-| stairs_retr | — | -3.0 |
-| stairs_skim | -400.0 | — |
-| stairs_static_balance | 1.0 | 0.0 |
-| stairs_swingh | 40.0 | — |
-| stairs_touchdown | -8.0 | -10.0 |
-| stairs_trunk | -1200.0 | -120.0 |
-| stairs_upright | -2.0 | 0.0 |
-| MJLAB_RESUME_LR | — | 1e-4 |
-| MJLAB_RESUME_STD | 0 | — |
-| AUTO_STD | 1.0,0.6:0.1:0.4 | — |
-| CRITIC_STATE | 1 | — |
-| DRIVE_SCALE | 0.35,0.8 | 0.6,0.85 |
-| FULL_HISTORY | 10 | — |
-| LEGS_ONLY | 1 | — |
-| LEG_TERRAIN | — | KNEE_P,ANKLE_R |
-| LEG_VIB_RAMP_OFF | 24000 | — |
-| REWARD_FLOOR | -100 | — |
-| APPROACH_OFF | 0 | 72000 |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 | — |
-| AUTO_DOWN | 0.45 | — |
-| AUTO_IT | 3000 | — |
-| AUTO_UP | 0.6 | — |
-| BWC_RAMP | 72000 | 0 |
-| CLEAR_H | 0.08 | — |
-| FRAC | 0 | 0.5 |
-| INIT_LEVEL | 0 | 4 |
-| KNEE_FLEX_DESC | — | 45 |
-| KNEE_FLEX_H_DESC | — | 2.5 |
-| LAND_CAP | 20 | 3 |
-| LAND_RAMP | 144000 | 72000 |
-| LAND_RAMP_OFF | 0 | 72000 |
-| LAND_SHAPE | log | lin |
-| LVL_MAX | 6 | 10 |
-| OBST_COLS | 8 | — |
-| OBST_H | 0.005,0.03 | — |
-| OBST_N0 | 2 | — |
-| OBST_SLOPE | — | 0.5 |
-| OBST_TILT | — | 4 |
-| OBST_TILT_P | — | 0.5 |
-| OSEQ_FWD_STEPS | — | 0 |
-| OSEQ_GRACE | 0.8 | — |
-| OSEQ_V | 0.12,0.12,0.12,0.3 | — |
-| OVERHANG_FREE | — | -0.015 |
-| PDRIFT_FREE_H | — | 1.5 |
-| PDRIFT_STAIRS | — | 0 |
-| SAT_RAMP | 72000 | 0 |
-| SAT_T0 | 1.0 | 0 |
-| SCAN_DX | — | 0.01 |
-| SCAN_FIELD | — | 0.018 |
-| SCAN_FIELD_L | — | 0.25 |
-| SCAN_UNC_RAMP | — | 0 |
-| SKIM_STOP | 1 | — |
-| SKIM_T | 2.0 | — |
-| SOLEFLAT_LEAD | — | 1 |
-| SOLEFLAT_LOAD_ST | — | 0.6 |
-| SOLEFLAT_REL | — | 1 |
-| STRIDE_MIN | — | 0.05 |
-| SWINGH_TRK | 1 | — |
-| SWINGK_PROG | — | 0.1 |
-| TD_VMAX | 0.06 | 0.13 |
-| TREADS | — | 0.27,0.30,0.33,0.36 |
-| TRUNK_DEAD | 4 | 5 |
-| TRUNK_FWD | — | 15 |
-| TRUNK_FWD_DESC | — | 15 |
-| WRONG_BRIEF | 0 | — |
-| WRONG_P | 1 | 0.5 |
-| WRONG_SET | blind | — |
-| WRONG_T | 0 | — |
-| WSCHED |  | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000 |
-| TGT_VIB_RAMP | 0 | 1 |
-| VALUE_CLIP | 0 | — |
-| agent.actor.distribution_cfg.class_name | mjlab.tasks.tracking.config.rhps1.learner:LegsGaussian | GaussianDistribution |
-| agent.algorithm.entropy_coef | 0.002 | 0.0 |
-| agent.algorithm.use_clipped_value_loss | False | True |
-| agent.max_iterations | 6001 | 3001 |
-| commands.motion.stairs_kinds | — | ['up', 'up', 'up', 'up', 'flat', 'obst'] |
-| commands.motion.stairs_treads | — | [0.27, 0.3, 0.33, 0.36, 0.0, 0.0] |
-| rewards.leg_vibration.ramp_off | 24000 | 0 |
+| EDGES | — | 1 |
 
 </details>
 
@@ -232,6 +140,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - height map error (m): 0.018
 - height map noise (m): 0
 - share of the episodes whose height map turns wrong: 0.5
+- height map reduced to two straight edges at most, counted from the support foot: 1
 - posture task stiffness: 1000
 
 | What | When | Name | Values |
@@ -330,6 +239,7 @@ RHPS1_STAIRS_CLEAR_FWD=1
 RHPS1_STAIRS_CLIMB_FRAC=0.6
 RHPS1_STAIRS_CRITIC_CMD=1
 RHPS1_STAIRS_DESC_EDGE=0.2,0.8
+RHPS1_STAIRS_EDGES=1
 RHPS1_STAIRS_EPISODE_S=32
 RHPS1_STAIRS_FALL_S0=0.15
 RHPS1_STAIRS_FCLEAR_RAMP=1
