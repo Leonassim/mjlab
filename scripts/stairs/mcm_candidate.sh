@@ -2,7 +2,7 @@
 # Robot-candidate bench (tardis 2026-11-27): slot 18 rests at IMU +4.1 / CoM +4.6 cm; gimpCT 10000 +2.4 / +4.7, diagonal -3.0, straight back -2.6.
 # Rest posture: mcm_rest_com.py <log> <label> (CoM ahead of the ankles), mcm_restpose.py <log> <label> (q - q0 pre-arm vs rest).
 # mcm_candidate.sh <name> <onnx> [slot]: rest IMU pitch, back+left diagonal (KI 0.02/2.0, CoM -0.037), four axes
-N=$1; O=$2; SL=${3:-25}; P=$(dirname "$(readlink -f "$0")")
+N=$1; O=$2; SL=${3:-1}; P=$(dirname "$(readlink -f "$0")")
 cd ~/mjlab-rhps1/scripts/stairs && source common.sh && export RLQP_BOXES="30 30.1 30 30.1 0.001" RLQP_BENCH_VEL_DUR_S=8 VST=2
 L=$(BENCH_VEL="0.15 0 0" RLQP_BENCH_POLICY_INDEX=$SL RLQP_BENCH_POLICY_PATH=$O bash headless.sh 0 0.15 20 2>/dev/null | tail -1)
 python3 - "$L" "$N" <<'EOF' 2>&1 | grep -v PyQt
