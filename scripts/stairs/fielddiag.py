@@ -57,7 +57,7 @@ EDGE, TILT = (
 load_s = edge_s = tilt_s = 0.0
 arr = torch.zeros(n, dtype=torch.bool)
 end = {}
-cause, kinds, when = {"edge": 0, "tilt": 0, "level": 0}, {}, []
+cause, kinds, when, came = {"edge": 0, "tilt": 0, "level": 0}, {}, [], []
 # NOISE=x: x times the checkpoint's exploration std on the actions, held NOISE_HOLD policy steps (1 = white, as in training)
 NZ, HOLD = float(os.environ.get("NOISE", "0")), int(os.environ.get("NOISE_HOLD", "1"))
 if NZ > 0:
@@ -89,6 +89,7 @@ for it_ in range(int(float(os.environ.get("SMOKE_T", "33")) / u.step_dt)):
     else:
       k = way + ("standing" if sd[e] else "arrived" if arr[e] else "timeout")
       end[k] = end.get(k, 0) + 1
+  came += [round(float(x) * u.step_dt) for x in ln[st.arrived_now & o & ~done].tolist()]
   arr = torch.where(done, torch.zeros_like(arr), arr | st.arrived_now)
   gp, gr, ok = _sole_ground_tilt(u)
   on = (st.load > 0.3 * 57.64 * 9.81) & ~done[:, None] & o[:, None]
@@ -102,7 +103,7 @@ print(
   f"FIELDDIAG {sys.argv[3]} level {lvl} robots {int(o.sum())} ends {end} | last second before a fall {cause}"
 )
 print(
-  f"  loaded sole {load_s:.0f} s: across an edge {edge_s / max(load_s, 1):.1%}, tilted {tilt_s / max(load_s, 1):.1%} | {kinds} | fall times {sorted(when)}"
+  f"  loaded sole {load_s:.0f} s: across an edge {edge_s / max(load_s, 1):.1%}, tilted {tilt_s / max(load_s, 1):.1%} | {kinds} | fall times {sorted(when)} | arrival times {sorted(came)}"
 )
 top = sorted(zip((sat_n / max(all_n, 1)).tolist(), u.scene["robot"].joint_names), reverse=True)[:6]
 print("  joints at their torque limit, share of walking time:", ", ".join(f"{j} {p:.1%}" for p, j in top))
