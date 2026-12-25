@@ -11,6 +11,7 @@ P=$1; M=${2:-ref}; L=${3:-$(basename "${1%.onnx}")}; RC=${4:-}; T=; [ -f "$P" ] 
 [ -x ~/ff_drive/build/src/mc_mujoco ] || { echo "mc_mujoco with the drive rotors is missing (~/ff_drive/build)"; exit 1; }
 KEEP=$W/logs/verify/last; O=$W/logs/verify/$(date +%m%d-%H%M%S)-$L; mkdir -p "$O" "$KEEP"; P=$(realpath "$P"); exec 8> "$W/logs/verify/lock"; flock 8
 export PATH=$HOME/ff_drive/shim:$PATH MC_MUJOCO_RHPS1_K_KNEE=8600 MC_MUJOCO_RHPS1_C_KNEE=8 RHPS1_LEG_ARMATURE=0.03 MC_MUJOCO_RHPS1_DRIVE_ROT=KNEE MC_MUJOCO_RHPS1_C_HIP=30
+export MC_MUJOCO_RHPS1_DRIVE_SCALE=${MC_MUJOCO_RHPS1_DRIVE_SCALE:-0.70}  # strength of the drives measured on the robot's logs
 export BASE_SLOT=27 RLQP_BENCH_POSTURE_K=1000 RLQP_BENCH_POLICY_STEP=0.02; [ "$M" != ref ] && export RLQP_BENCH_PASSTHROUGH=1; [ "$M" = speed ] && export MC_MUJOCO_RHPS1_VFF=1
 [ "${NO_LINVEL:-0}" = 1 ] && export RLQP_BENCH_NO_LINVEL=1; [ "${HISTORY:-0}" = 1 ] && export RLQP_BENCH_DEEP_HISTORY=1; [ "${NO_SELFCOL:-0}" = 1 ] && export RLQP_BENCH_NO_SELFCOL=1
 walk() { export RLQP_BENCH_DELAY_MS=$1 MC_MUJOCO_RHPS1_K_HIP=$2; N=${L}_${M}_d$1_k$2; f=$O/$N$3.txt
