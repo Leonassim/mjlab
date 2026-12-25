@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-26_01-06-09
+# rhps1/stairs: 2026-12-26_03-55-16
 
-**Status: finished at iteration 18000 (launched 2026-12-26 01:06, ended 2026-12-26 03:54)**
+**Status: running, launched 2026-12-26 03:55**
 
-- Starts from: `vp2_start/model_12000.pt`
+- Starts from: `vp3_start/model_12000.pt`
 - Iterations: 12000 → 18001, 4096 robots in parallel
-- Code: `ef6a9ec4`, recipe: `vp2`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 13000 | 1.0 | 1.8 | 45 % | 21 % | 25 % | -37.3 |
-| 14000 | 1.1 | 2.5 | 43 % | 14 % | 29 % | -110.0 |
-| 15000 | 0.9 | 2.2 | 42 % | 15 % | 26 % | 1.8 |
-| 16000 | 1.1 | 2.3 | 39 % | 16 % | 26 % | -1.7 |
-| 17000 | 1.0 | 2.1 | 37 % | 17 % | 25 % | 14.8 |
-| 18000 | 1.0 | 2.0 | 42 % | 16 % | 26 % | 53.2 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `d408db75`, recipe: `vp3`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,53 +30,19 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-vp2: vp1 with obstacles that cannot be walked around. vp1's last policy uses the map to avoid: 11 % of its landings on an obstacle against 54 % for slot 2 on the same fields (fielddiag.py, level 6), and it
-stops in front of a 6.5 cm block it sees (0 of 8 crossed, mc_mujoco). Half of the obstacle fields become pyramids of three steps, 0.5 to 8 cm high, up and down. Only change.
-Start: avgvp12000, 12000 -> 18000. To show (maperr.sh): right map at least 7 of 8 crossed, falls on wrong maps not above vp1's 25 of 56 (9 with the landing check).
-Builds on recipe `vp1`.
+vp3: vp2 with the footfall check of the map inside the training loop, as the controller does it (vision_touch 0.03): an error lasts until the first landing on it, up to 3 cm the map is corrected,
+beyond the robot is told to stop. Same start and length as vp2: the difference is what training for one wrong step brings. To show, both with the landing check: fewer falls on wrong maps than vp2, same crossings.
+Builds on recipe `vp2`.
 
 | Recipe setting | Value |
 |---|---|
-| FRAC | 0.25 |
-| OBST_FRAC | 0.25 |
-| H | 0.005,0.08 |
+| WRONG_CHECK | 0.03 |
 
-<details><summary>Differences from the previous run (`2026-12-25_22-34-52`): 32</summary>
+<details><summary>Differences from the previous run (`2026-12-26_01-06-09`): 1</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_overhang | — | -4.0 |
-| MJLAB_RESUME_LR | 0 | 1e-4 |
-| DRIVE_GAINS_ANKLE | 26,0.02 | — |
-| DRIVE_GAINS_CROTCH | 67,0.02 | — |
-| DRIVE_GAINS_KNEE | 35,0.02 | — |
-| DRIVE_SCALE | 0.35,0.8 | 0.6,0.85 |
-| LEG_TERRAIN | — | KNEE_P,ANKLE_R |
-| APPROACH_OFF | 0 | 72000 |
-| AUTO_P0 | — | 1 |
-| BWC_RAMP_OFF | — | 72000 |
-| FRAC | 0 | 0.25 |
-| H | 0.005,0.18 | 0.005,0.08 |
-| INIT_LEVEL | 0 | 2 |
-| LAND_RAMP_OFF | 0 | 144000 |
-| LVL_MAX | 6 | 10 |
-| OBST_COLS | — | 8 |
-| OBST_FRAC | — | 0.25 |
-| OBST_H | — | 0.005,0.08 |
-| OBST_N0 | — | 2 |
-| OVERHANG_FREE | — | -0.015 |
-| SCAN_DX | — | 0.01 |
-| SCAN_FIELD | — | 0.018 |
-| SCAN_FIELD_L | — | 0.25 |
-| SOLEFLAT_REL | — | 1 |
-| TRUNK_FWD | — | 15 |
-| WRONG_BRIEF | — | 0.3 |
-| WRONG_H | — | 0.02,0.08 |
-| WRONG_P | — | 0.6 |
-| WRONG_SET | — | moved,height,blind,blind,ghost |
-| WRONG_T | — | 10 |
-| commands.motion.stairs_kinds | ['flat'] | — |
-| commands.motion.stairs_treads | [0.0] | — |
+| WRONG_CHECK | — | 0.03 |
 
 </details>
 
@@ -384,6 +337,7 @@ RHPS1_STAIRS_VCAP=0.12
 RHPS1_STAIRS_VEL_TAU=1.0
 RHPS1_STAIRS_VMAX=0.15
 RHPS1_STAIRS_WRONG_BRIEF=0.3
+RHPS1_STAIRS_WRONG_CHECK=0.03
 RHPS1_STAIRS_WRONG_H=0.02,0.08
 RHPS1_STAIRS_WRONG_P=0.6
 RHPS1_STAIRS_WRONG_SET=moved,height,blind,blind,ghost
