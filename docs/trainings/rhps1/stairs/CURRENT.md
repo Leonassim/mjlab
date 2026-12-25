@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-25_08-50-22
+# rhps1/stairs: 2026-12-25_11-20-37
 
-**Status: finished at iteration 6000 (launched 2026-12-25 08:50, ended 2026-12-25 11:19)**
+**Status: running, launched 2026-12-25 11:20**
 
 - Starts from: scratch
 - Iterations: 0 → 6001, 4096 robots in parallel
-- Code: `27291ea4`, recipe: `pr1`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 26 % | 345.5 |
-| 2000 | — | — | — | — | 7 % | -48.7 |
-| 3000 | — | — | — | — | 4 % | 218.0 |
-| 4000 | — | — | — | — | 5 % | 374.5 |
-| 5000 | — | — | — | — | 5 % | 423.2 |
-| 6000 | — | — | — | — | 6 % | 441.1 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `5f41f2e7`, recipe: `pr1f`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,50 +30,23 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pr1: walking from scratch in ONE run, instead of nine stages (cz0g to cz9) resumed by hand over 29 000 iterations. Same final rewards as cz9
-(slot 32), on the corrected plant at 5 ms, with pq1's learner. One progress from 0 to 1 brings them in: up while 60 % of the episodes
-reach their end and half the commanded speed is followed, down when falls come back. Order of the cz stages: landing, smoothness, posture and stops,
-upright trunk, pushes. Robot's own chest load and centre of mass from the start. 10 instants of history on every body sensor, Waiko kept (Léo 2026-12-24).
-Builds on recipe `pq1`.
+pr1f: pr1 where every step finds the floor up to 5 mm higher or lower than expected. On the robot the foot meets the floor 3 to 4 mm later than in simulation while the
+command still accelerates down, and lands at 0.19 m/s instead of 0.14 (scripts/wm/landing.py, 2026-12-24). Also the first relief before the obstacles.
+To show against pr1: landing speed when the floor is 4 mm lower, same falls.
+Builds on recipe `pr1`.
 
 | Recipe setting | Value |
 |---|---|
-| FULL_HISTORY | 10 |
-| AUTO_IT | 3000 |
-| AUTO_UP | 0.6 |
-| AUTO_DOWN | 0.45 |
-| CHEST_MASS_ADD | 3,6 |
-| COM_X_RANGE | -0.049,-0.025 |
-| WSCHED |  |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 |
-| AUTO_STD | 1.0,0.6:0.1:0.4 |
-| TRUNK_DEAD | 4 |
-| W_TRUNK | -1200 |
-| IMP_WIN | 0.15 |
-| IMP_FMAX | 735 |
-| W_IMP | -30 |
-| LEG_VIB_W | -30 |
-| LEG_VIB_RAMP | 0 |
-| TORSO_VIB_RAMP | 0 |
-| TGT_VIB_START | 0 |
-| TGT_VIB_RAMP | 0 |
-| VEL_LIMITS | robot |
-| LEG_COLLISIONS | 1 |
-| ACTION_DELAY_MIN_MS | 5 |
-| ACTION_DELAY_MS | 25 |
-| REWARD_FLOOR | -100 |
-| SOLVER | 5,10 |
-| LAND_SHAPE | log |
-| LAND_CAP | 20 |
-| W_TD | -8 |
+| FLOOR_STEP | 0.005 |
+| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0;floor_step:0.25:0.6 |
 
-<details><summary>Differences from the previous run (`2026-12-25_06-03-34`): 3</summary>
+<details><summary>Differences from the previous run (`2026-12-25_08-50-22`): 3</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| SYM_AUG | 1 | — |
-| agent.algorithm.symmetry_cfg.use_data_augmentation | True | False |
-| agent.seed | 7 | 8 |
+| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0;floor_step:0.25:0.6 |
+| FLOOR_STEP | — | 0.005 |
+| agent.seed | 8 | 7 |
 
 </details>
 
@@ -168,7 +128,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - **Start**: 0.3 - 2.0 m from the stairs, turned by up to ±30°.
 - **Terrain**: 0 % stairs, the rest is flat.
 - **One automatic progress, from 0 to 100 %**, moved by the robots themselves: up by at most 0.03 % per iteration while 60 % of the episodes reach their end and 50 % of the commanded speed is followed, down under 45 %, still in between. Logged as `Curriculum/w_sched/auto_progress`.
-- **Weights that increase gradually**: `stairs_touchdown` 0 to 100 % between 0 and 25 % of the progress; `stairs_impact` 0 to 100 % between 0 and 25 % of the progress; `stairs_vz` 0 to 100 % between 0 and 25 % of the progress; `stairs_vinst` 0 to 100 % between 0 and 25 % of the progress; `stairs_fclear` 0 to 100 % between 0 and 25 % of the progress; `action_rate_l2` 0 to 100 % between 15 and 40 % of the progress; `ankle_vibration` 0 to 100 % between 15 and 40 % of the progress; `leg_vibration` 0 to 100 % between 15 and 40 % of the progress; `torso_vibration` 0 to 100 % between 15 and 40 % of the progress; `roll_rate` 0 to 100 % between 15 and 40 % of the progress; `target_vibration` 0 to 100 % between 15 and 40 % of the progress; `stairs_trunk` 0 to 100 % between 0 and 70 % of the progress; `stairs_pdrift` 0 to 100 % between 35 and 60 % of the progress; `stairs_soleflat` 0 to 100 % between 35 and 60 % of the progress; `stairs_roll` 0 to 100 % between 35 and 60 % of the progress; `stairs_hike` 0 to 100 % between 35 and 60 % of the progress; `stairs_skim` 0 to 100 % between 35 and 60 % of the progress; `stairs_stop` 0 to 100 % between 35 and 60 % of the progress; `stairs_stoppose` 0 to 100 % between 35 and 60 % of the progress; `stairs_stillslip` 0 to 100 % between 35 and 60 % of the progress; `push_robot` 0 to 100 % between 60 and 100 % of the progress.
+- **Weights that increase gradually**: `stairs_touchdown` 0 to 100 % between 0 and 25 % of the progress; `stairs_impact` 0 to 100 % between 0 and 25 % of the progress; `stairs_vz` 0 to 100 % between 0 and 25 % of the progress; `stairs_vinst` 0 to 100 % between 0 and 25 % of the progress; `stairs_fclear` 0 to 100 % between 0 and 25 % of the progress; `action_rate_l2` 0 to 100 % between 15 and 40 % of the progress; `ankle_vibration` 0 to 100 % between 15 and 40 % of the progress; `leg_vibration` 0 to 100 % between 15 and 40 % of the progress; `torso_vibration` 0 to 100 % between 15 and 40 % of the progress; `roll_rate` 0 to 100 % between 15 and 40 % of the progress; `target_vibration` 0 to 100 % between 15 and 40 % of the progress; `stairs_trunk` 0 to 100 % between 0 and 70 % of the progress; `stairs_pdrift` 0 to 100 % between 35 and 60 % of the progress; `stairs_soleflat` 0 to 100 % between 35 and 60 % of the progress; `stairs_roll` 0 to 100 % between 35 and 60 % of the progress; `stairs_hike` 0 to 100 % between 35 and 60 % of the progress; `stairs_skim` 0 to 100 % between 35 and 60 % of the progress; `stairs_stop` 0 to 100 % between 35 and 60 % of the progress; `stairs_stoppose` 0 to 100 % between 35 and 60 % of the progress; `stairs_stillslip` 0 to 100 % between 35 and 60 % of the progress; `push_robot` 0 to 100 % between 60 and 100 % of the progress; `floor_step` 0 to 100 % between 25 and 60 % of the progress.
 
 ## Commands
 
@@ -195,6 +155,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 | Draw the estimator offsets held for the episode. | reset | `obs_bias` | lin 0.1, grav 0.03 |
 | Randomize PD stiffness and damping gains. | reset | `pd_gains` | kp_range [0.8, 1.2], kd_range [0.8, 1.2] |
 | Push an entity by overwriting its root velocity with a sampled offset. | interval | `push_robot` | velocity_range.x [-0.1, 0.1], velocity_range.y [-0.1, 0.1], velocity_range.z [-0.04, 0.04], velocity_range.roll [-0.104, 0.104], velocity_range.pitch [-0.104, 0.104], velocity_range.yaw [-0.156, 0.156] |
+| Gives every robot its own geom_pos; _State._floor_step moves the soles. | startup | `floor_step` | — |
 
 ## An episode ends on
 
@@ -205,7 +166,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 
 <details><summary>All settings</summary>
 
-Learning: gamma 0.99, lambda 0.95, entropy 0.002, seed 8, 10 s episodes.
+Learning: gamma 0.99, lambda 0.95, entropy 0.002, seed 7, 10 s episodes.
 - the critic also sees the tilt, the feet, the reward timers and the hidden joint deflections
 - no clip on the critic's correction
 - the policy acts on the twelve leg joints; arms, trunk and head keep their rest posture
@@ -285,7 +246,7 @@ RHPS1_STAIRS_APPROACH_RAMP=72000
 RHPS1_STAIRS_ARRIVE_DESC=0.8
 RHPS1_STAIRS_ARRIVE_FEET=1
 RHPS1_STAIRS_ARRIVE_LOADED=1
-RHPS1_STAIRS_AUTO=stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0
+RHPS1_STAIRS_AUTO=stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0;floor_step:0.25:0.6
 RHPS1_STAIRS_AUTO_DOWN=0.45
 RHPS1_STAIRS_AUTO_IT=3000
 RHPS1_STAIRS_AUTO_UP=0.6
@@ -301,6 +262,7 @@ RHPS1_STAIRS_EPISODE_S=32
 RHPS1_STAIRS_FALL_S0=0.15
 RHPS1_STAIRS_FCLEAR_RAMP=1
 RHPS1_STAIRS_FLAT_RL=1
+RHPS1_STAIRS_FLOOR_STEP=0.005
 RHPS1_STAIRS_FOOTHOLD_PRE=1
 RHPS1_STAIRS_FOOTHOLD_REL=1
 RHPS1_STAIRS_FPEAK_SUB=1
@@ -501,7 +463,7 @@ agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
 agent.save_interval: 250
-agent.seed: 8
+agent.seed: 7
 agent.upload_model: True
 agent.wandb_project: mjlab
 agent.wandb_tags: []
