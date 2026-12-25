@@ -423,6 +423,7 @@ def render(
     ("SERIES_K_CROTCH_R", "hip roll stiffness (N·m/rad)"),
     ("STAIRS_SCAN_FIELD", "height map error (m)"),
     ("STAIRS_SCAN_NOISE", "height map noise (m)"),
+    ("STAIRS_WRONG_P", "share of the episodes whose height map turns wrong"),
     ("POSTURE_K", "posture task stiffness"),
   ):
     if g(f"RHPS1_{key}"):

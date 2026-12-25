@@ -2503,6 +2503,74 @@ def uncertain_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
   return out
 
 
+# A map that looks right but is wrong: no check on the image can see it (docs/vision_safety.md). WRONG_P: share of the episodes whose map turns wrong at a
+# random moment, half of them for 1 to 4 s, the others until the end: moved sideways, too high or low, blind to the obstacles, or with one that is not there.
+# Actor only: the critic keeps the exact map.
+WRONG_P = float(_env("WRONG_P", "0"))
+WRONG_DX = float(_env("WRONG_DX", "0.06"))  # m, sideways, any direction
+WRONG_DZ = float(_env("WRONG_DZ", "0.04"))  # m, up or down
+WRONG_H = tuple(float(x) for x in _env("WRONG_H", "0.02,0.10").split(","))  # m, height of the obstacle that is not there; a hole 3 times in 10
+WRONG_T = float(_env("WRONG_T", "10"))  # s, latest start
+WRONG_KINDS = ("right", "moved", "height", "blind", "ghost")
+
+
+def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
+  f = uncertain_scan if SCAN_DX or SCAN_DYAW or SCAN_DZ or SCAN_FIELD else envs_mdp.height_scan
+  h = f(env, sensor_name, offset)
+  n, dev = h.shape[0], h.device
+  data = env.scene[sensor_name].data
+  xy, base = data.hit_pos_w[..., :2], data.frame_pos_w[:, 0]
+  st = getattr(env, "_scan_wrong", None)
+  if st is None:
+    st = env._scan_wrong = {"kind": torch.zeros(n, dtype=torch.long, device=dev), "t": torch.zeros(n, 2, device=dev), "u": torch.zeros(n, 8, device=dev),
+                            "box": torch.zeros(n, 6, device=dev), "on": torch.zeros(n, dtype=torch.bool, device=dev), "first": True}
+  new = (env.episode_length_buf == 0) | st.pop("first", False)
+  if new.any():
+    k = int(new.sum())
+    st["on"][new] = False
+    r = torch.rand(k, 3, device=dev)
+    st["kind"][new] = torch.where(r[:, 0] < WRONG_P, torch.randint(1, 5, (k,), device=dev), 0)
+    end = torch.where(torch.rand(k, device=dev) < 0.5, r[:, 1] * WRONG_T + 1.0 + 3.0 * r[:, 2], torch.full((k,), 1e9, device=dev))
+    st["t"][new] = torch.stack((r[:, 1] * WRONG_T, end), -1)
+    st["u"][new] = torch.rand(k, 8, device=dev)
+  t = env.episode_length_buf * env.step_dt
+  on = (st["kind"] > 0) & (t >= st["t"][:, 0]) & (t < st["t"][:, 1])
+  start = on & ~st["on"]
+  st["on"] = on
+  if not on.any():
+    return h
+  kind, u = st["kind"] * on, st["u"]
+  s = u * 2 - 1
+  if start.any():  # the obstacle that is not there stays where it appeared: x, y, yaw, half length, half width, height
+    q = data.frame_quat_w[:, 0]
+    yaw = torch.atan2(2 * (q[:, 0] * q[:, 3] + q[:, 1] * q[:, 2]), 1 - 2 * (q[:, 2] ** 2 + q[:, 3] ** 2))
+    a, hl, hw = yaw + s[:, 0] * 0.8, 0.125 + 0.475 * u[:, 1], 0.15 + 0.6 * u[:, 2]
+    d = 0.1 + 0.5 * u[:, 3] + hl
+    z = (WRONG_H[0] + (WRONG_H[1] - WRONG_H[0]) * u[:, 4]) * torch.where(u[:, 5] < 0.3, -1.0, 1.0)
+    box = torch.stack((base[:, 0] + d * torch.cos(yaw), base[:, 1] + d * torch.sin(yaw), a, hl, hw, z), -1)
+    st["box"][start] = box[start]
+  nx = len(torch.arange(-SCAN_SIZE[0] / 2, SCAN_SIZE[0] / 2 + SCAN_RES * 0.5, SCAN_RES))
+  ny = h.shape[1] // nx
+  # moved
+  gx = torch.linspace(-1, 1, nx, device=dev)[None, None] + (s[:, 0] * WRONG_DX / ((nx - 1) * SCAN_RES / 2))[:, None, None]
+  gy = torch.linspace(-1, 1, ny, device=dev)[None, :, None] + (s[:, 1] * WRONG_DX / ((ny - 1) * SCAN_RES / 2))[:, None, None]
+  grid = torch.stack((gx.expand(n, ny, nx), gy.expand(n, ny, nx)), -1)
+  moved = torch.nn.functional.grid_sample(h.view(n, 1, ny, nx), grid, mode="nearest", padding_mode="border", align_corners=True).view(n, -1)
+  # blind: flat at the level of the foot that carries the robot
+  g = env._stairs
+  ankle = env.scene["robot"].data.body_link_pos_w[:, g.foot_ids, 2]
+  sole = torch.where(g.load[:, 0] >= g.load[:, 1], ankle[:, 0], ankle[:, 1]) + _SOLE_PTS[0][2]
+  # ghost
+  b = st["box"]
+  p = xy - b[:, None, :2]
+  c, sn = torch.cos(b[:, 2:3]), torch.sin(b[:, 2:3])
+  inside = ((c * p[..., 0] + sn * p[..., 1]).abs() < b[:, 3:4]) & ((c * p[..., 1] - sn * p[..., 0]).abs() < b[:, 4:5])
+  out = torch.where((kind == 1)[:, None], moved, h)
+  out = torch.where((kind == 2)[:, None], h - (s[:, 0] * WRONG_DZ)[:, None], out)
+  out = torch.where((kind == 3)[:, None], (base[:, 2] - sole - offset)[:, None], out)
+  return torch.where((kind == 4)[:, None] & inside, h - b[:, 5:6], out)
+
+
 def scan_mirror_perm() -> list[int]:
   nx = len(torch.arange(-SCAN_SIZE[0] / 2, SCAN_SIZE[0] / 2 + SCAN_RES * 0.5, SCAN_RES))
   ny = len(torch.arange(-SCAN_SIZE[1] / 2, SCAN_SIZE[1] / 2 + SCAN_RES * 0.5, SCAN_RES))
@@ -2746,6 +2814,8 @@ def apply(cfg, play: bool = False) -> None:
     **scan, noise=None if play or SCAN_NOISE == 0 else Unoise(n_min=-SCAN_NOISE, n_max=SCAN_NOISE))
   if not play and (SCAN_DX or SCAN_DYAW or SCAN_DZ or SCAN_FIELD):
     cfg.observations["actor"].terms["height_scan"].func = uncertain_scan
+  if not play and WRONG_P > 0:
+    cfg.observations["actor"].terms["height_scan"].func = wrong_scan
   from mjlab.tasks.tracking.config.rhps1 import vision_map
 
   if vision_map.VIS:
