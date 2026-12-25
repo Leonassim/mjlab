@@ -854,6 +854,9 @@ class _State:
     vm = getattr(env, "_vision", None)
     if vm is not None and vm.gate_on:  # RHPS1_VIS_GATE: the controller pauses the command on a doubtful map
       win = win | vm.gate_pause(int(env.common_step_counter))
+    sw = getattr(env, "_scan_wrong", None)
+    if WRONG_CHECK > 0 and sw is not None and "lost" in sw:
+      win = win | (sw["lost"] & (env.episode_length_buf > 1))  # the feet found the map wrong
     win = win | seq_zero  # a zero segment is a pause: the stop rewards and the ARRIVE_LOADED latch apply
     if ARRIVE_LOADED:
       # The command used to drop mid-swing and the policy froze that swing (front foot up after the goal).
@@ -2514,6 +2517,39 @@ WRONG_T = float(_env("WRONG_T", "10"))  # s, latest start
 WRONG_BRIEF = float(_env("WRONG_BRIEF", "0.5"))  # share of the errors that last 1 to 4 s only
 WRONG_KINDS = ("right", "moved", "height", "blind", "ghost")
 WRONG_SET = [WRONG_KINDS.index(x) for x in _env("WRONG_SET", "moved,height,blind,ghost").split(",")]
+# The feet check the map, as src/touch_check.h of the controller: an error lasts until the first landing on it. Up to WRONG_CHECK (m, 0: off) the map becomes right again,
+# beyond, or with a foot in the air that far under the shown ground, the robot is told to stop until the end of the episode (the wrong map stays, as on the robot).
+WRONG_CHECK = float(_env("WRONG_CHECK", "0"))
+
+
+def _feet_check(env, st: dict, h: torch.Tensor, out: torch.Tensor, xy: torch.Tensor, bottom: torch.Tensor) -> None:
+  """h: true map, out: what the policy reads (base above ground, so a higher ground reads lower). bottom: world height of the lowest point the base-to-ground reading refers to."""
+  g, rob = env._stairs, env.scene["robot"].data
+  pos, q = rob.body_link_pos_w[:, g.foot_ids], rob.body_link_quat_w[:, g.foot_ids]
+  yaw = torch.atan2(2 * (q[..., 0] * q[..., 3] + q[..., 1] * q[..., 2]), 1 - 2 * (q[..., 2] ** 2 + q[..., 3] ** 2))
+  d = xy[:, None] - pos[:, :, None, :2]  # (n, 2, rays, 2)
+  c, s = torch.cos(yaw)[..., None], torch.sin(yaw)[..., None]
+  under = ((c * d[..., 0] + s * d[..., 1] - 0.015).abs() < 0.12) & ((c * d[..., 1] - s * d[..., 0]).abs() < 0.07)
+  mid = ((c * d[..., 0] + s * d[..., 1] - 0.015).abs() < 0.05) & ((c * d[..., 1] - s * d[..., 0]).abs() < 0.03)  # an edge under the toe is not a hole
+  top = lambda m, w=under: torch.where(w, m[:, None], torch.full_like(m[:, None], 1e3)).min(-1).values  # highest cell under each sole
+  known = under.any(-1).all(-1)
+  true, seen = top(h), top(out)
+  if "air" not in st:
+    st["air"], st["lost"] = torch.zeros_like(g.load), torch.zeros_like(st["on"])
+  new = env.episode_length_buf <= 1
+  st["air"][new], st["lost"][new] = 0, False
+  landed = (g.load > 60.0) & (st["air"] > 0.08)
+  st["air"] = torch.where(g.load < 30.0, st["air"] + env.step_dt, torch.where(g.load > 60.0, torch.zeros_like(st["air"]), st["air"]))
+  err = (seen - true) - (seen - true).flip(1)  # what this landing contradicts, the other foot as reference
+  sole = pos[..., 2] + _SOLE_PTS[0][2]
+  gap = lambda m: bottom[:, None] - m - sole  # shown ground above each sole
+  sunk = (st["air"] > 0.08) & (g.load.flip(1) > 60.0) & (gap(top(out, mid)) - gap(seen).flip(1) > WRONG_CHECK)
+  on = (st["kind"] > 0) & st["on"] & known & ~new & ~st["lost"]  # a map given up once is not read again before the next episode
+  small = on & (landed & (err.abs() > 0.01) & (err.abs() <= WRONG_CHECK)).any(-1)
+  big = on & ((landed & (err.abs() > WRONG_CHECK)) | sunk).any(-1)
+  st["kind"] = torch.where(small & ~big, torch.zeros_like(st["kind"]), st["kind"])
+  st["lost"] |= big
+  st["found"] = st.get("found", 0) + torch.stack((small.sum(), big.sum())).float()
 
 
 def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
@@ -2570,7 +2606,10 @@ def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
   out = torch.where((kind == 1)[:, None], moved, h)
   out = torch.where((kind == 2)[:, None], h - (s[:, 0] * WRONG_DZ)[:, None], out)
   out = torch.where((kind == 3)[:, None], (base[:, 2] - sole - offset)[:, None], out)
-  return torch.where((kind == 4)[:, None] & inside, h - b[:, 5:6], out)
+  out = torch.where((kind == 4)[:, None] & inside, h - b[:, 5:6], out)
+  if WRONG_CHECK > 0:
+    _feet_check(env, st, h, out, xy, base[:, 2] - offset)
+  return out
 
 
 # EDGES=1: the actor reads the map through edges.py, two straight edges at most across the path and a border on each side, heights counted from the foot that

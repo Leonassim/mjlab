@@ -55,6 +55,7 @@ EDGE, TILT = (
   torch.full((n,), 1e9),
 )  # s since a loaded sole was across an edge / on > 1.5 deg
 load_s = edge_s = tilt_s = 0.0
+steps_n, steps_up, DN = 0, 0, torch.ones(n, 2, dtype=torch.bool)
 arr = torch.zeros(n, dtype=torch.bool)
 end = {}
 cause, kinds, when, came = {"edge": 0, "tilt": 0, "level": 0}, {}, [], []
@@ -89,6 +90,10 @@ for it_ in range(int(float(os.environ.get("SMOKE_T", "33")) / u.step_dt)):
     else:
       k = way + ("standing" if sd[e] else "arrived" if arr[e] else "timeout")
       end[k] = end.get(k, 0) + 1
+  dn = st.load > 60.0
+  z = u.scene["robot"].data.body_link_pos_w[:, st.foot_ids, 2] - 0.10 - u.scene.terrain.env_origins[:, 2:3]
+  new = dn & ~DN & o[:, None] & ~done[:, None]
+  steps_n, steps_up, DN = steps_n + int(new.sum()), steps_up + int((new & (z > 0.012)).sum()), dn
   came += [round(float(x) * u.step_dt) for x in ln[st.arrived_now & o & ~done].tolist()]
   arr = torch.where(done, torch.zeros_like(arr), arr | st.arrived_now)
   gp, gr, ok = _sole_ground_tilt(u)
@@ -103,7 +108,7 @@ print(
   f"FIELDDIAG {sys.argv[3]} level {lvl} robots {int(o.sum())} ends {end} | last second before a fall {cause}"
 )
 print(
-  f"  loaded sole {load_s:.0f} s: across an edge {edge_s / max(load_s, 1):.1%}, tilted {tilt_s / max(load_s, 1):.1%} | {kinds} | fall times {sorted(when)} | arrival times {sorted(came)}"
+  f"  landings {steps_n}, on an obstacle {steps_up / max(steps_n, 1):.1%} | loaded sole {load_s:.0f} s: across an edge {edge_s / max(load_s, 1):.1%}, tilted {tilt_s / max(load_s, 1):.1%} | {kinds} | fall times {sorted(when)} | arrival times {sorted(came)}"
 )
 top = sorted(zip((sat_n / max(all_n, 1)).tolist(), u.scene["robot"].joint_names), reverse=True)[:6]
 print("  joints at their torque limit, share of walking time:", ", ".join(f"{j} {p:.1%}" for p, j in top))
