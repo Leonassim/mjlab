@@ -1339,7 +1339,7 @@ def rhps1_flat_tracking_env_cfg(
   # scales c (docs/simulation/plant.md).
   _DRIVE = {"ANKLE_P": (252.0, 60.0, 0.02), "ANKLE_R": (84.0, 60.0, 0.02),
             "CROTCH_P": (280.7, 30.0, 45.0), "CROTCH_R": (137.4, 30.0, 45.0),
-            "CROTCH_Y": (33.7, 39.0, 45.0), "KNEE": (838.6, 50.0, 0.02)}
+            "CROTCH_Y": (58.4, 39.0, 45.0), "KNEE": (838.6, 50.0, 0.02)}
   # RHPS1_DRIVE=cyl: the same four groups, two drives per joint pair in cylinder space.
   _dv = os.environ.get("RHPS1_DRIVE", "")
   _drive_groups = (("ANKLE_P", "ANKLE_R", "CROTCH_P", "CROTCH_R") if _dv in ("1", "cyl")
