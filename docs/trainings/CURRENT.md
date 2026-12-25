@@ -1,6 +1,6 @@
 # rhps1/stairs: 2026-12-25_15-07-58
 
-**Status: running, iteration 77000, launched 2026-12-25 15:07**
+**Status: finished at iteration 77000 (launched 2026-12-25 15:07, ended 2026-12-25 16:46)**
 
 - Starts from: `avgod_74000/model_74000.pt`
 - Iterations: 74000 → 77001, 4096 robots in parallel
