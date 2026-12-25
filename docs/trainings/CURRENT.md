@@ -1,10 +1,10 @@
 # rhps1/stairs: 2026-12-25_22-34-52
 
-**Status: running, iteration 2000, launched 2026-12-25 22:34**
+**Status: running, iteration 3000, launched 2026-12-25 22:34**
 
 - Starts from: scratch
 - Iterations: 0 → 6001, 4096 robots in parallel
-- Code: `662031a0`, recipe: `pr1n`
+- Code: `c6a3ecd5`, recipe: `pr1n`
 
 ## Progress
 
@@ -12,6 +12,7 @@
 |---:|---:|---:|---:|---:|---:|---:|
 | 1000 | — | — | — | — | 9 % | 310.5 |
 | 2000 | — | — | — | — | 14 % | 224.5 |
+| 3000 | — | — | — | — | 5 % | 191.4 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
