@@ -2511,7 +2511,9 @@ WRONG_DX = float(_env("WRONG_DX", "0.06"))  # m, sideways, any direction
 WRONG_DZ = float(_env("WRONG_DZ", "0.04"))  # m, up or down
 WRONG_H = tuple(float(x) for x in _env("WRONG_H", "0.02,0.10").split(","))  # m, height of the obstacle that is not there; a hole 3 times in 10
 WRONG_T = float(_env("WRONG_T", "10"))  # s, latest start
+WRONG_BRIEF = float(_env("WRONG_BRIEF", "0.5"))  # share of the errors that last 1 to 4 s only
 WRONG_KINDS = ("right", "moved", "height", "blind", "ghost")
+WRONG_SET = [WRONG_KINDS.index(x) for x in _env("WRONG_SET", "moved,height,blind,ghost").split(",")]
 
 
 def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
@@ -2529,8 +2531,8 @@ def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
     k = int(new.sum())
     st["on"][new] = False
     r = torch.rand(k, 3, device=dev)
-    st["kind"][new] = torch.where(r[:, 0] < WRONG_P, torch.randint(1, 5, (k,), device=dev), 0)
-    end = torch.where(torch.rand(k, device=dev) < 0.5, r[:, 1] * WRONG_T + 1.0 + 3.0 * r[:, 2], torch.full((k,), 1e9, device=dev))
+    st["kind"][new] = torch.where(r[:, 0] < WRONG_P, torch.tensor(WRONG_SET, device=dev)[torch.randint(0, len(WRONG_SET), (k,), device=dev)], 0)
+    end = torch.where(torch.rand(k, device=dev) < WRONG_BRIEF, r[:, 1] * WRONG_T + 1.0 + 3.0 * r[:, 2], torch.full((k,), 1e9, device=dev))
     st["t"][new] = torch.stack((r[:, 1] * WRONG_T, end), -1)
     st["u"][new] = torch.rand(k, 8, device=dev)
   t = env.episode_length_buf * env.step_dt
