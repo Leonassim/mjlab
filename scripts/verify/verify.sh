@@ -10,6 +10,7 @@ P=$1; M=${2:-ref}; L=${3:-$(basename "${1%.onnx}")}; RC=${4:-}; T=; [ -f "$P" ] 
 [ -f "$P" ] || { echo "no policy: $P"; exit 1; }; case $M in ref|direct|speed) ;; *) echo "mode: ref, direct or speed"; exit 1;; esac
 [ -x ~/ff_drive/build/src/mc_mujoco ] || { echo "mc_mujoco with the drive rotors is missing (~/ff_drive/build)"; exit 1; }
 KEEP=$W/logs/verify/last; O=$W/logs/verify/$(date +%m%d-%H%M%S)-$L; mkdir -p "$O" "$KEEP"; P=$(realpath "$P"); exec 8> "$W/logs/verify/lock"; flock 8
+[[ "${LD_LIBRARY_PATH:-}" == *"$HOME/install/lib"* ]] || source ~/ff_drive/robot_env.sh  # without it mc_mujoco finds no library
 export PATH=$HOME/ff_drive/shim:$PATH MC_MUJOCO_RHPS1_K_KNEE=8600 MC_MUJOCO_RHPS1_C_KNEE=8 RHPS1_LEG_ARMATURE=0.03 MC_MUJOCO_RHPS1_DRIVE_ROT=KNEE MC_MUJOCO_RHPS1_C_HIP=30
 export MC_MUJOCO_RHPS1_DRIVE_SCALE=${MC_MUJOCO_RHPS1_DRIVE_SCALE:-0.70}  # strength of the drives measured on the robot's logs
 export BASE_SLOT=1 RLQP_BENCH_POSTURE_K=1000 RLQP_BENCH_POLICY_STEP=0.02; [ "$M" != ref ] && export RLQP_BENCH_PASSTHROUGH=1; [ "$M" = speed ] && export MC_MUJOCO_RHPS1_VFF=1
