@@ -449,3 +449,6 @@ descente.
 - 2026-12-25 11:30, queue asked to rtx4080 (also sent as messages): pr1f (running) -> vs1 -> vs2 -> pr1u -> vs0 -> pr1n -> pr1h -> pr1y.
   - vs1, vs2, vs0 (scripts/stairs): from checkpoints/rhps1/avgod74000, DS_IT=47006, each its own copy of ob3's final level file, launched as ob4 (4096 envs, entropy 0, fixed lr 1e-4, seed 7, gamma 0.99, lam 0.95), 74000 -> 77000. Means of 3 checkpoints at 75000/76000/77000: avgvw (vs1), avgvn (vs2), avgvc (vs0).
   - pr1u: from scratch as pr1f, 6000 iterations, means avgpru2000/4000/6000.
+- 2026-12-25 17:50, queue changed: pr1u (running) -> vp1 -> pr1n -> pr1h -> pr1y -> vs0 (last: vs1 = its start policy on wrong maps, so the control says little now).
+  - vp1: from avgpru6000 through scan_std.py, same launch options as pr1u (adaptive rate), 6000 -> 12000, means avgvp8000/10000/12000. Only if pr1u did not collapse (fall share at most 1.5 x pr1f's at 6000).
+  - vs2 failed: right map 0 of 8 crossed. vs1: no gain. mapattack before 17:10 is void.
