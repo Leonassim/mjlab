@@ -18,6 +18,9 @@ for _ in $(seq 1 60); do
   pgrep -x mc_mujoco >/dev/null || { echo "mc_mujoco died before init"; break; }
 done
 sleep "$SECS"
+# BENCH_MINB: log bytes of a full run; on a loaded computer the simulation is slower than the clock, so wait for the rest (3 times SECS at most)
+B=$(find ~/logs/mc_rtc -name "mc-control-NewRLQPController-2*.bin" -newer "$RUNS/headless.start" | sort | tail -1)
+for _ in $(seq $((2 * SECS))); do [ -n "$B" ] && [ "$(stat -c %s "$B")" -lt "${BENCH_MINB:-0}" ] && kill -0 $PGID 2>/dev/null || break; sleep 1; done
 kill -TERM -$PGID 2>/dev/null
 for _ in $(seq 1 20); do kill -0 $PGID 2>/dev/null || break; sleep 1; done
 kill -KILL -$PGID 2>/dev/null; sleep 1
