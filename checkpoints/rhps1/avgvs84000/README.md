@@ -1,0 +1,1 @@
+Mean of vt5 (run 2026-12-26_23-05-54, from 2026-12-26_12-46-04 80000, vt4 without stairs_overhang and stairs_foothold, control vt4c) 83500, 83750 and 84000 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
