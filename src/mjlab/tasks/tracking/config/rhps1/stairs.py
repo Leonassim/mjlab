@@ -258,6 +258,7 @@ _RL_KEEP = ("action_rate_l2", "joint_limit", "self_collisions", "slip_speed", "a
 # under exploration noise the copy's caps counted every contact chatter and rl4 fell on purpose.
 TD_VMAX = float(_env("TD_VMAX", "0.21"))  # m/s, the BWC's fastest landing
 TD_PUSH_FREE = float(_env("TD_PUSH_FREE", "0"))  # s without landing costs after a push_robot event
+PUSH_FREE_MAP = _env("PUSH_FREE_MAP", "0") == "1"  # the same time after a landing that contradicts the map (WRONG_CHECK): the robot must catch itself there too
 PUSH_FREE_TERMS = [x for x in _env("PUSH_FREE_TERMS", "").split(",") if x]  # rewards that are off too during that time
 IMP_FMAX = float(_env("IMP_FMAX", "729"))  # N, slot 13's p99
 LAND_AIR = float(_env("LAND_AIR", "0.08"))
@@ -1300,12 +1301,16 @@ def _push_marked(push):
   """push_robot that records the step of each push per env."""
   def f(env, env_ids, *a, **kw):
     out = push(env, env_ids, *a, **kw)
-    t = getattr(env, "_td_push_step", None)
-    if t is None:
-      t = env._td_push_step = torch.full((env.num_envs,), -10**9, dtype=torch.long, device=env.device)
-    t[slice(None) if env_ids is None else env_ids] = int(env.common_step_counter)
+    _mark_push(env, slice(None) if env_ids is None else env_ids)
     return out
   return f
+
+
+def _mark_push(env, ids) -> None:
+  t = getattr(env, "_td_push_step", None)
+  if t is None:
+    t = env._td_push_step = torch.full((env.num_envs,), -10**9, dtype=torch.long, device=env.device)
+  t[ids] = int(env.common_step_counter)
 
 
 def _push_free(func):
@@ -2619,6 +2624,8 @@ def _feet_check(env, st: dict, h: torch.Tensor, out: torch.Tensor, xy: torch.Ten
   big = on & ((landed & (err.abs() > WRONG_CHECK)) | sunk).any(-1)
   st["kind"] = torch.where(small & ~big, torch.zeros_like(st["kind"]), st["kind"])
   st["lost"] |= big
+  if PUSH_FREE_MAP and TD_PUSH_FREE > 0:
+    _mark_push(env, small | big)
   st["found"] = st.get("found", 0) + torch.stack((small.sum(), big.sum())).float()
 
 
