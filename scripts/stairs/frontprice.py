@@ -16,7 +16,7 @@ if sys.argv[1] == "sum":
 torch.set_num_threads(int(os.environ.get("THREADS", "1"))); N, T, SEED = int(os.environ.get("SMOKE_N", "48")), float(os.environ.get("SMOKE_T", "9")), int(os.environ.get("SEED", "0")); torch.manual_seed(SEED)
 f = tempfile.mktemp(suffix="_lvl.pt"); torch.save({"lvl": torch.zeros(N, dtype=torch.long), "climb": torch.ones(N, dtype=torch.bool)}, f)
 os.environ.update({f"RHPS1_STAIRS_{k}": v for k, v in dict(LVL_FILE=f, REPLAY_P="0", FRAC="1.0", OBST_FRAC="0", NSTEPS="1", PLATFORM="0.4", H="0.065,0.065", ROWS="3", MODE_FIXED="1", CLIMB_FRAC="1", GAP="0.3,0.5",
-                                                           WRONG_P="0", STAND_P="0", PAUSE_P="0", STAIR_PAUSE_P="0", EPISODE_S="60", APPROACH_RAMP="0").items()}); os.environ["RHPS1_PUSH_SCALE"] = "0"
+                                                           WRONG_P="0", STAND_P="0", PAUSE_P="0", STAIR_PAUSE_P="0", EPISODE_S="60", APPROACH_RAMP="0").items()}); os.environ.update(RHPS1_PUSH_SCALE="0", RHPS1_PUSH_XY="0")
 from mjlab.envs import ManagerBasedRlEnv  # noqa: E402
 from mjlab.rl import RslRlVecEnvWrapper  # noqa: E402
 from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls  # noqa: E402
