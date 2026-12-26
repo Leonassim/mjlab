@@ -1,0 +1,1 @@
+Mean of vt4 (run 2026-12-26_12-46-04, from avgod74000, vt2 with relief errors of the map and the height margin only where the ground rises) 77500, 77750 and 78000 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
