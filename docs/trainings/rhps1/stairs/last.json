@@ -89,7 +89,7 @@
    "critic"
   ],
   "agent.save_interval": 250,
-  "agent.seed": 8,
+  "agent.seed": 7,
   "agent.upload_model": true,
   "agent.wandb_project": "mjlab",
   "agent.wandb_tags": [],
@@ -133,12 +133,6 @@
    1000000000.0
   ],
   "commands.motion.sampling_mode": "adaptive",
-  "commands.motion.stairs_kinds": [
-   "flat"
-  ],
-  "commands.motion.stairs_treads": [
-   0.0
-  ],
   "commands.motion.standing_start_prob": 0.8,
   "commands.motion.velocity_range.pitch": [
    -0.13,
@@ -262,7 +256,7 @@
   "rewards.wrist_thigh_proximity.min_dist": 0.05,
   "rewards.wrist_thigh_proximity.sensor_name": "wrist_thigh_proximity"
  },
- "run": "2026-12-26_15-20-17",
+ "run": "2026-12-26_17-51-09",
  "settings": {
   "MJLAB_MOTION_FILE": "docs/bwc_motion_v3.npz",
   "MJLAB_RESUME_LR": "0",
@@ -373,6 +367,10 @@
   "RHPS1_STAIRS_LVL_MAX": "6",
   "RHPS1_STAIRS_MID_DESC_P": "0.5",
   "RHPS1_STAIRS_MODE_FIXED": "1",
+  "RHPS1_STAIRS_OBST_COLS": "8",
+  "RHPS1_STAIRS_OBST_FRAC": "0.3",
+  "RHPS1_STAIRS_OBST_H": "0.005,0.03",
+  "RHPS1_STAIRS_OBST_N0": "2",
   "RHPS1_STAIRS_ONE_LEG_T": "2.0",
   "RHPS1_STAIRS_OSEQ_GRACE": "0.8",
   "RHPS1_STAIRS_OSEQ_N": "3,4",
@@ -418,6 +416,10 @@
   "RHPS1_STAIRS_VCAP": "0.12",
   "RHPS1_STAIRS_VEL_TAU": "1.0",
   "RHPS1_STAIRS_VMAX": "0.15",
+  "RHPS1_STAIRS_WRONG_BRIEF": "0",
+  "RHPS1_STAIRS_WRONG_P": "1",
+  "RHPS1_STAIRS_WRONG_SET": "blind",
+  "RHPS1_STAIRS_WRONG_T": "0",
   "RHPS1_STAIRS_WSCHED": "",
   "RHPS1_STAIRS_W_AIR": "1",
   "RHPS1_STAIRS_W_ALIVE": "2",

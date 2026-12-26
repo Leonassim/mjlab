@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-26_15-20-17
+# rhps1/stairs: 2026-12-26_17-51-09
 
-**Status: finished at iteration 6000 (launched 2026-12-26 15:20, ended 2026-12-26 17:49)**
+**Status: running, launched 2026-12-26 17:51**
 
 - Starts from: scratch
 - Iterations: 0 → 6001, 4096 robots in parallel
-- Code: `02f60368`, recipe: `pr1n`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | — | — | — | — | 14 % | 294.3 |
-| 2000 | — | — | — | — | 3 % | 3.4 |
-| 3000 | — | — | — | — | 5 % | 284.7 |
-| 4000 | — | — | — | — | 5 % | 379.0 |
-| 5000 | — | — | — | — | 5 % | 434.6 |
-| 6000 | — | — | — | — | 4 % | 455.5 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `3dd39846`, recipe: `pr1nu`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,107 +30,37 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pr1n: pr1 with set N of the drive gains (RHPS1_gains, model/best.py): KP3 67 / 35 / 26 at the hip roll and pitch, knee, ankles (30 / 50 / 60 today), KI2 0.02 Hz
-at the hips (45 today). KP2 and the hip yaw unchanged. No velocity offset: the robot could run it with drive settings alone. After pr1y, which changes KI2 only.
-Builds on recipe `pr1`.
+pr1nu: the walk meant for the robot, two results put together. pr1n = today's best walk (gain set N in the drives: 0 falls of 18 with weak, normal and strong drives, legs 2.6 deg/s
+against 3.4 and 3.7 with today's gains); pr1u = low obstacles nobody announces (0 falls of 8 on an unseen 6 mm, 3 on 1 cm, the other walks 8). Seed 7, from scratch, 6000 iterations.
+To show (verify.sh with the gains of set N): 0 falls of 9, legs at most 3.0, landing at most 0.12 (pr1u alone had 0.15), and unseen blocks as pr1u or better.
+Builds on recipe `pr1n`.
 
 | Recipe setting | Value |
 |---|---|
-| DRIVE_GAINS_CROTCH | 67,0.02 |
-| DRIVE_GAINS_KNEE | 35,0.02 |
-| DRIVE_GAINS_ANKLE | 26,0.02 |
+| OBST_FRAC | 0.3 |
+| OBST_H | 0.005,0.03 |
+| OBST_COLS | 8 |
+| OBST_N0 | 2 |
+| WRONG_P | 1 |
+| WRONG_SET | blind |
+| WRONG_BRIEF | 0 |
+| WRONG_T | 0 |
 
-<details><summary>Differences from the previous run (`2026-12-26_12-46-04`): 87</summary>
+<details><summary>Differences from the previous run (`2026-12-26_15-20-17`): 11</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_capture_point | 0.0 | -2.0 |
-| stairs_edgest | -20.0 | — |
-| stairs_edgesw | -50.0 | — |
-| stairs_fclear | -10.0 | -40.0 |
-| stairs_inpl | -3.0 | — |
-| stairs_joint_vel | 0.0 | -0.005 |
-| stairs_overhang | -4.0 | — |
-| stairs_retr | -3.0 | — |
-| stairs_skim | — | -400.0 |
-| stairs_static_balance | 0.0 | 1.0 |
-| stairs_swingh | — | 40.0 |
-| stairs_touchdown | -10.0 | -8.0 |
-| stairs_trunk | -120.0 | -1200.0 |
-| stairs_upright | 0.0 | -2.0 |
-| MJLAB_RESUME_LR | 1e-4 | 0 |
-| MJLAB_RESUME_STD | — | 0 |
-| AUTO_STD | — | 1.0,0.6:0.1:0.4 |
-| CRITIC_STATE | — | 1 |
-| DRIVE_GAINS_ANKLE | — | 26,0.02 |
-| DRIVE_GAINS_CROTCH | — | 67,0.02 |
-| DRIVE_GAINS_KNEE | — | 35,0.02 |
-| DRIVE_SCALE | 0.6,0.85 | 0.35,0.8 |
-| FULL_HISTORY | — | 10 |
-| LEGS_ONLY | — | 1 |
-| LEG_TERRAIN | KNEE_P,ANKLE_R | — |
-| LEG_VIB_RAMP_OFF | — | 24000 |
-| REWARD_FLOOR | — | -100 |
-| APPROACH_OFF | 72000 | 0 |
-| AUTO | — | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 |
-| AUTO_DOWN | — | 0.45 |
-| AUTO_IT | — | 3000 |
-| AUTO_UP | — | 0.6 |
-| BWC_RAMP | 0 | 72000 |
-| CLEAR_H | — | 0.08 |
-| EDGE_M | 0.04 | — |
-| EDGE_UP | 1 | — |
-| FRAC | 0.5 | 0 |
-| INIT_LEVEL | 4 | 0 |
-| KNEE_FLEX_DESC | 45 | — |
-| KNEE_FLEX_H_DESC | 2.5 | — |
-| LAND_CAP | 3 | 20 |
-| LAND_RAMP | 72000 | 144000 |
-| LAND_RAMP_OFF | 72000 | 0 |
-| LAND_SHAPE | lin | log |
-| LVL_MAX | 10 | 6 |
-| OBST_FRAC | 0.3 | — |
-| OBST_SLOPE | 0.5 | — |
-| OBST_TILT | 4 | — |
-| OBST_TILT_P | 0.5 | — |
-| OSEQ_FWD_STEPS | 0 | — |
-| OSEQ_GRACE | — | 0.8 |
-| OSEQ_V | — | 0.12,0.12,0.12,0.3 |
-| OVERHANG_FREE | -0.015 | — |
-| PDRIFT_FREE_H | 1.5 | — |
-| PDRIFT_STAIRS | 0 | — |
-| SAT_RAMP | 0 | 72000 |
-| SAT_T0 | 0 | 1.0 |
-| SCAN_DX | 0.01 | — |
-| SCAN_FIELD | 0.018 | — |
-| SCAN_FIELD_L | 0.25 | — |
-| SCAN_UNC_RAMP | 0 | — |
-| SKIM_STOP | — | 1 |
-| SKIM_T | — | 2.0 |
-| SOLEFLAT_LEAD | 1 | — |
-| SOLEFLAT_LOAD_ST | 0.6 | — |
-| SOLEFLAT_REL | 1 | — |
-| STRIDE_MIN | 0.05 | — |
-| SWINGH_TRK | — | 1 |
-| SWINGK_PROG | 0.1 | — |
-| TD_VMAX | 0.13 | 0.06 |
-| TREADS | 0.27,0.30,0.33,0.36 | — |
-| TRUNK_DEAD | 5 | 4 |
-| TRUNK_FWD | 15 | — |
-| TRUNK_FWD_DESC | 15 | — |
-| WRONG_CHECK | 0.03 | — |
-| WRONG_P | 0.5 | — |
-| WRONG_SET | moved,height,relief,blind,ghost | — |
-| WSCHED | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000 |  |
-| TGT_VIB_RAMP | 1 | 0 |
-| VALUE_CLIP | — | 0 |
-| agent.actor.distribution_cfg.class_name | GaussianDistribution | mjlab.tasks.tracking.config.rhps1.learner:LegsGaussian |
-| agent.algorithm.entropy_coef | 0.0 | 0.002 |
-| agent.algorithm.use_clipped_value_loss | True | False |
-| agent.seed | 7 | 8 |
-| commands.motion.stairs_kinds | ['up', 'up', 'up', 'up', 'flat', 'obst'] | ['flat'] |
-| commands.motion.stairs_treads | [0.27, 0.3, 0.33, 0.36, 0.0, 0.0] | [0.0] |
-| rewards.leg_vibration.ramp_off | 0 | 24000 |
+| OBST_COLS | — | 8 |
+| OBST_FRAC | — | 0.3 |
+| OBST_H | — | 0.005,0.03 |
+| OBST_N0 | — | 2 |
+| WRONG_BRIEF | — | 0 |
+| WRONG_P | — | 1 |
+| WRONG_SET | — | blind |
+| WRONG_T | — | 0 |
+| agent.seed | 8 | 7 |
+| commands.motion.stairs_kinds | ['flat'] | — |
+| commands.motion.stairs_treads | [0.0] | — |
 
 </details>
 
@@ -241,6 +158,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - friction: 0.3 to 1.2
 - hip roll stiffness (N·m/rad): 5800 to 8500
 - height map noise (m): 0
+- share of the episodes whose height map turns wrong: 1
 - posture task stiffness: 1000
 
 | What | When | Name | Values |
@@ -262,7 +180,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 
 <details><summary>All settings</summary>
 
-Learning: gamma 0.99, lambda 0.95, entropy 0.002, seed 8, 10 s episodes.
+Learning: gamma 0.99, lambda 0.95, entropy 0.002, seed 7, 10 s episodes.
 - the critic also sees the tilt, the feet, the reward timers and the hidden joint deflections
 - no clip on the critic's correction
 - the policy acts on the twelve leg joints; arms, trunk and head keep their rest posture
@@ -379,6 +297,10 @@ RHPS1_STAIRS_LAND_SHAPE=log
 RHPS1_STAIRS_LVL_MAX=6
 RHPS1_STAIRS_MID_DESC_P=0.5
 RHPS1_STAIRS_MODE_FIXED=1
+RHPS1_STAIRS_OBST_COLS=8
+RHPS1_STAIRS_OBST_FRAC=0.3
+RHPS1_STAIRS_OBST_H=0.005,0.03
+RHPS1_STAIRS_OBST_N0=2
 RHPS1_STAIRS_ONE_LEG_T=2.0
 RHPS1_STAIRS_OSEQ_GRACE=0.8
 RHPS1_STAIRS_OSEQ_N=3,4
@@ -424,6 +346,10 @@ RHPS1_STAIRS_UP_LOAD=0.15
 RHPS1_STAIRS_VCAP=0.12
 RHPS1_STAIRS_VEL_TAU=1.0
 RHPS1_STAIRS_VMAX=0.15
+RHPS1_STAIRS_WRONG_BRIEF=0
+RHPS1_STAIRS_WRONG_P=1
+RHPS1_STAIRS_WRONG_SET=blind
+RHPS1_STAIRS_WRONG_T=0
 RHPS1_STAIRS_WSCHED=
 RHPS1_STAIRS_W_AIR=1
 RHPS1_STAIRS_W_ALIVE=2
@@ -562,7 +488,7 @@ agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
 agent.save_interval: 250
-agent.seed: 8
+agent.seed: 7
 agent.upload_model: True
 agent.wandb_project: mjlab
 agent.wandb_tags: []
@@ -582,8 +508,6 @@ commands.motion.pose_range.yaw: [-0.05, 0.05]
 commands.motion.pose_range.z: [-0.0025, 0.0025]
 commands.motion.resampling_time_range: [1000000000.0, 1000000000.0]
 commands.motion.sampling_mode: adaptive
-commands.motion.stairs_kinds: ['flat']
-commands.motion.stairs_treads: [0.0]
 commands.motion.standing_start_prob: 0.8
 commands.motion.velocity_range.pitch: [-0.13, 0.13]
 commands.motion.velocity_range.roll: [-0.13, 0.13]
