@@ -272,7 +272,7 @@
   "rewards.wrist_thigh_proximity.min_dist": 0.05,
   "rewards.wrist_thigh_proximity.sensor_name": "wrist_thigh_proximity"
  },
- "run": "2026-12-26_10-13-49",
+ "run": "2026-12-26_12-46-04",
  "settings": {
   "MJLAB_MOTION_FILE": "docs/bwc_motion_v3.npz",
   "MJLAB_RESUME_LR": "1e-4",
@@ -349,6 +349,7 @@
   "RHPS1_STAIRS_CRITIC_CMD": "1",
   "RHPS1_STAIRS_DESC_EDGE": "0.2,0.8",
   "RHPS1_STAIRS_EDGE_M": "0.04",
+  "RHPS1_STAIRS_EDGE_UP": "1",
   "RHPS1_STAIRS_EPISODE_S": "32",
   "RHPS1_STAIRS_FALL_S0": "0.15",
   "RHPS1_STAIRS_FCLEAR_RAMP": "1",
@@ -434,6 +435,7 @@
   "RHPS1_STAIRS_VMAX": "0.15",
   "RHPS1_STAIRS_WRONG_CHECK": "0.03",
   "RHPS1_STAIRS_WRONG_P": "0.5",
+  "RHPS1_STAIRS_WRONG_SET": "moved,height,relief,blind,ghost",
   "RHPS1_STAIRS_WSCHED": "stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000",
   "RHPS1_STAIRS_W_AIR": "1",
   "RHPS1_STAIRS_W_ALIVE": "2",
