@@ -85,7 +85,32 @@ def attack(env, sensor_name, offset):
   for k, v in z.items(): out = torch.where((K[k] & on)[:, None], v, out)
   out = out.clamp(-1, 1); e = (out - h.clamp(-1, 1)).abs().mean(1) * on
   mem["err"] = torch.maximum(mem.get("err", e), e)
+  if "alive" in mem: contact(env, d.hit_pos_w, h, out)
   return out
+
+
+def contact(env, hit, h, out):
+  """What the wrong map changes at the feet, whatever its cause. Worst values of each robot until it falls, in cm and share of the sole:
+  early: ground higher than shown at a landing, against the other foot; late: lower; riser: ground higher than shown ahead of a moving foot (3 to 8 cm before the toe); support: part of the sole the map promised and that is missing."""
+  st, rob = env._stairs, env.scene["robot"].data
+  p, q = rob.body_link_pos_w[:, st.foot_ids], rob.body_link_quat_w[:, st.foot_ids]
+  yaw = torch.atan2(2 * (q[..., 0] * q[..., 3] + q[..., 1] * q[..., 2]), 1 - 2 * (q[..., 2] ** 2 + q[..., 3] ** 2))
+  v = hit[:, None, :, :2] - p[:, :, None, :2]; c, s = torch.cos(yaw)[..., None], torch.sin(yaw)[..., None]
+  fx, fy = c * v[..., 0] + s * v[..., 1], c * v[..., 1] - s * v[..., 0]
+  sole, ahead = ((fx - 0.015).abs() < 0.12) & (fy.abs() < 0.07), (fx > 0.10) & (fx < 0.21) & (fy.abs() < 0.07)
+  hi = lambda m, w: torch.where(w, -m[:, None], torch.full_like(fx, -1e3)).max(-1).values  # height of the highest cell, base as zero
+  share = lambda m, w: (w & (-m[:, None] > hi(m, w)[..., None] - 0.012)).sum(-1) / w.sum(-1).clamp(min=1)
+  ok = sole.any(-1).all(-1, keepdim=True) & mem["alive"][:, None]
+  T, M = hi(h, sole), hi(out, sole)
+  if "air" not in mem: mem.update(air=torch.zeros(N, 2, device=DEV), feel=torch.zeros(N, 4, device=DEV))
+  land = (st.load > 60.0) & (mem["air"] > 0.08) & ok
+  dz = 100 * ((T - M) - (T - M).flip(1)); sup = share(out, sole) - share(h, sole)
+  swing = (st.load < 30.0) & (mem["air"] > 0.08) & ahead.any(-1) & ok & (rob.body_link_lin_vel_w[:, st.foot_ids, :2].norm(dim=-1) > 0.1)
+  rise = 100 * ((hi(h, ahead) - T.flip(1)) - (hi(out, ahead) - M.flip(1)))
+  z = torch.zeros_like(dz)
+  now = torch.stack([torch.where(w, x, z).amax(1) for w, x in ((land, dz), (land, -dz), (swing, rise), (land, sup))], -1)
+  mem["feel"] = torch.maximum(mem["feel"], now)
+  mem["air"] = torch.where(st.load < 30.0, mem["air"] + env.step_dt, torch.zeros_like(mem["air"]))
 
 
 T_ = "Mjlab-Tracking-Flat-RHPS1-Copy-V3-Start"
@@ -98,12 +123,13 @@ r.load(sys.argv[1], load_cfg={"actor": True}, strict=True, map_location=DEV)
 pol, u = r.get_inference_policy(device=DEV), env.unwrapped
 env.reset(); mem.clear(); obs = env.get_observations(); st = u._stairs
 live, fell, cross, other = (torch.full((N,), v, dtype=torch.bool, device=DEV) for v in (True, False, False, False))
+mem["alive"] = live
 for i in range(int(T / u.step_dt)):
   arr = st.arrived.clone()
   with torch.no_grad(): obs, _, done, _ = env.step(pol(obs))
   done = done.bool(); cross |= live & (arr | (st.arrived & ~done))
   tm = u.termination_manager; f_ = tm.get_term("stairs_fall") if "stairs_fall" in tm.active_terms else tm.terminated
-  fell |= live & done & f_; other |= live & done & ~f_; live &= ~done
+  fell |= live & done & f_; other |= live & done & ~f_; live &= ~done; mem["alive"] = live
 res, L = {}, f"{sys.argv[2]:10s} {G:5s}"
 for k in KINDS:  # the wrong map must have reached the policy
   if K[k].any():
@@ -117,4 +143,6 @@ for k, ms in KINDS.items():
 for t, ks in (("near vs1's training", list(KINDS)[1:10]), ("never met", list(KINDS)[10:])):
   v = [(x, k) for k in ks if k in res for x in res[k][0]]
   if v: print(f"ATTACK {L} kinds {t}: mean falls {sum(x for x, _ in v) / len(v):.1f} %, worst {max(v)}")
-os.makedirs("logs/stairs_runs/mapattack", exist_ok=True); json.dump(res, open(f"logs/stairs_runs/mapattack/{sys.argv[2]}_{G}_s{os.environ.get('SEED', '0')}.json", "w"))
+os.makedirs("logs/stairs_runs/mapattack", exist_ok=True)
+torch.save(dict(kinds=list(KINDS), kind=torch.stack([K[k] for k in KINDS]).int().argmax(0).cpu(), mag=mag.cpu(), feel=mem["feel"].cpu(), err=mem["err"].cpu(), fell=fell.cpu(), cross=cross.cpu(), other=other.cpu()), f"logs/stairs_runs/mapattack/{sys.argv[2]}_{G}_s{os.environ.get('SEED', '0')}.pt")
+json.dump(res, open(f"logs/stairs_runs/mapattack/{sys.argv[2]}_{G}_s{os.environ.get('SEED', '0')}.json", "w"))
