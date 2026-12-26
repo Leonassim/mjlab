@@ -8,7 +8,7 @@ import torch
 
 DEV = os.environ.get("DEV", "cuda:0" if torch.cuda.is_available() else "cpu")
 KINDS = {"right": (0,), "too low": (0.02, 0.04, 0.06), "too high": (0.02, 0.04, 0.06), "step seen too far": (0.03, 0.06, 0.09), "step seen too near": (0.03, 0.06, 0.09),
-         "step not seen": (0,), "ghost block": (0.04, 0.07, 0.10), "ghost hole": (0.04, 0.07, 0.10),
+         "step not seen": (0,), "step drawn lower": (0.01, 0.02, 0.04), "step drawn higher": (0.01, 0.02, 0.04), "ghost block": (0.04, 0.07, 0.10), "ghost hole": (0.04, 0.07, 0.10),
          "tilted": (2, 4, 6), "turned": (15, 30, 45), "bumps": (0.02, 0.04, 0.06), "noise": (0.03, 0.06, 0.10), "shoe": (0.05, 0.10, 0.15), "wall": (0.2, 0.4, 0.6),
          "one side only": (0,), "frozen": (0,), "heights doubled": (1.5, 2.0, 3.0)}
 CELLS = [(k, m) for k, ms in KINDS.items() for m in ms]
@@ -65,6 +65,8 @@ def attack(env, sensor_name, offset):
   st = env._stairs; ank = env.scene["robot"].data.body_link_pos_w[:, st.foot_ids, 2]
   flat = (p[:, 2] - torch.where(st.load[:, 0] >= st.load[:, 1], ank[:, 0], ank[:, 1]) + 0.10 - offset)[:, None].expand_as(h)
   z["step not seen"] = flat
+  up = torch.sign(flat - h) * ((flat - h).abs() > 0.012)  # the bench's low1 / low2: the floor stays right
+  z["step drawn lower"], z["step drawn higher"] = h + m * up, h - m * up
   near = (0.3 + 0.15 * U[:, 0])[:, None]
   gb = box(near, (0.5 + 0.2 * U[:, 1])[:, None], (0.1 * U[:, 2])[:, None], 0.4)
   z["ghost block"], z["ghost hole"] = h - m * gb, h + m * gb
@@ -112,7 +114,7 @@ for k, ms in KINDS.items():
   if row is None: continue
   res[k] = row; one = lambda r: "/".join(f"{x:3d}" for x in r)
   print(f"ATTACK {L} {k:18s} {'/'.join(str(x) for x in ms):14s} fell {one(row[0]):11s} crossed {one(row[1]):11s} guard {one(row[2])}")
-for t, ks in (("near vs1's training", list(KINDS)[1:8]), ("never met", list(KINDS)[8:])):
+for t, ks in (("near vs1's training", list(KINDS)[1:10]), ("never met", list(KINDS)[10:])):
   v = [(x, k) for k in ks if k in res for x in res[k][0]]
   if v: print(f"ATTACK {L} kinds {t}: mean falls {sum(x for x, _ in v) / len(v):.1f} %, worst {max(v)}")
 os.makedirs("logs/stairs_runs/mapattack", exist_ok=True); json.dump(res, open(f"logs/stairs_runs/mapattack/{sys.argv[2]}_{G}_s{os.environ.get('SEED', '0')}.json", "w"))

@@ -7,7 +7,7 @@ C=(); while [ $# -gt 0 ] && [ "$1" != -- ]; do C+=("$1"); shift; done; shift
 [ $# -ge 3 ] || { sed -n 2,4p "${BASH_SOURCE[0]}"; exit 1; }
 O=$W/logs/verify/drives_$(date +%m%d-%H%M%S); mkdir -p "$O"; exec 8> "$W/logs/verify/lock"; flock 8
 [[ "${LD_LIBRARY_PATH:-}" == *"$HOME/install/lib"* ]] || source ~/ff_drive/robot_env.sh  # without it mc_mujoco finds no library
-export PATH=$HOME/ff_drive/shim:$PATH MC_MUJOCO_RHPS1_K_KNEE=8600 MC_MUJOCO_RHPS1_C_KNEE=8 RHPS1_LEG_ARMATURE=0.03 MC_MUJOCO_RHPS1_DRIVE_ROT=KNEE MC_MUJOCO_RHPS1_C_HIP=30 MC_MUJOCO_RHPS1_K_HIP=7000
+export PATH=${SHIM:-$HOME/ff_drive/shim}:$PATH MC_MUJOCO_RHPS1_K_KNEE=8600 MC_MUJOCO_RHPS1_C_KNEE=8 RHPS1_LEG_ARMATURE=0.03 MC_MUJOCO_RHPS1_DRIVE_ROT=KNEE MC_MUJOCO_RHPS1_C_HIP=30 MC_MUJOCO_RHPS1_K_HIP=7000
 export MC_MUJOCO_RHPS1_DRIVE_SCALE=${SCALE:-0.70} RLQP_BENCH_POSTURE_K=1000 RLQP_BENCH_POLICY_STEP=0.02 BASE_SLOT=1
 walk() { export RLQP_BENCH_DELAY_MS=$3; [ "$4" != 0 ] && export MC_MUJOCO_RHPS1_PUSH="0.15 $5"; [ "$6" = 1 ] && export RLQP_BENCH_DEEP_HISTORY=1; [ $# -gt 6 ] && export "${@:7}"
   n=$2_d$3_push$4; KEEP_LOGS=$O bash "$V/sbx.sh" bash "$S/walkbench.sh" "$1" "$n" < /dev/null > "$O/$n.txt" 2>&1; b=$O/$n.bin; [ -f "$b" ] || return

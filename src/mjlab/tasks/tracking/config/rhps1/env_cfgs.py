@@ -1858,6 +1858,13 @@ def rhps1_flat_tracking_env_cfg(
   if "obs" in _rob:
     cfg.observations["actor"].enable_corruption = not play
     cfg.events["encoder_bias"] = _rand_events["encoder_bias"]
+    # RHPS1_ENC_BIAS_ANKLE (rad): wider zero error at the ankle pitch. The robot stands on its left toe and right heel in every log since 2026-10, about 2 deg between its ankles.
+    if float(os.environ.get("RHPS1_ENC_BIAS_ANKLE", "0")) > 0:
+      from copy import deepcopy as _dc
+      from mjlab.managers.scene_entity_config import SceneEntityCfg as _ESc
+      b = float(os.environ["RHPS1_ENC_BIAS_ANKLE"]); e = _dc(_rand_events["encoder_bias"])
+      e.params = {**e.params, "asset_cfg": _ESc("robot", joint_names=(".*_ANKLE_P",)), "bias_range": (-b, b)}
+      cfg.events["encoder_bias_ankle"] = e
     # IMU tilt error, ~3 deg: the V3 group left gravity noise-free.
     _at = cfg.observations["actor"].terms
     if "projected_gravity" in _at:

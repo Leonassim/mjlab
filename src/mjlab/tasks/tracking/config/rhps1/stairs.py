@@ -2084,6 +2084,9 @@ def stairs_overhang(env) -> torch.Tensor:
 # EDGE_M: room (m) kept around every edge, in length and in height, sized on the error of the map. The climbing policies clear the front edge of a block by 0 to 1 cm and
 # land with 2 to 8 cm of sole over the void (mc_mujoco, 2026-12-26): a map 2 cm too low makes them trip on the first footfall, before any check can act.
 EDGE_M = float(_env("EDGE_M", "0.04"))
+# EDGE_UP=1: stairs_edge_swing only where the ground rises in front of the foot. Without it every foot that lifts off a slight slope, leaves the top or steps down also pays,
+# although it can catch nothing: 2.4/s on terrains without an edge, which a robot standing before the block does not pay; vt2 stopped before it 4 times in 8 with a right map.
+EDGE_UP = _env("EDGE_UP", "0") == "1"
 
 
 def _edge_cells(env):
@@ -2114,6 +2117,9 @@ def stairs_edge_swing(env) -> torch.Tensor:
   top = torch.where(win, z, torch.full_like(z, -1e3)).max(-1).values
   low = torch.where(win, z, torch.full_like(z, 1e3)).min(-1).values
   v = env.scene["robot"].data.body_link_lin_vel_w[:, st.foot_ids, :2].norm(dim=-1)
+  if EDGE_UP:
+    d = (env.scene["stairs_scan"].data.hit_pos_w[:, None, :, :2] - env.scene["robot"].data.body_link_pos_w[:, st.foot_ids][:, :, None, :2]).norm(dim=-1)
+    v = v * (z.gather(-1, d.argmin(-1, keepdim=True))[..., 0] < top - 0.012)  # the ankle is still over the lower side
   e = ((top + EDGE_M - sole) / EDGE_M).clamp(0.0, 1.0) * v * (top - low > 0.012) * win.any(-1) * (st.load <= 10.0)
   return _stairs_only(e.sum(-1) * ~st.gable, env)
 
@@ -2554,7 +2560,10 @@ WRONG_DZ = float(_env("WRONG_DZ", "0.04"))  # m, up or down
 WRONG_H = tuple(float(x) for x in _env("WRONG_H", "0.02,0.10").split(","))  # m, height of the obstacle that is not there; a hole 3 times in 10
 WRONG_T = float(_env("WRONG_T", "10"))  # s, latest start
 WRONG_BRIEF = float(_env("WRONG_BRIEF", "0.5"))  # share of the errors that last 1 to 4 s only
-WRONG_KINDS = ("right", "moved", "height", "blind", "ghost")
+WRONG_KINDS = ("right", "moved", "height", "blind", "ghost", "relief")
+# relief: every height counted from the foot that carries the robot is multiplied by 1 +- WRONG_RELIEF: a 6.5 cm block read 2.6 to 10.4 cm. "height" moves the whole map, floor
+# included, which hardly matters; a block drawn 2 cm too low with a right floor topples 7 runs of 8 and was never trained before 2026-12-26.
+WRONG_RELIEF = float(_env("WRONG_RELIEF", "0.6"))
 WRONG_SET = [WRONG_KINDS.index(x) for x in _env("WRONG_SET", "moved,height,blind,ghost").split(",")]
 # The feet check the map, as src/touch_check.h of the controller: an error lasts until the first landing on it. Up to WRONG_CHECK (m, 0: off) the map becomes right again,
 # beyond, or with a foot in the air that far under the shown ground, the robot is told to stop until the end of the episode (the wrong map stays, as on the robot).
@@ -2646,6 +2655,8 @@ def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
   out = torch.where((kind == 2)[:, None], h - (s[:, 0] * WRONG_DZ)[:, None], out)
   out = torch.where((kind == 3)[:, None], (base[:, 2] - sole - offset)[:, None], out)
   out = torch.where((kind == 4)[:, None] & inside, h - b[:, 5:6], out)
+  flat = (base[:, 2] - sole - offset)[:, None]
+  out = torch.where((kind == 5)[:, None], flat + (1 + s[:, 0:1] * WRONG_RELIEF) * (h - flat), out)
   if WRONG_CHECK > 0:
     _feet_check(env, st, h, out, xy, base[:, 2] - offset)
   return out

@@ -32,6 +32,7 @@ cfg = load_env_cfg(TASK)
 cfg.commands["motion"].motion_file = "docs/bwc_motion_v3.npz"
 cfg.scene.num_envs = n
 torch.manual_seed(int(os.environ.get("SEED", "0")))
+cfg.scene.terrain.terrain_generator.seed = int(os.environ.get("SEED", "0"))  # None drew another terrain at each run (found 2026-12-26: earlier runs do not compare)
 env = RslRlVecEnvWrapper(ManagerBasedRlEnv(cfg, device="cpu"), clip_actions=12.0)
 r = load_runner_cls(TASK)(env, asdict(load_rl_cfg(TASK)), device="cpu")
 r.load(
@@ -66,6 +67,8 @@ if NZ > 0:
   std = sd_.exp() if any("log_std" in k for k in r.alg.actor.state_dict()) else sd_
 LIM = torch.tensor([next((v for g, v in _TRQ_LIM.items() if g in j), float("inf")) for j in u.scene["robot"].joint_names])
 sat_n, all_n, noise = torch.zeros(len(LIM)), 0.0, 0.0
+from mjlab.tasks.tracking.config.rhps1 import stairs as S  # noqa: E402
+sw_, WSW = [0.0, 0.0], float(os.environ.get("RHPS1_STAIRS_W_EDGESW", "0"))
 for it_ in range(int(float(os.environ.get("SMOKE_T", "33")) / u.step_dt)):
   sd, ln, cl = (st.standing.clone(), u.episode_length_buf.clone(), st.climb.clone())
   with torch.no_grad():
@@ -76,6 +79,10 @@ for it_ in range(int(float(os.environ.get("SMOKE_T", "33")) / u.step_dt)):
     obs, _, done, _ = env.step(act)
   mv = o & ~st.standing
   rew_ = u.reward_manager._step_reward[mv].sum(0) + (rew_ if it_ else 0.0)
+  if WSW:  # the two versions of the margin cost on the same walk
+    was = S.EDGE_UP
+    for i, S.EDGE_UP in enumerate((False, True)): sw_[i] += WSW * float(S.stairs_edge_swing(u)[mv].sum())
+    S.EDGE_UP = was
   sat_n += (u.scene["robot"].data.qfrc_actuator.abs() >= 0.97 * LIM)[mv].float().sum(0)
   all_n += float(mv.sum())
   done, fell = done.bool(), tm.terminated
@@ -115,3 +122,4 @@ top = sorted(zip((sat_n / max(all_n, 1)).tolist(), u.scene["robot"].joint_names)
 print("  joints at their torque limit, share of walking time:", ", ".join(f"{j} {p:.1%}" for p, j in top))
 rt = sorted(zip((rew_ / max(all_n, 1)).tolist(), u.reward_manager.active_terms), key=lambda x: -abs(x[0]))
 print("  rewards per second:", ", ".join(f"{k} {v:+.2f}" for v, k in rt[:14]), "|", ", ".join(f"{k} {v:+.2f}" for v, k in rt if "edge" in k))
+if WSW: print(f"  margin in height, per second: everywhere {sw_[0] / max(all_n, 1):+.2f}, only where the ground rises {sw_[1] / max(all_n, 1):+.2f}")
