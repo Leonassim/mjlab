@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-26_20-32-10
+# rhps1/stairs: 2026-12-26_23-05-54
 
-**Status: finished at iteration 86000 (launched 2026-12-26 20:32, ended 2026-12-26 23:04)**
+**Status: running, launched 2026-12-26 23:05**
 
 - Starts from: `2026-12-26_12-46-04/model_80000.pt`
 - Iterations: 80000 → 86001, 4096 robots in parallel
-- Code: `31d66465`, recipe: `vt4`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 81000 | 6.0 | 6.6 | 57 % | 49 % | 33 % | 10.8 |
-| 82000 | 6.1 | 6.6 | 57 % | 47 % | 34 % | 28.0 |
-| 83000 | 6.1 | 6.7 | 58 % | 49 % | 32 % | 52.4 |
-| 84000 | 6.2 | 6.6 | 58 % | 53 % | 30 % | 91.4 |
-| 85000 | 6.3 | 6.6 | 58 % | 50 % | 34 % | 75.3 |
-| 86000 | 6.1 | 6.5 | 62 % | 48 % | 32 % | 73.8 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `42aac728`, recipe: `vt5`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,110 +30,25 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-vt4: vt2 with the relief errors of vt3 (vt3 itself is not run first) and the margin in height asked only where the ground rises in front of the foot (EDGE_UP).
-Why: vt2 at 78000 falls 14 times in 56 on wrong maps (25 at 76000, 22 to 32 for the others), but with a right map it stops before the block 4 times in 8. Its swing cost also
-hit every foot that lifts off a slight slope: 2.4/s on two terrains without a single edge (fielddiag.py, same walk, same terrain), 0 with EDGE_UP. Standing still was cheaper.
-To show, with the landing check: at most 10 falls of 56 on wrong maps, at least 6 of 8 crossed with a right map.
-Builds on recipe `vt3`.
+vt5: vt4 without stairs_overhang and stairs_foothold. Only change: one cost for a sole near an edge (stairs_edgest) instead of three.
+Why: going over a 6.5 cm block with a right map loses 12 points in 2 s (liftprice.py, 23 crossings of avgvr80000): +33 from progress, tread and cadence, but -8.2 edgest, -8.1 overhang and
+-3.4 foothold for the same thing. Standing in front is the better deal: 27 crossings by 168 robots in 22 s. No reward pays for a low foot (only hike, -0.9 per cm of lift): the lift
+is not learnt because the robot seldom goes over. 95 % of the crossings keep less than 2.5 cm, 4 cm are asked.
+Start: vt4's model_80000, 80000 -> 86000, like vt4c: vt4c is the control. To show, with the landing check: more crossings with a right map than vt4c, falls on wrong maps not above it,
+first foot higher over the edge than 1.6 cm (logs/stairs_runs/touch/clear.py).
+Builds on recipe `vt4`.
 
 | Recipe setting | Value |
 |---|---|
-| EDGE_UP | 1 |
+| W_OVERHANG | 0 |
+| W_FOOTHOLD | 0 |
 
-<details><summary>Differences from the previous run (`2026-12-26_17-51-09`): 90</summary>
+<details><summary>Differences from the previous run (`2026-12-26_20-32-10`): 2</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_capture_point | -2.0 | 0.0 |
-| stairs_edgest | — | -20.0 |
-| stairs_edgesw | — | -50.0 |
-| stairs_fclear | -40.0 | -10.0 |
-| stairs_inpl | — | -3.0 |
-| stairs_joint_vel | -0.005 | 0.0 |
-| stairs_overhang | — | -4.0 |
-| stairs_retr | — | -3.0 |
-| stairs_skim | -400.0 | — |
-| stairs_static_balance | 1.0 | 0.0 |
-| stairs_swingh | 40.0 | — |
-| stairs_touchdown | -8.0 | -10.0 |
-| stairs_trunk | -1200.0 | -120.0 |
-| stairs_upright | -2.0 | 0.0 |
-| MJLAB_RESUME_LR | 0 | 1e-4 |
-| MJLAB_RESUME_STD | 0 | — |
-| AUTO_STD | 1.0,0.6:0.1:0.4 | — |
-| CRITIC_STATE | 1 | — |
-| DRIVE_GAINS_ANKLE | 26,0.02 | — |
-| DRIVE_GAINS_CROTCH | 67,0.02 | — |
-| DRIVE_GAINS_KNEE | 35,0.02 | — |
-| DRIVE_SCALE | 0.35,0.8 | 0.6,0.85 |
-| FULL_HISTORY | 10 | — |
-| LEGS_ONLY | 1 | — |
-| LEG_TERRAIN | — | KNEE_P,ANKLE_R |
-| LEG_VIB_RAMP_OFF | 24000 | — |
-| REWARD_FLOOR | -100 | — |
-| APPROACH_OFF | 0 | 72000 |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 | — |
-| AUTO_DOWN | 0.45 | — |
-| AUTO_IT | 3000 | — |
-| AUTO_UP | 0.6 | — |
-| BWC_RAMP | 72000 | 0 |
-| CLEAR_H | 0.08 | — |
-| EDGE_M | — | 0.04 |
-| EDGE_UP | — | 1 |
-| FRAC | 0 | 0.5 |
-| INIT_LEVEL | 0 | 4 |
-| KNEE_FLEX_DESC | — | 45 |
-| KNEE_FLEX_H_DESC | — | 2.5 |
-| LAND_CAP | 20 | 3 |
-| LAND_RAMP | 144000 | 72000 |
-| LAND_RAMP_OFF | 0 | 72000 |
-| LAND_SHAPE | log | lin |
-| LVL_MAX | 6 | 10 |
-| OBST_COLS | 8 | — |
-| OBST_H | 0.005,0.03 | — |
-| OBST_N0 | 2 | — |
-| OBST_SLOPE | — | 0.5 |
-| OBST_TILT | — | 4 |
-| OBST_TILT_P | — | 0.5 |
-| OSEQ_FWD_STEPS | — | 0 |
-| OSEQ_GRACE | 0.8 | — |
-| OSEQ_V | 0.12,0.12,0.12,0.3 | — |
-| OVERHANG_FREE | — | -0.015 |
-| PDRIFT_FREE_H | — | 1.5 |
-| PDRIFT_STAIRS | — | 0 |
-| SAT_RAMP | 72000 | 0 |
-| SAT_T0 | 1.0 | 0 |
-| SCAN_DX | — | 0.01 |
-| SCAN_FIELD | — | 0.018 |
-| SCAN_FIELD_L | — | 0.25 |
-| SCAN_UNC_RAMP | — | 0 |
-| SKIM_STOP | 1 | — |
-| SKIM_T | 2.0 | — |
-| SOLEFLAT_LEAD | — | 1 |
-| SOLEFLAT_LOAD_ST | — | 0.6 |
-| SOLEFLAT_REL | — | 1 |
-| STRIDE_MIN | — | 0.05 |
-| SWINGH_TRK | 1 | — |
-| SWINGK_PROG | — | 0.1 |
-| TD_VMAX | 0.06 | 0.13 |
-| TREADS | — | 0.27,0.30,0.33,0.36 |
-| TRUNK_DEAD | 4 | 5 |
-| TRUNK_FWD | — | 15 |
-| TRUNK_FWD_DESC | — | 15 |
-| WRONG_BRIEF | 0 | — |
-| WRONG_CHECK | — | 0.03 |
-| WRONG_P | 1 | 0.5 |
-| WRONG_SET | blind | moved,height,relief,blind,ghost |
-| WRONG_T | 0 | — |
-| WSCHED |  | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000 |
-| TGT_VIB_RAMP | 0 | 1 |
-| VALUE_CLIP | 0 | — |
-| agent.actor.distribution_cfg.class_name | mjlab.tasks.tracking.config.rhps1.learner:LegsGaussian | GaussianDistribution |
-| agent.algorithm.entropy_coef | 0.002 | 0.0 |
-| agent.algorithm.use_clipped_value_loss | False | True |
-| commands.motion.stairs_kinds | — | ['up', 'up', 'up', 'up', 'flat', 'obst'] |
-| commands.motion.stairs_treads | — | [0.27, 0.3, 0.33, 0.36, 0.0, 0.0] |
-| rewards.leg_vibration.ramp_off | 24000 | 0 |
+| stairs_foothold | -10.0 | — |
+| stairs_overhang | -4.0 | — |
 
 </details>
 
@@ -195,7 +97,6 @@ Builds on recipe `vt3`.
 | -10 | foot landing too fast | `stairs_touchdown` | fixed |
 | -10 | foot in the air too close to the ground | `stairs_fclear` | fixed |
 | -10 | foot hitting the vertical face of a step | `stairs_riser_kick` | fixed |
-| -10 | foot placed with more than half of the sole over the void | `stairs_foothold` | fixed |
 | -8 | joints faster than in the reference walk | `stairs_bwc_jvel` | fixed |
 | -8 | distance between the feet different from the default posture | `stairs_stance` | fixed |
 | -6 | motor torque close to the maximum | `stairs_trq` | fixed |
@@ -203,7 +104,6 @@ Builds on recipe `vt3`.
 | -5 | jerky pelvis speed | `stairs_vinst` | fixed |
 | -4 | ankle vibration | `ankle_vibration` | fixed |
 | -4 | pelvis moving up or down abruptly (hopping) | `stairs_vz` | fixed |
-| -4 | sole sticking out over the edge of the step | `stairs_overhang` | fixed |
 | -3 | not facing the stairs (large angle error) | `stairs_headerr` | fixed |
 | -3 | stepping in place while asked to move | `stairs_inpl` | fixed |
 | -3 | foot moving backwards just before landing | `stairs_retr` | 0 to 100 % from iteration 47006 to 49006 |
@@ -445,7 +345,7 @@ RHPS1_STAIRS_W_EDGEST=-20
 RHPS1_STAIRS_W_EDGESW=-50
 RHPS1_STAIRS_W_FALL=-200
 RHPS1_STAIRS_W_FCLEAR=-10
-RHPS1_STAIRS_W_FOOTHOLD=-10
+RHPS1_STAIRS_W_FOOTHOLD=0
 RHPS1_STAIRS_W_HEADERR=-3
 RHPS1_STAIRS_W_HEADING=0.5
 RHPS1_STAIRS_W_HIKE=-150
@@ -456,7 +356,7 @@ RHPS1_STAIRS_W_KNEE=-100
 RHPS1_STAIRS_W_LSWING=-20
 RHPS1_STAIRS_W_OPROG=60
 RHPS1_STAIRS_W_OTRACK=24
-RHPS1_STAIRS_W_OVERHANG=-4
+RHPS1_STAIRS_W_OVERHANG=0
 RHPS1_STAIRS_W_OVERSPEED=-30
 RHPS1_STAIRS_W_PDRIFT=-2.0
 RHPS1_STAIRS_W_PROG=60
