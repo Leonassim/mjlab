@@ -1,10 +1,10 @@
 # rhps1/stairs: 2026-12-27_04-08-23
 
-**Status: running, iteration 76000, launched 2026-12-27 04:08**
+**Status: running, iteration 77000, launched 2026-12-27 04:08**
 
 - Starts from: `avgod_74000/model_74000.pt`
 - Iterations: 74000 → 77001, 4096 robots in parallel
-- Code: `c171e95b`, recipe: `vs0`
+- Code: `6f483dd8`, recipe: `vs0`
 
 ## Progress
 
@@ -12,6 +12,7 @@
 |---:|---:|---:|---:|---:|---:|---:|
 | 75000 | 6.2 | 6.5 | 69 % | 58 % | 31 % | 104.0 |
 | 76000 | 6.2 | 6.7 | 66 % | 53 % | 34 % | 80.7 |
+| 77000 | 6.1 | 6.5 | 65 % | 54 % | 34 % | 97.3 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
