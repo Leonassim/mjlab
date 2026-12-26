@@ -67,6 +67,13 @@ for nm, ff in (("P old", False), ("P far", True)):
     hm.centre = pel[:2]; hm.write(p, False, cam_xy=c[:2]); og, h = hm.grid(); g_ = np.round(og / R5 - o0).astype(int); full = np.full((N, N), np.nan); h = h.reshape(hm.n, hm.n)
     a, b = np.maximum(g_, 0), np.minimum(g_ + hm.n, N); full[a[0]:b[0], a[1]:b[1]] = h[a[0] - g_[0]:b[0] - g_[0], a[1] - g_[1]:b[1] - g_[1]]; out.append((-near(pel[None, :2])[0], full.ravel()))
   table(nm, out)
+  # where the map puts the four sides of the square: signed distance to the true border of the cells at half height (+: map larger than the block)
+  for a, b in ((.7, 2.), (.45, .7), (-.1, .45)):
+    e = []
+    for d, h in out:
+      if not a < d < b: continue
+      f = np.nanmedian(h[sd < -.035]); up = (h - f) > H0 / 2; k = np.isfinite(h); area = (up & k & (sd > -.12)).sum() * R5 ** 2 + (~k & (sd > 0)).sum() * R5 ** 2; e.append((np.sqrt(area) - .4) / 2)
+    if e: print(f"   {nm} sides, edge {a}-{b} m: {100*np.mean(e):+.1f} cm each side (sd {100*np.std(e):.1f})")
 # a block that appears then goes away 0.8 m ahead: images needed
 hm = rv.HeightMap(far_first=True); gx = np.stack(np.meshgrid(np.arange(.5, 1.5, .012), np.arange(-.3, .3, .012)), -1).reshape(-1, 2); on = np.abs(gx - [1., 0]).max(1) < .15; rs = np.random.default_rng(0); r_ = []
 for k in range(120):
