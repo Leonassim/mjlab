@@ -75,6 +75,7 @@ for it_ in range(int(float(os.environ.get("SMOKE_T", "33")) / u.step_dt)):
       act = act + noise
     obs, _, done, _ = env.step(act)
   mv = o & ~st.standing
+  rew_ = u.reward_manager._step_reward[mv].sum(0) + (rew_ if it_ else 0.0)
   sat_n += (u.scene["robot"].data.qfrc_actuator.abs() >= 0.97 * LIM)[mv].float().sum(0)
   all_n += float(mv.sum())
   done, fell = done.bool(), tm.terminated
@@ -112,3 +113,5 @@ print(
 )
 top = sorted(zip((sat_n / max(all_n, 1)).tolist(), u.scene["robot"].joint_names), reverse=True)[:6]
 print("  joints at their torque limit, share of walking time:", ", ".join(f"{j} {p:.1%}" for p, j in top))
+rt = sorted(zip((rew_ / max(all_n, 1)).tolist(), u.reward_manager.active_terms), key=lambda x: -abs(x[0]))
+print("  rewards per second:", ", ".join(f"{k} {v:+.2f}" for v, k in rt[:14]), "|", ", ".join(f"{k} {v:+.2f}" for v, k in rt if "edge" in k))

@@ -2081,6 +2081,43 @@ def stairs_overhang(env) -> torch.Tensor:
   return _stairs_only((over * loaded).sum(-1), env)
 
 
+# EDGE_M: room (m) kept around every edge, in length and in height, sized on the error of the map. The climbing policies clear the front edge of a block by 0 to 1 cm and
+# land with 2 to 8 cm of sole over the void (mc_mujoco, 2026-12-26): a map 2 cm too low makes them trip on the first footfall, before any check can act.
+EDGE_M = float(_env("EDGE_M", "0.04"))
+
+
+def _edge_cells(env):
+  """True heights around each sole, seen from the foot: cells within EDGE_M of its outline fore and aft [B,2,C], and the sole's height."""
+  st, robot = env._stairs, env.scene["robot"]
+  fp, q = robot.data.body_link_pos_w[:, st.foot_ids], robot.data.body_link_quat_w[:, st.foot_ids]
+  scan = env.scene["stairs_scan"].data.hit_pos_w
+  yaw = torch.atan2(2 * (q[..., 0] * q[..., 3] + q[..., 1] * q[..., 2]), 1 - 2 * (q[..., 2] ** 2 + q[..., 3] ** 2))
+  c, sn = torch.cos(yaw)[..., None], torch.sin(yaw)[..., None]
+  rx, ry = scan[:, None, :, 0] - fp[..., None, 0], scan[:, None, :, 1] - fp[..., None, 1]
+  lx, ly = c * rx + sn * ry, -sn * rx + c * ry
+  win = (lx > _SOLE_PTS[0][0] - EDGE_M) & (lx < _SOLE_PTS[1][0] + EDGE_M) & (ly.abs() < 0.07)
+  return win, scan[:, None, :, 2].expand_as(lx), fp[..., 2] - 0.10
+
+
+def stairs_edge_stance(env) -> torch.Tensor:
+  """W_EDGEST (< 0): loaded sole with an edge within EDGE_M of its outline: share of the cells there that are not at its level. Off on ramps."""
+  win, z, sole = _edge_cells(env)
+  bad = win & ((z - sole[..., None]).abs() > 0.015)
+  loaded = (env._stairs.load > 0.1 * BW).float()
+  return _stairs_only((bad.sum(-1) / win.sum(-1).clamp(min=1) * loaded).sum(-1) * ~env._stairs.gable, env)
+
+
+def stairs_edge_swing(env) -> torch.Tensor:
+  """W_EDGESW (< 0): foot in the air that passes an edge with less than EDGE_M of height, times its horizontal speed: the cost of a crossing does not depend on its pace. Off on ramps."""
+  st = env._stairs
+  win, z, sole = _edge_cells(env)
+  top = torch.where(win, z, torch.full_like(z, -1e3)).max(-1).values
+  low = torch.where(win, z, torch.full_like(z, 1e3)).min(-1).values
+  v = env.scene["robot"].data.body_link_lin_vel_w[:, st.foot_ids, :2].norm(dim=-1)
+  e = ((top + EDGE_M - sole) / EDGE_M).clamp(0.0, 1.0) * v * (top - low > 0.012) * win.any(-1) * (st.load <= 10.0)
+  return _stairs_only(e.sum(-1) * ~st.gable, env)
+
+
 def stairs_foothold(env) -> torch.Tensor:
   """Loaded foot with more than half its sole over the void (cf. arXiv 2603.07928):
   0 up to one ray row out (heel or toe overhang is fine), 1 from 4 of 6 rays out."""
@@ -2832,7 +2869,7 @@ def apply(cfg, play: bool = False) -> None:
                  ("SAMETREAD", stairs_same_tread), ("HEADERR", stairs_heading_err), ("ROLL", stairs_roll),
                  ("STOPPOSE", stairs_stop_pose), ("STILLSLIP", stairs_still_slip), ("OTRACK", stairs_otrack), ("HIKE", stairs_hike),
                  ("STEP", stairs_step), ("INPL", stairs_inplace), ("OPROG", stairs_oprog), ("SWINGH", stairs_swing_h),
-                 ("VRATE", stairs_vrate), ("SWINGK", stairs_swing_knee), ("PDRIFT", stairs_posture_drift),
+                 ("VRATE", stairs_vrate), ("EDGEST", stairs_edge_stance), ("EDGESW", stairs_edge_swing), ("SWINGK", stairs_swing_knee), ("PDRIFT", stairs_posture_drift),
                  ("SOLEYAW", stairs_sole_yaw), ("HEADHOLD", stairs_headhold), ("SOLEFLAT", stairs_sole_flat), ("SKIM", stairs_skim),
                  ("RETR", stairs_retract)):
       if w(k, "0") != 0:
