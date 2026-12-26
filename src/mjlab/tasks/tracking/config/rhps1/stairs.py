@@ -258,6 +258,7 @@ _RL_KEEP = ("action_rate_l2", "joint_limit", "self_collisions", "slip_speed", "a
 # under exploration noise the copy's caps counted every contact chatter and rl4 fell on purpose.
 TD_VMAX = float(_env("TD_VMAX", "0.21"))  # m/s, the BWC's fastest landing
 TD_PUSH_FREE = float(_env("TD_PUSH_FREE", "0"))  # s without landing costs after a push_robot event
+PUSH_FREE_TERMS = [x for x in _env("PUSH_FREE_TERMS", "").split(",") if x]  # rewards that are off too during that time
 IMP_FMAX = float(_env("IMP_FMAX", "729"))  # N, slot 13's p99
 LAND_AIR = float(_env("LAND_AIR", "0.08"))
 LAND_RAMP = int(_env("LAND_RAMP", "12000"))  # env steps from this launch (the counter survives a resume)
@@ -1304,6 +1305,12 @@ def _push_marked(push):
       t = env._td_push_step = torch.full((env.num_envs,), -10**9, dtype=torch.long, device=env.device)
     t[slice(None) if env_ids is None else env_ids] = int(env.common_step_counter)
     return out
+  return f
+
+
+def _push_free(func):
+  def f(env, *a, **kw):
+    return func(env, *a, **kw) * _not_pushed(env)
   return f
 
 
@@ -2986,6 +2993,10 @@ def apply(cfg, play: bool = False) -> None:
         t.func = _zeroed(t.func)
   from .learner import apply_critic
 
+  for n in PUSH_FREE_TERMS if TD_PUSH_FREE > 0 and not play else ():
+    if isinstance(cfg.rewards[n].func, type):
+      raise ValueError(f"PUSH_FREE_TERMS: {n} keeps a state, it cannot be switched off")
+    cfg.rewards[n].func = _push_free(cfg.rewards[n].func)
   apply_critic(cfg)
   from . import pushes
 

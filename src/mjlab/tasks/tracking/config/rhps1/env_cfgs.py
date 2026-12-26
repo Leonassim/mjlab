@@ -1952,6 +1952,12 @@ def rhps1_flat_tracking_env_cfg(
     cfg.events["push_robot"].params["velocity_range"] = {
       k: (v[0] * _ps, v[1] * _ps) for k, v in _vr.items()
     }
+    # RHPS1_PUSH_XY (m/s): horizontal push alone, whatever the scale of the rest; RHPS1_PUSH_EVERY="a,b": seconds between two pushes.
+    if os.environ.get("RHPS1_PUSH_XY"):
+      _xy = float(os.environ["RHPS1_PUSH_XY"])
+      cfg.events["push_robot"].params["velocity_range"].update(x=(-_xy, _xy), y=(-_xy, _xy))
+    if os.environ.get("RHPS1_PUSH_EVERY"):
+      cfg.events["push_robot"].interval_range_s = tuple(float(x) for x in os.environ["RHPS1_PUSH_EVERY"].split(","))
 
   # RHPS1_AMP=1: human style from a discriminator on retargeted LAFAN1 walking
   # (amp.py). The BWC stays the command schedule, reset states and z-only
