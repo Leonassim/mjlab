@@ -1915,9 +1915,8 @@ def stairs_bwc_swing_foot(env) -> torch.Tensor:
   return _stairs_only((e * sw).sum(-1), env) * _bwc_ramp(env, "_bwc_c0_sw")
 
 
-def stairs_bwc_cop(env) -> torch.Tensor:
-  """Loaded foot's centre of pressure outside the BWC's ZMP zone (+2 cm fore-aft, +1.5 cm lateral), in the
-  ankle frame, per 2 / 1.5 cm."""
+def _cop(env):
+  """Centre of pressure of each foot in its ankle frame (fore-aft, lateral; m) and its load (N)."""
   pos, _, _, _, fn = _feet(env)
   b = fn.shape[0]
   fn = fn.view(b, 2, -1)
@@ -1932,11 +1931,27 @@ def stairs_bwc_cop(env) -> torch.Tensor:
   fx = torch.stack((1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)), -1)
   fy = torch.stack((2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)), -1)
   d = cop - a
-  rx, ry = (d * fx).sum(-1), (d * fy).sum(-1)
+  return (d * fx).sum(-1), (d * fy).sum(-1), load
+
+
+def stairs_bwc_cop(env) -> torch.Tensor:
+  """Loaded foot's centre of pressure outside the BWC's ZMP zone (+2 cm fore-aft, +1.5 cm lateral), in the
+  ankle frame, per 2 / 1.5 cm."""
+  rx, ry, load = _cop(env)
   e = ((torch.relu(BWC_COP_X[0] - rx) + torch.relu(rx - BWC_COP_X[1])) / 0.02) ** 2 + (
     torch.relu(ry.abs() - BWC_COP_Y) / 0.015) ** 2
   on = (load > 0.15 * BW).float()
   return _stairs_only((e * on).sum(-1), env) * _bwc_ramp(env, "_bwc_c0_cop")
+
+
+def stairs_even_feet(env) -> torch.Tensor:
+  """Standing, command off, both feet loaded: the two feet should carry the robot alike. Gap between their centres of
+  pressure (per 8 cm fore-aft, 6 cm lateral, mirrored) and between their loads (per 30 % BW), squared, at most 4 (weight < 0).
+  The real robot presses its left toe and its right heel (legs 0.6 deg apart, 14 logs)."""
+  rx, ry, load = _cop(env)
+  e = ((rx[:, 0] - rx[:, 1]) / 0.08) ** 2 + (ry.sum(-1) / 0.06) ** 2 + ((load[:, 0] - load[:, 1]) / (0.3 * BW)) ** 2
+  both = (load > 0.15 * BW).all(-1)
+  return _stairs_only(_still(env) * both * e.clamp(max=4.0), env)
 
 
 def stairs_riser_kick(env) -> torch.Tensor:
@@ -2882,7 +2897,7 @@ def apply(cfg, play: bool = False) -> None:
                  ("STEP", stairs_step), ("INPL", stairs_inplace), ("OPROG", stairs_oprog), ("SWINGH", stairs_swing_h),
                  ("VRATE", stairs_vrate), ("EDGEST", stairs_edge_stance), ("EDGESW", stairs_edge_swing), ("SWINGK", stairs_swing_knee), ("PDRIFT", stairs_posture_drift),
                  ("SOLEYAW", stairs_sole_yaw), ("HEADHOLD", stairs_headhold), ("SOLEFLAT", stairs_sole_flat), ("SKIM", stairs_skim),
-                 ("RETR", stairs_retract)):
+                 ("RETR", stairs_retract), ("EVENFEET", stairs_even_feet)):
       if w(k, "0") != 0:
         cfg.rewards["stairs_" + k.lower()] = RewardTermCfg(func=f, weight=w(k, "0"))
     if FLIGHT_RELAX != 1.0:
