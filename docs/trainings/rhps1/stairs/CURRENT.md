@@ -1,22 +1,10 @@
-# rhps1/stairs: 2026-12-26_10-13-49
+# rhps1/stairs: 2026-12-26_12-46-04
 
-**Status: running, iteration 79000, launched 2026-12-26 10:13**
+**Status: running, launched 2026-12-26 12:46**
 
 - Starts from: `avgod_74000/model_74000.pt`
 - Iterations: 74000 → 80001, 4096 robots in parallel
-- Code: `fc66bffe`, recipe: `vt2`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 75000 | 6.0 | 6.6 | 63 % | 41 % | 34 % | 51.5 |
-| 76000 | 6.1 | 6.2 | 59 % | 49 % | 32 % | 48.3 |
-| 77000 | 5.9 | 6.5 | 59 % | 43 % | 36 % | 4.3 |
-| 78000 | 5.9 | 6.4 | 57 % | 38 % | 37 % | -22.9 |
-| 79000 | 5.8 | 6.6 | 59 % | 41 % | 37 % | -9.5 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `0d434a6a`, recipe: `vt4`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -42,104 +30,22 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-vt2: vt1 with room kept around the edges, 4 cm in length and in height (EDGE_M): the size of the errors of the map in training. Only change: these two costs.
-Why: vt1 fell as often as vs1 (32 of 56 runs on wrong maps, both with the landing check). The falls follow the FIRST wrong contact by 1 to 2 s, so a check at that contact comes too
-late. The climbing policies clear the front edge by 0 to 1 cm and land with 2 to 8 cm of sole over the void, blocks being out of reach of stairs_overhang (pyramids only).
-Start: avgod_74000, 74000 -> 80000. To show, with the landing check: falls on wrong maps at most 10 of 56, right map at least 6 of 8 crossed; margins by logs/stairs_runs/touch/margin.sh.
-Builds on recipe `vt1`.
+vt4: vt2 with the relief errors of vt3 (vt3 itself is not run first) and the margin in height asked only where the ground rises in front of the foot (EDGE_UP).
+Why: vt2 at 78000 falls 14 times in 56 on wrong maps (25 at 76000, 22 to 32 for the others), but with a right map it stops before the block 4 times in 8. Its swing cost also
+hit every foot that lifts off a slight slope: 2.4/s on two terrains without a single edge (fielddiag.py, same walk, same terrain), 0 with EDGE_UP. Standing still was cheaper.
+To show, with the landing check: at most 10 falls of 56 on wrong maps, at least 6 of 8 crossed with a right map.
+Builds on recipe `vt3`.
 
 | Recipe setting | Value |
 |---|---|
-| EDGE_M | 0.04 |
-| W_EDGEST | -20 |
-| W_EDGESW | -50 |
+| EDGE_UP | 1 |
 
-<details><summary>Differences from the previous run (`2026-12-26_07-42-41`): 82</summary>
+<details><summary>Differences from the previous run (`2026-12-26_10-13-49`): 2</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_capture_point | -2.0 | 0.0 |
-| stairs_edgest | — | -20.0 |
-| stairs_edgesw | — | -50.0 |
-| stairs_fclear | -40.0 | -10.0 |
-| stairs_inpl | — | -3.0 |
-| stairs_joint_vel | -0.005 | 0.0 |
-| stairs_overhang | — | -4.0 |
-| stairs_retr | — | -3.0 |
-| stairs_skim | -400.0 | — |
-| stairs_static_balance | 1.0 | 0.0 |
-| stairs_swingh | 40.0 | — |
-| stairs_touchdown | -8.0 | -10.0 |
-| stairs_trunk | -1200.0 | -120.0 |
-| stairs_upright | -2.0 | 0.0 |
-| MJLAB_RESUME_LR | 0 | 1e-4 |
-| MJLAB_RESUME_STD | 0 | — |
-| AUTO_STD | 1.0,0.6:0.1:0.4 | — |
-| CRITIC_STATE | 1 | — |
-| DRIVE_GAINS_CROTCH | 30,0.02 | — |
-| DRIVE_SCALE | 0.35,0.8 | 0.6,0.85 |
-| FULL_HISTORY | 10 | — |
-| LEGS_ONLY | 1 | — |
-| LEG_TERRAIN | — | KNEE_P,ANKLE_R |
-| LEG_VIB_RAMP_OFF | 24000 | — |
-| REWARD_FLOOR | -100 | — |
-| APPROACH_OFF | 0 | 72000 |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 | — |
-| AUTO_DOWN | 0.45 | — |
-| AUTO_IT | 3000 | — |
-| AUTO_UP | 0.6 | — |
-| BWC_RAMP | 72000 | 0 |
-| CLEAR_H | 0.08 | — |
-| EDGE_M | — | 0.04 |
-| FRAC | 0 | 0.5 |
-| INIT_LEVEL | 0 | 4 |
-| KNEE_FLEX_DESC | — | 45 |
-| KNEE_FLEX_H_DESC | — | 2.5 |
-| LAND_CAP | 20 | 3 |
-| LAND_RAMP | 144000 | 72000 |
-| LAND_RAMP_OFF | 0 | 72000 |
-| LAND_SHAPE | log | lin |
-| LVL_MAX | 6 | 10 |
-| OBST_FRAC | — | 0.3 |
-| OBST_SLOPE | — | 0.5 |
-| OBST_TILT | — | 4 |
-| OBST_TILT_P | — | 0.5 |
-| OSEQ_FWD_STEPS | — | 0 |
-| OSEQ_GRACE | 0.8 | — |
-| OSEQ_V | 0.12,0.12,0.12,0.3 | — |
-| OVERHANG_FREE | — | -0.015 |
-| PDRIFT_FREE_H | — | 1.5 |
-| PDRIFT_STAIRS | — | 0 |
-| SAT_RAMP | 72000 | 0 |
-| SAT_T0 | 1.0 | 0 |
-| SCAN_DX | — | 0.01 |
-| SCAN_FIELD | — | 0.018 |
-| SCAN_FIELD_L | — | 0.25 |
-| SCAN_UNC_RAMP | — | 0 |
-| SKIM_STOP | 1 | — |
-| SKIM_T | 2.0 | — |
-| SOLEFLAT_LEAD | — | 1 |
-| SOLEFLAT_LOAD_ST | — | 0.6 |
-| SOLEFLAT_REL | — | 1 |
-| STRIDE_MIN | — | 0.05 |
-| SWINGH_TRK | 1 | — |
-| SWINGK_PROG | — | 0.1 |
-| TD_VMAX | 0.06 | 0.13 |
-| TREADS | — | 0.27,0.30,0.33,0.36 |
-| TRUNK_DEAD | 4 | 5 |
-| TRUNK_FWD | — | 15 |
-| TRUNK_FWD_DESC | — | 15 |
-| WRONG_CHECK | — | 0.03 |
-| WRONG_P | — | 0.5 |
-| WSCHED |  | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000 |
-| TGT_VIB_RAMP | 0 | 1 |
-| VALUE_CLIP | 0 | — |
-| agent.actor.distribution_cfg.class_name | mjlab.tasks.tracking.config.rhps1.learner:LegsGaussian | GaussianDistribution |
-| agent.algorithm.entropy_coef | 0.002 | 0.0 |
-| agent.algorithm.use_clipped_value_loss | False | True |
-| commands.motion.stairs_kinds | ['flat'] | ['up', 'up', 'up', 'up', 'flat', 'obst'] |
-| commands.motion.stairs_treads | [0.0] | [0.27, 0.3, 0.33, 0.36, 0.0, 0.0] |
-| rewards.leg_vibration.ramp_off | 24000 | 0 |
+| EDGE_UP | — | 1 |
+| WRONG_SET | — | moved,height,relief,blind,ghost |
 
 </details>
 
@@ -336,6 +242,7 @@ RHPS1_STAIRS_CLIMB_FRAC=0.6
 RHPS1_STAIRS_CRITIC_CMD=1
 RHPS1_STAIRS_DESC_EDGE=0.2,0.8
 RHPS1_STAIRS_EDGE_M=0.04
+RHPS1_STAIRS_EDGE_UP=1
 RHPS1_STAIRS_EPISODE_S=32
 RHPS1_STAIRS_FALL_S0=0.15
 RHPS1_STAIRS_FCLEAR_RAMP=1
@@ -421,6 +328,7 @@ RHPS1_STAIRS_VEL_TAU=1.0
 RHPS1_STAIRS_VMAX=0.15
 RHPS1_STAIRS_WRONG_CHECK=0.03
 RHPS1_STAIRS_WRONG_P=0.5
+RHPS1_STAIRS_WRONG_SET=moved,height,relief,blind,ghost
 RHPS1_STAIRS_WSCHED=stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000
 RHPS1_STAIRS_W_AIR=1
 RHPS1_STAIRS_W_ALIVE=2
