@@ -280,6 +280,9 @@ TRQ_FRAC = float(_env("TRQ_FRAC", "0.8"))  # leg torque free up to this fraction
 # rl11 walked 0.5 cm gently but froze at 2.4 cm risers: the soft gait lifted its feet 1-2 cm.
 CLEAR_H = float(_env("CLEAR_H", "0.06"))  # m, swing sole height over the ground under the ankle
 CLEAR_FWD = _env("CLEAR_FWD", "0") == "1"  # swing_clearance only for a foot moving toward the goal
+# CLEAR_TOE (m, > 0): swing_clearance and edge_swing read the lowest end of the sole, not the sole under the ankle (the toe hangs ~1 cm lower: 1.0-1.7 cm over the edge
+# for 3 asked, 2026-12-28); swing_clearance pays in full from this height, and per metre travelled (0.4 m/s as before), so that a slow swing earns nothing more.
+CLEAR_TOE = float(_env("CLEAR_TOE", "0"))
 # rl15 dived off steps at 0.6-1.6 m/s under an overspeed cost on a 1 s average; and the climb needs some lean.
 VINST = float(_env("VINST", "0.35"))  # m/s, instantaneous pelvis speed allowed
 TRUNK_DEAD = math.radians(float(_env("TRUNK_DEAD", "0")))  # tilt allowed for free
@@ -2097,6 +2100,9 @@ def stairs_swing_clearance(env) -> torch.Tensor:
     # rl12 stepped in place at the riser, feet high, for +3.3/s: only a foot moving toward the goal counts.
     fv = (robot.data.body_link_lin_vel_w[:, st.foot_ids, :2] * st.face[:, None]).sum(-1)
     on = on & (fv > 0.05)
+  if CLEAR_TOE > 0:
+    v = (robot.data.body_link_lin_vel_w[:, st.foot_ids, :2] * st.face[:, None]).sum(-1).clamp(0.0, 1.0) / 0.4
+    return _stairs_only((((_sole_low(env) - top) / CLEAR_TOE).clamp(-1.0, 1.0) * v * on).sum(-1), env)
   r = ((fp[..., 2] - 0.10 - top) / 0.03).clamp(-1.0, 1.0)
   return _stairs_only((r * on).sum(-1), env)
 
@@ -2119,6 +2125,14 @@ def _rotate(q: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
 
 
 _SOLE_PTS = ((-0.1025, 0.0, -0.10), (0.1325, 0.0, -0.10))  # heel, toe of the contact pads, ankle-pitch frame
+
+
+def _sole_low(env) -> torch.Tensor:
+  """(n, 2) height of the lowest end (heel or toe) of each sole."""
+  rob, ids = env.scene["robot"].data, env._stairs.foot_ids
+  p, q = rob.body_link_pos_w[:, ids], rob.body_link_quat_w[:, ids]
+  pts = torch.tensor(_SOLE_PTS, device=p.device).expand(*p.shape[:2], 2, 3)
+  return p[..., 2] + _rotate(q[:, :, None].expand(-1, -1, 2, -1), pts)[..., 2].min(-1).values
 
 
 def sole_overhang(env) -> torch.Tensor:
@@ -2202,6 +2216,7 @@ def stairs_edge_swing(env) -> torch.Tensor:
   """W_EDGESW (< 0): foot in the air that passes an edge with less than EDGE_M of height, times its horizontal speed: the cost of a crossing does not depend on its pace. Off on ramps."""
   st = env._stairs
   win, z, sole = _edge_cells(env)
+  sole = _sole_low(env) if CLEAR_TOE > 0 else sole
   top = torch.where(win, z, torch.full_like(z, -1e3)).max(-1).values
   low = torch.where(win, z, torch.full_like(z, 1e3)).min(-1).values
   v = env.scene["robot"].data.body_link_lin_vel_w[:, st.foot_ids, :2].norm(dim=-1)
