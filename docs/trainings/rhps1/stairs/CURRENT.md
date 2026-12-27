@@ -1,20 +1,10 @@
-# rhps1/stairs: 2026-12-27_22-53-55
+# rhps1/stairs: 2026-12-28_00-28-13
 
-**Status: running, iteration 86000, launched 2026-12-27 22:53**
+**Status: running, launched 2026-12-28 00:28**
 
-- Starts from: `2026-12-27_20-28-44/model_83000.pt`
-- Iterations: 83000 → 89001, 4096 robots in parallel
-- Code: `118f824d`, recipe: `vs0g`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 84000 | 6.1 | 6.6 | 70 % | 59 % | 30 % | 168.1 |
-| 85000 | 6.1 | 6.5 | 76 % | 58 % | 28 % | 204.2 |
-| 86000 | 6.2 | 6.7 | 69 % | 58 % | 30 % | 192.1 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Starts from: `2026-12-27_20-28-44/model_79000.pt`
+- Iterations: 79000 → 83001, 4096 robots in parallel
+- Code: `ef0b71cc`, recipe: `vs0h`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -40,22 +30,41 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-vs0g: vs0f plus a reward for the first foot placed deep on a higher step (stairs_deep, W_DEEP, paid once per level: 20 with at most 4 cm of heel over the void, 0 from 16 cm).
-Why: vs0f at 79000, mc_mujoco, set F, right map: 4 of 8 crossed and 4 falls, no more refusals. The falls are the runs whose first foot lands with 10 to 20 cm of heel out of the block.
-Over 369 runs of all policies with a right map: 7 % of falls when the heel sticks out by at most 8 cm at that landing, 50 % beyond; under set F, 34 landings of 44 are beyond.
-The costs already there (foothold, overhang) make a bad landing expensive, so stopping before the block avoids them too; this one is only earned by going up.
-Start: vs0f's last raw model and levels, DS_IT=47006. To show, mc_mujoco under set F, right map: at least 7 of 8 crossed, at most 1 fall, first heel at most 8 cm out in most runs.
+vs0h: vs0f made to stay robust: pushes up to 0.2 m/s with their recovery period (vt6g's terms, landing costs always on) and command delays of 5 to 35 ms (25). Nothing else.
+Why: vs0f gets better in training and worse in mc_mujoco. 6.5 cm block, set F, right map, 1 s of rest before the walk, 8 starts: crossed / falls 5/0 at 77000 (3 stops), 6/2 at 79000, 1/7 at 83000,
+0/8 at 85000 (vs0g). On plain ground the falls come with 20 ms of delay (0 with 10 ms). In the training env the same policies never fall on plain ground, and hold pushes as well as before.
+Not the cause (measured): map height moving by 3 mm (0.1 % of the actions), head channel, push margin. vt6g, same family with pushes of 0.15 m/s, fell less and less in mc_mujoco (5, 3, 2 of 8).
+Start: vs0f's raw model_79000, vs0's level file, DS_IT=47006, 79000 -> 83000. Control: vs0f itself at 81000 and 83000. To show, same bench (block_rest_1228.sh): falls that do not rise with training,
+at 83000 at least 7 of 8 crossed and at most 1 fall with 10 ms, at most 2 falls with 20 ms.
 Builds on recipe `vs0f`.
 
 | Recipe setting | Value |
 |---|---|
-| W_DEEP | 20 |
+| ACTION_DELAY_MS | 35 |
+| REWARD_FLOOR | -30 |
+| PUSH_XY | 0.2 |
+| PUSH_EVERY | 4,8 |
+| TD_PUSH_FREE | 1.5 |
+| PUSH_FREE_LAND | 0 |
+| PUSH_FREE_TERMS | stairs_trunk,stairs_roll,stairs_hike,stairs_stillslip,stairs_stance,stairs_overspeed,stairs_soleflat,stairs_pdrift,roll_rate |
+| WSCHED | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000;push_robot:79011:2000 |
 
-<details><summary>Differences from the previous run (`2026-12-27_20-28-44`): 1</summary>
+<details><summary>Differences from the previous run (`2026-12-27_22-53-55`): 12</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_deep | — | 20.0 |
+| stairs_deep | 20.0 | — |
+| ACTION_DELAY_MS | 25 | 35 |
+| PUSH_EVERY | — | 4,8 |
+| PUSH_XY | — | 0.2 |
+| REWARD_FLOOR | — | -30 |
+| PUSH_FREE_LAND | — | 0 |
+| PUSH_FREE_TERMS | — | stairs_trunk,stairs_roll,stairs_hike,stairs_stillslip,stairs_stance,stairs_overspeed,stairs_soleflat,stairs_pdrift,roll_rate |
+| TD_PUSH_FREE | — | 1.5 |
+| WSCHED | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000 | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000;push_robot:79011:2000 |
+| agent.max_iterations | 6001 | 4001 |
+| events.push_robot.velocity_range.x | [-0.1, 0.1] | [-0.2, 0.2] |
+| events.push_robot.velocity_range.y | [-0.1, 0.1] | [-0.2, 0.2] |
 
 </details>
 
@@ -68,7 +77,6 @@ Builds on recipe `vs0f`.
 | 50 | reaching the end of the stairs (paid once) | `stairs_arrival` | fixed |
 | 24 | on flat ground, following the commanded velocity | `stairs_otrack` | fixed |
 | 20 | taking enough time between two steps | `stairs_cadence` | fixed |
-| 20 | first foot placed deep on a higher step (paid once per step) | `stairs_deep` | fixed |
 | 10 | stopping cleanly when the command is zero | `stairs_stop` | fixed |
 | 10 | putting a foot on a new step | `stairs_tread` | fixed |
 | 10 | when stopped, going back to the rest posture | `stairs_stoppose` | fixed |
@@ -134,7 +142,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - **Step depth**: 27, 30, 33, 36 cm.
 - **Start**: 0.3 - 2.0 m from the stairs, turned by up to ±30°.
 - **Terrain**: 50 % stairs, the rest is flat.
-- **Weights that increase gradually**: `stairs_impact` 0 to 100 % from iteration 47006 to 49006; `leg_vibration` 0 to 100 % from iteration 47006 to 49006; `torso_vibration` 0 to 100 % from iteration 47006 to 49006; `roll_rate` 0 to 100 % from iteration 47006 to 49006; `stairs_retr` 0 to 100 % from iteration 47006 to 49006.
+- **Weights that increase gradually**: `stairs_impact` 0 to 100 % from iteration 47006 to 49006; `leg_vibration` 0 to 100 % from iteration 47006 to 49006; `torso_vibration` 0 to 100 % from iteration 47006 to 49006; `roll_rate` 0 to 100 % from iteration 47006 to 49006; `stairs_retr` 0 to 100 % from iteration 47006 to 49006; `push_robot` 0 to 100 % from iteration 79011 to 81011.
 
 ## Commands
 
@@ -145,7 +153,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - sensor noise, sensor bias, motor gains, ground friction, center of mass, pushes
 - push strength (1 = normal): 0.2
 - command delay, at least (ms): 5
-- command delay, up to (ms): 25
+- command delay, up to (ms): 35
 - mass added to the chest (kg): 3 to 6
 - friction: 0.3 to 1.2
 - hip roll stiffness (N·m/rad): 5800 to 8500
@@ -161,7 +169,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 | Randomize body mass. | startup | `chest_mass` | operation add, ranges [3.0, 6.0] |
 | Draw the estimator offsets held for the episode. | reset | `obs_bias` | lin 0.1, grav 0.03 |
 | Randomize PD stiffness and damping gains. | reset | `pd_gains` | kp_range [0.8, 1.2], kd_range [0.8, 1.2] |
-| Push an entity by overwriting its root velocity with a sampled offset. | interval | `push_robot` | velocity_range.x [-0.1, 0.1], velocity_range.y [-0.1, 0.1], velocity_range.z [-0.04, 0.04], velocity_range.roll [-0.104, 0.104], velocity_range.pitch [-0.104, 0.104], velocity_range.yaw [-0.156, 0.156] |
+| push robot | interval | `push_robot` | velocity_range.x [-0.2, 0.2], velocity_range.y [-0.2, 0.2], velocity_range.z [-0.04, 0.04], velocity_range.roll [-0.104, 0.104], velocity_range.pitch [-0.104, 0.104], velocity_range.yaw [-0.156, 0.156] |
 
 ## An episode ends on
 
@@ -173,13 +181,14 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 <details><summary>All settings</summary>
 
 Learning: gamma 0.99, lambda 0.95, entropy 0.0, seed 7, 10 s episodes.
+- running reward never below -30 per second, the fall cost apart
 
 ```
 MJLAB_MOTION_FILE=docs/bwc_motion_v3.npz
 MJLAB_RESUME_LR=1e-4
 RHPS1_ABLATION=p0+hist5+mirror+masscom+prox+instr+swt+fclr+comshift+clock+steplen+swingbonus+descent
 RHPS1_ACTION_DELAY_MIN_MS=5
-RHPS1_ACTION_DELAY_MS=25
+RHPS1_ACTION_DELAY_MS=35
 RHPS1_ACTION_RATE_W=-0.00625
 RHPS1_ACTION_SCALE_MULT=10
 RHPS1_ANKLE_VIB_W=-4
@@ -219,7 +228,10 @@ RHPS1_NOSLIP_W=3
 RHPS1_PHYS_DT=0.005
 RHPS1_POSTURE_K=1000
 RHPS1_POSTURE_K_HI=0
+RHPS1_PUSH_EVERY=4,8
 RHPS1_PUSH_SCALE=0.2
+RHPS1_PUSH_XY=0.2
+RHPS1_REWARD_FLOOR=-30
 RHPS1_ROBUST=obs,bias,gains,friction,com,push
 RHPS1_ROLL_RATE_W=-120
 RHPS1_SCAN_ENC=128,32
@@ -295,6 +307,8 @@ RHPS1_STAIRS_PDRIFT_FREE_H=1.5
 RHPS1_STAIRS_PDRIFT_REF=stance
 RHPS1_STAIRS_PDRIFT_STAIRS=0
 RHPS1_STAIRS_PDRIFT_STD=0.05
+RHPS1_STAIRS_PUSH_FREE_LAND=0
+RHPS1_STAIRS_PUSH_FREE_TERMS=stairs_trunk,stairs_roll,stairs_hike,stairs_stillslip,stairs_stance,stairs_overspeed,stairs_soleflat,stairs_pdrift,roll_rate
 RHPS1_STAIRS_REPLAY_P=0.2
 RHPS1_STAIRS_RL=1
 RHPS1_STAIRS_ROWS=20
@@ -323,6 +337,7 @@ RHPS1_STAIRS_STOP_DS=1
 RHPS1_STAIRS_STRIDE_MIN=0.05
 RHPS1_STAIRS_SWINGK_PROG=0.1
 RHPS1_STAIRS_SWING_MAX=1.2
+RHPS1_STAIRS_TD_PUSH_FREE=1.5
 RHPS1_STAIRS_TD_VMAX=0.13
 RHPS1_STAIRS_TREADS=0.27,0.30,0.33,0.36
 RHPS1_STAIRS_TRQ_FRAC=0.9
@@ -335,7 +350,7 @@ RHPS1_STAIRS_UP_LOAD=0.15
 RHPS1_STAIRS_VCAP=0.12
 RHPS1_STAIRS_VEL_TAU=1.0
 RHPS1_STAIRS_VMAX=0.15
-RHPS1_STAIRS_WSCHED=stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000
+RHPS1_STAIRS_WSCHED=stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000;push_robot:79011:2000
 RHPS1_STAIRS_W_AIR=1
 RHPS1_STAIRS_W_ALIVE=2
 RHPS1_STAIRS_W_ARRIVAL=50
@@ -345,7 +360,6 @@ RHPS1_STAIRS_W_BWC_SWING=-20
 RHPS1_STAIRS_W_CAD=20
 RHPS1_STAIRS_W_CLEAR=6
 RHPS1_STAIRS_W_CP=0
-RHPS1_STAIRS_W_DEEP=20
 RHPS1_STAIRS_W_DS=0
 RHPS1_STAIRS_W_FALL=-200
 RHPS1_STAIRS_W_FCLEAR=-10
@@ -473,7 +487,7 @@ agent.critic.rnn_hidden_dim: 256
 agent.critic.rnn_num_layers: 1
 agent.experiment_name: rhps1_tracking
 agent.logger: wandb
-agent.max_iterations: 6001
+agent.max_iterations: 4001
 agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
@@ -525,8 +539,8 @@ events.pd_gains.kd_range: [0.8, 1.2]
 events.pd_gains.kp_range: [0.8, 1.2]
 events.push_robot.velocity_range.pitch: [-0.104, 0.104]
 events.push_robot.velocity_range.roll: [-0.104, 0.104]
-events.push_robot.velocity_range.x: [-0.1, 0.1]
-events.push_robot.velocity_range.y: [-0.1, 0.1]
+events.push_robot.velocity_range.x: [-0.2, 0.2]
+events.push_robot.velocity_range.y: [-0.2, 0.2]
 events.push_robot.velocity_range.yaw: [-0.156, 0.156]
 events.push_robot.velocity_range.z: [-0.04, 0.04]
 rewards.ankle_vibration.hp_hz: 3.0

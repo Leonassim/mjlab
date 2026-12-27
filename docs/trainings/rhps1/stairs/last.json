@@ -80,7 +80,7 @@
   "agent.critic.rnn_num_layers": 1,
   "agent.experiment_name": "rhps1_tracking",
   "agent.logger": "wandb",
-  "agent.max_iterations": 6001,
+  "agent.max_iterations": 4001,
   "agent.num_steps_per_env": 24,
   "agent.obs_groups.actor": [
    "actor"
@@ -223,12 +223,12 @@
    0.104
   ],
   "events.push_robot.velocity_range.x": [
-   -0.1,
-   0.1
+   -0.2,
+   0.2
   ],
   "events.push_robot.velocity_range.y": [
-   -0.1,
-   0.1
+   -0.2,
+   0.2
   ],
   "events.push_robot.velocity_range.yaw": [
    -0.156,
@@ -272,13 +272,13 @@
   "rewards.wrist_thigh_proximity.min_dist": 0.05,
   "rewards.wrist_thigh_proximity.sensor_name": "wrist_thigh_proximity"
  },
- "run": "2026-12-27_22-53-55",
+ "run": "2026-12-28_00-28-13",
  "settings": {
   "MJLAB_MOTION_FILE": "docs/bwc_motion_v3.npz",
   "MJLAB_RESUME_LR": "1e-4",
   "RHPS1_ABLATION": "p0+hist5+mirror+masscom+prox+instr+swt+fclr+comshift+clock+steplen+swingbonus+descent",
   "RHPS1_ACTION_DELAY_MIN_MS": "5",
-  "RHPS1_ACTION_DELAY_MS": "25",
+  "RHPS1_ACTION_DELAY_MS": "35",
   "RHPS1_ACTION_RATE_W": "-0.00625",
   "RHPS1_ACTION_SCALE_MULT": "10",
   "RHPS1_ANKLE_VIB_W": "-4",
@@ -318,7 +318,10 @@
   "RHPS1_PHYS_DT": "0.005",
   "RHPS1_POSTURE_K": "1000",
   "RHPS1_POSTURE_K_HI": "0",
+  "RHPS1_PUSH_EVERY": "4,8",
   "RHPS1_PUSH_SCALE": "0.2",
+  "RHPS1_PUSH_XY": "0.2",
+  "RHPS1_REWARD_FLOOR": "-30",
   "RHPS1_ROBUST": "obs,bias,gains,friction,com,push",
   "RHPS1_ROLL_RATE_W": "-120",
   "RHPS1_SCAN_ENC": "128,32",
@@ -394,6 +397,8 @@
   "RHPS1_STAIRS_PDRIFT_REF": "stance",
   "RHPS1_STAIRS_PDRIFT_STAIRS": "0",
   "RHPS1_STAIRS_PDRIFT_STD": "0.05",
+  "RHPS1_STAIRS_PUSH_FREE_LAND": "0",
+  "RHPS1_STAIRS_PUSH_FREE_TERMS": "stairs_trunk,stairs_roll,stairs_hike,stairs_stillslip,stairs_stance,stairs_overspeed,stairs_soleflat,stairs_pdrift,roll_rate",
   "RHPS1_STAIRS_REPLAY_P": "0.2",
   "RHPS1_STAIRS_RL": "1",
   "RHPS1_STAIRS_ROWS": "20",
@@ -422,6 +427,7 @@
   "RHPS1_STAIRS_STRIDE_MIN": "0.05",
   "RHPS1_STAIRS_SWINGK_PROG": "0.1",
   "RHPS1_STAIRS_SWING_MAX": "1.2",
+  "RHPS1_STAIRS_TD_PUSH_FREE": "1.5",
   "RHPS1_STAIRS_TD_VMAX": "0.13",
   "RHPS1_STAIRS_TREADS": "0.27,0.30,0.33,0.36",
   "RHPS1_STAIRS_TRQ_FRAC": "0.9",
@@ -434,7 +440,7 @@
   "RHPS1_STAIRS_VCAP": "0.12",
   "RHPS1_STAIRS_VEL_TAU": "1.0",
   "RHPS1_STAIRS_VMAX": "0.15",
-  "RHPS1_STAIRS_WSCHED": "stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000",
+  "RHPS1_STAIRS_WSCHED": "stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000;push_robot:79011:2000",
   "RHPS1_STAIRS_W_AIR": "1",
   "RHPS1_STAIRS_W_ALIVE": "2",
   "RHPS1_STAIRS_W_ARRIVAL": "50",
@@ -444,7 +450,6 @@
   "RHPS1_STAIRS_W_CAD": "20",
   "RHPS1_STAIRS_W_CLEAR": "6",
   "RHPS1_STAIRS_W_CP": "0",
-  "RHPS1_STAIRS_W_DEEP": "20",
   "RHPS1_STAIRS_W_DS": "0",
   "RHPS1_STAIRS_W_FALL": "-200",
   "RHPS1_STAIRS_W_FCLEAR": "-10",
@@ -523,7 +528,6 @@
   "stairs_bwc_swing_foot": -20.0,
   "stairs_cadence": 20.0,
   "stairs_capture_point": 0.0,
-  "stairs_deep": 20.0,
   "stairs_fall_cost": -200.0,
   "stairs_fclear": -10.0,
   "stairs_foot_tip": -1.0,
