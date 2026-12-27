@@ -2159,8 +2159,8 @@ EDGE_M = float(_env("EDGE_M", "0.04"))
 EDGE_UP = _env("EDGE_UP", "0") == "1"
 
 
-def _edge_cells(env):
-  """True heights around each sole, seen from the foot: cells within EDGE_M of its outline fore and aft [B,2,C], and the sole's height."""
+def _edge_cells(env, m=EDGE_M):
+  """True heights around each sole, seen from the foot: cells within m of its outline fore and aft [B,2,C], and the sole's height."""
   st, robot = env._stairs, env.scene["robot"]
   fp, q = robot.data.body_link_pos_w[:, st.foot_ids], robot.data.body_link_quat_w[:, st.foot_ids]
   scan = env.scene["stairs_scan"].data.hit_pos_w
@@ -2168,7 +2168,7 @@ def _edge_cells(env):
   c, sn = torch.cos(yaw)[..., None], torch.sin(yaw)[..., None]
   rx, ry = scan[:, None, :, 0] - fp[..., None, 0], scan[:, None, :, 1] - fp[..., None, 1]
   lx, ly = c * rx + sn * ry, -sn * rx + c * ry
-  win = (lx > _SOLE_PTS[0][0] - EDGE_M) & (lx < _SOLE_PTS[1][0] + EDGE_M) & (ly.abs() < 0.07)
+  win = (lx > _SOLE_PTS[0][0] - m) & (lx < _SOLE_PTS[1][0] + m) & (ly.abs() < 0.07)
   return win, scan[:, None, :, 2].expand_as(lx), fp[..., 2] - 0.10
 
 
@@ -2178,6 +2178,24 @@ def stairs_edge_stance(env) -> torch.Tensor:
   bad = win & ((z - sole[..., None]).abs() > 0.015)
   loaded = (env._stairs.load > 0.1 * BW).float()
   return _stairs_only((bad.sum(-1) / win.sum(-1).clamp(min=1) * loaded).sum(-1) * ~env._stairs.gable, env)
+
+
+def stairs_deep(env) -> torch.Tensor:
+  """W_DEEP (> 0), paid once per level: first landing on ground higher than any this episode, 1 with at most 4 cm of sole over the lower side, 0 from 16 cm. Off on ramps.
+  mc_mujoco, 6.5 cm block, right map, 369 runs of all policies: 7 % of falls when the heel sticks out by at most 8 cm at that landing, 50 % beyond."""
+  st = env._stairs
+  win, z, _ = _edge_cells(env, 0.0)
+  top = torch.where(win, z, torch.full_like(z, -1e3)).max(-1).values  # [B, 2]
+  fresh = env.episode_length_buf <= 1
+  low = torch.where((top > -100).all(-1), top.min(-1).values, top.max(-1).values)
+  st.gmax = torch.where(fresh, low, st.gmax) if hasattr(st, "gmax") else low
+  rise = top - st.gmax[:, None]
+  new = st.land & (rise > 0.004) & (rise < 0.3) & ~fresh[:, None]
+  out = 0.235 * (win & (z < (top - 0.5 * rise)[..., None])).sum(-1) / win.sum(-1).clamp(min=1)
+  out = torch.where(st.pyr[:, None], sole_overhang(env), out)  # exact on the pyramids; the scan has 5 cm cells
+  r = (((0.16 - out) / 0.12).clamp(0.0, 1.0) * new).max(-1).values
+  st.gmax = torch.where(st.land, top, torch.full_like(top, -1e3)).max(-1).values.maximum(st.gmax)
+  return _stairs_only(r * ~st.gable, env) / env.step_dt
 
 
 def stairs_edge_swing(env) -> torch.Tensor:
@@ -2954,7 +2972,7 @@ def apply(cfg, play: bool = False) -> None:
                  ("SAMETREAD", stairs_same_tread), ("HEADERR", stairs_heading_err), ("ROLL", stairs_roll),
                  ("STOPPOSE", stairs_stop_pose), ("STILLSLIP", stairs_still_slip), ("OTRACK", stairs_otrack), ("HIKE", stairs_hike),
                  ("STEP", stairs_step), ("INPL", stairs_inplace), ("OPROG", stairs_oprog), ("SWINGH", stairs_swing_h),
-                 ("VRATE", stairs_vrate), ("EDGEST", stairs_edge_stance), ("EDGESW", stairs_edge_swing), ("SWINGK", stairs_swing_knee), ("PDRIFT", stairs_posture_drift),
+                 ("VRATE", stairs_vrate), ("EDGEST", stairs_edge_stance), ("EDGESW", stairs_edge_swing), ("DEEP", stairs_deep), ("SWINGK", stairs_swing_knee), ("PDRIFT", stairs_posture_drift),
                  ("SOLEYAW", stairs_sole_yaw), ("HEADHOLD", stairs_headhold), ("SOLEFLAT", stairs_sole_flat), ("SKIM", stairs_skim),
                  ("RETR", stairs_retract), ("EVENFEET", stairs_even_feet)):
       if w(k, "0") != 0:

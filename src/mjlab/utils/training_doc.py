@@ -94,6 +94,7 @@ MEANING = {
   "stairs_swing_clearance": "lifting the foot high enough above the step",
   "stairs_foothold": "foot placed with more than half of the sole over the void",
   "stairs_overhang": "sole sticking out over the edge of the step",
+  "stairs_deep": "first foot placed deep on a higher step (paid once per step)",
 }
 TERMINATIONS = {
   "time_out": "normal end of the episode",
