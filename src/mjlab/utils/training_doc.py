@@ -424,6 +424,7 @@ def render(
     ("SERIES_K_CROTCH_R", "hip roll stiffness (N·m/rad)"),
     ("STAIRS_SCAN_FIELD", "height map error (m)"),
     ("STAIRS_SCAN_NOISE", "height map noise (m)"),
+    ("STAIRS_SCAN_JIT", "height map moving with time: slow (m), fast (m), tilt (deg), delay (steps)"),
     ("STAIRS_WRONG_P", "share of the episodes whose height map turns wrong"),
     ("STAIRS_EDGES", "height map reduced to two straight edges at most, counted from the support foot"),
     ("POSTURE_K", "posture task stiffness"),

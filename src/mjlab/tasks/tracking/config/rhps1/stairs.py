@@ -2597,6 +2597,30 @@ SCAN_UNC_RAMP = int(_env("SCAN_UNC_RAMP", "0"))
 SCAN_FIELD = float(_env("SCAN_FIELD", "0"))
 SCAN_FIELD_L = float(_env("SCAN_FIELD_L", "0.25"))
 _FIELD_M = 16
+# SCAN_JIT="slow,fast,tilt,lag": height of the whole map that moves with time, as on the robot where the pelvis height comes from the legs: slow and fast random errors (m, time constants 1.5 and 0.1 s),
+# tilt (deg, 0.3 s), pelvis height read up to lag steps late; each episode draws its own share of them. Off everywhere: on vs0f 3 mm of the whole map change the actions by 0.1 % (2026-12-28).
+SCAN_JIT = tuple(float(x) for x in _env("SCAN_JIT", "0,0,0,0").split(","))
+
+
+def _scan_jitter(env, st, h, z):
+  n, dev, dt = h.shape[0], h.device, env.step_dt
+  k = int(SCAN_JIT[3]) + 1
+  j = st.get("jit")
+  if j is None:
+    j = st["jit"] = {"x": torch.zeros(n, 4, device=dev), "a": torch.rand(n, 4, device=dev), "d": torch.randint(0, k, (n,), device=dev), "z": z[:, None].repeat(1, k)}
+  new = env.episode_length_buf == 0
+  if new.any():
+    m = int(new.sum())
+    j["x"][new], j["a"][new], j["d"][new], j["z"][new] = 0.0, torch.rand(m, 4, device=dev), torch.randint(0, k, (m,), device=dev), z[new][:, None].expand(-1, k)
+  tau = torch.tensor([1.5, 0.1, 0.3, 0.3], device=dev)
+  g = torch.exp(-dt / tau)
+  j["x"] = g * j["x"] + torch.sqrt(1 - g * g) * torch.randn(n, 4, device=dev)
+  j["z"] = torch.cat((z[:, None], j["z"][:, :-1]), 1)
+  t = math.radians(SCAN_JIT[2])
+  e = j["x"] * j["a"] * torch.tensor([SCAN_JIT[0], SCAN_JIT[1], t, t], device=dev)
+  xy = st["xy"].view(-1, 2)
+  late = j["z"].gather(1, j["d"][:, None]) - z[:, None]
+  return h + e[:, :1] + e[:, 1:2] + e[:, 2:3] * (xy[None, :, 0] + SCAN_FWD) + e[:, 3:4] * xy[None, :, 1] + late
 
 
 def uncertain_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
@@ -2638,6 +2662,8 @@ def uncertain_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
     xy = env.scene[sensor_name].data.hit_pos_w[..., :2]  # (n, rays, 2) world
     ph = torch.einsum("nrd,nmd->nrm", xy, st["fk"]) + st["fp"][:, None]
     out = out - st["fa"][:, None] * math.sqrt(2.0 / _FIELD_M) * torch.cos(ph).sum(-1)
+  if any(SCAN_JIT):
+    out = _scan_jitter(env, st, out, env.scene[sensor_name].data.frame_pos_w[:, 0, 2])
   return out
 
 
@@ -2693,7 +2719,7 @@ def _feet_check(env, st: dict, h: torch.Tensor, out: torch.Tensor, xy: torch.Ten
 
 
 def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
-  f = uncertain_scan if SCAN_DX or SCAN_DYAW or SCAN_DZ or SCAN_FIELD else envs_mdp.height_scan
+  f = uncertain_scan if SCAN_DX or SCAN_DYAW or SCAN_DZ or SCAN_FIELD or any(SCAN_JIT) else envs_mdp.height_scan
   h = f(env, sensor_name, offset)
   n, dev = h.shape[0], h.device
   data = env.scene[sensor_name].data
@@ -3024,7 +3050,7 @@ def apply(cfg, play: bool = False) -> None:
               clip=(-1.0, 1.0))
   cfg.observations["actor"].terms["height_scan"] = ObservationTermCfg(
     **scan, noise=None if play or SCAN_NOISE == 0 else Unoise(n_min=-SCAN_NOISE, n_max=SCAN_NOISE))
-  if not play and (SCAN_DX or SCAN_DYAW or SCAN_DZ or SCAN_FIELD):
+  if not play and (SCAN_DX or SCAN_DYAW or SCAN_DZ or SCAN_FIELD or any(SCAN_JIT)):
     cfg.observations["actor"].terms["height_scan"].func = uncertain_scan
   if not play and WRONG_P > 0:
     cfg.observations["actor"].terms["height_scan"].func = wrong_scan
