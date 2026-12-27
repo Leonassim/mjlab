@@ -1,0 +1,1 @@
+Mean of vt7 (run 2026-12-28_03-55-02, from 2026-12-27_14-23-52 84000, vt6g with the toe height over the edges and more low steps) 85500, 85750 and 86000 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
