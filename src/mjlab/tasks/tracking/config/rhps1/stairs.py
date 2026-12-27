@@ -2213,8 +2213,63 @@ def stairs_deep(env) -> torch.Tensor:
   out = 0.235 * (win & (z < (top - 0.5 * rise)[..., None])).sum(-1) / win.sum(-1).clamp(min=1)
   out = torch.where(st.pyr[:, None], sole_overhang(env), out)  # exact on the pyramids; the scan has 5 cm cells
   r = (((DEEP_OUT[1] - out) / (DEEP_OUT[1] - DEEP_OUT[0])).clamp(0.0, 1.0) * new).max(-1).values
+  up = new.any(-1)
   st.gmax = torch.where(st.land, top, torch.full_like(top, -1e3)).max(-1).values.maximum(st.gmax)
+  if DEEP_COMMIT > 0:
+    d = _capture_ahead(env).flip(1)  # of the foot that carried until now
+    hold = (1.0 - d / DEEP_COMMIT).clamp(0.0, 1.0)
+    # The way down pays too, once per level left: the whole sole on lower ground (top is then the lower level).
+    gmin = torch.where(fresh, top.max(-1).values, st.gmin) if hasattr(st, "gmin") else top.max(-1).values
+    down = st.land & (top < gmin[:, None] - 0.01) & (top > -100) & ~fresh[:, None]
+    rise_top = torch.where(new, top, torch.full_like(top, -1e3)).max(-1).values
+    st.gmin = torch.where(up, rise_top, torch.where(down, top, gmin[:, None].expand_as(top)).min(-1).values)
+    r = torch.where(up, (r[:, None] * hold * new).max(-1).values, (hold * down).max(-1).values)
   return _stairs_only(r * ~st.gable, env) / env.step_dt
+
+
+# The bench (2026-12-28, vt7's 90000): at the landing the capture point is 3 to 6 cm past the toe of the carrying foot on the flat, 11 cm on the way up a 6.5 cm block and 16 cm on the way down.
+# The robot is committed before the ground confirms the map: a block missing, unseen or 2 cm off makes it fall.
+DEEP_COMMIT = float(_env("DEEP_COMMIT", "0"))  # m, > 0: stairs_deep times 1 with the capture point behind that toe, 0 this far past it, and also paid on the way down
+COMMIT_CAP = float(_env("COMMIT_CAP", "0.15"))  # m, stairs_commit saturates
+
+
+def _capture_ahead(env) -> torch.Tensor:
+  """(n, 2) m of the capture point past the toe of each foot, along the heading of the pelvis."""
+  st, rob = env._stairs, env.scene["robot"].data
+  q, p, com = rob.body_link_quat_w[:, st.foot_ids], rob.body_link_pos_w[:, st.foot_ids], _com(env)
+  toe = p + _rotate(q, torch.tensor(_SOLE_PTS[1], device=p.device).expand_as(p))
+  h = (com[:, None, 2] - toe[..., 2]).clamp(min=0.3)
+  cp = com[:, None, :2] + st.com_vel[:, None, :2] / torch.sqrt(9.81 / h)[..., None]
+  b = rob.root_link_quat_w
+  yaw = torch.atan2(2 * (b[:, 0] * b[:, 3] + b[:, 1] * b[:, 2]), 1 - 2 * (b[:, 2] ** 2 + b[:, 3] ** 2))
+  return ((cp - toe[..., :2]) * torch.stack((torch.cos(yaw), torch.sin(yaw)), -1)[:, None]).sum(-1)
+
+
+def _edge_near(env) -> torch.Tensor:
+  """An edge under or just in front of the robot, real or drawn by a ghost."""
+  rob = env.scene["robot"].data
+  p, b, scan = rob.root_link_pos_w, rob.root_link_quat_w, env.scene["stairs_scan"].data.hit_pos_w
+  yaw = torch.atan2(2 * (b[:, 0] * b[:, 3] + b[:, 1] * b[:, 2]), 1 - 2 * (b[:, 2] ** 2 + b[:, 3] ** 2))
+  c, s = torch.cos(yaw)[:, None], torch.sin(yaw)[:, None]
+  r = scan[..., :2] - p[:, None, :2]
+  x, y = c * r[..., 0] + s * r[..., 1], c * r[..., 1] - s * r[..., 0]
+  win = (x > -0.15) & (x < 0.45) & (y.abs() < 0.25)
+  z = scan[..., 2]
+  near = torch.where(win, z, torch.full_like(z, -1e3)).max(-1).values - torch.where(win, z, torch.full_like(z, 1e3)).min(-1).values > 0.015
+  w = getattr(env, "_scan_wrong", None)
+  if w is not None:
+    g = w["box"][:, :2] - p[:, :2]
+    near = near | ((w["kind"] == 4) & w["on"] & (g.norm(dim=-1) < w["box"][:, 3] + 0.45))
+  return near
+
+
+def stairs_commit(env) -> torch.Tensor:
+  """W_COMMIT (< 0): on one foot near an edge, capture point past the toe of that foot, per 5 cm. The robot can still stop there if the ground is not where the map says."""
+  st = env._stairs
+  up = st.load <= 10.0
+  one = up.sum(-1) == 1
+  d = torch.where(up, torch.zeros_like(st.load), _capture_ahead(env)).sum(-1).clamp(0.0, COMMIT_CAP) / 0.05
+  return _stairs_only(d * one * _edge_near(env) * (env.episode_length_buf >= st.cmd_on) * ~st.gable, env)
 
 
 def stairs_edge_swing(env) -> torch.Tensor:
@@ -3018,7 +3073,7 @@ def apply(cfg, play: bool = False) -> None:
                  ("SAMETREAD", stairs_same_tread), ("HEADERR", stairs_heading_err), ("ROLL", stairs_roll),
                  ("STOPPOSE", stairs_stop_pose), ("STILLSLIP", stairs_still_slip), ("OTRACK", stairs_otrack), ("HIKE", stairs_hike),
                  ("STEP", stairs_step), ("INPL", stairs_inplace), ("OPROG", stairs_oprog), ("SWINGH", stairs_swing_h),
-                 ("VRATE", stairs_vrate), ("EDGEST", stairs_edge_stance), ("EDGESW", stairs_edge_swing), ("DEEP", stairs_deep), ("SWINGK", stairs_swing_knee), ("PDRIFT", stairs_posture_drift),
+                 ("VRATE", stairs_vrate), ("EDGEST", stairs_edge_stance), ("EDGESW", stairs_edge_swing), ("DEEP", stairs_deep), ("COMMIT", stairs_commit), ("SWINGK", stairs_swing_knee), ("PDRIFT", stairs_posture_drift),
                  ("SOLEYAW", stairs_sole_yaw), ("HEADHOLD", stairs_headhold), ("SOLEFLAT", stairs_sole_flat), ("SKIM", stairs_skim),
                  ("RETR", stairs_retract), ("EVENFEET", stairs_even_feet)):
       if w(k, "0") != 0:
