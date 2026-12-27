@@ -1,6 +1,6 @@
 # rhps1/stairs: 2026-12-27_16-58-55
 
-**Status: running, iteration 19000, launched 2026-12-27 16:58**
+**Status: running, iteration 20000, launched 2026-12-27 16:58**
 
 - Starts from: `vw1_start/model_18000.pt`
 - Iterations: 18000 → 28001, 4096 robots in parallel
@@ -11,6 +11,7 @@
 | Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
 |---:|---:|---:|---:|---:|---:|---:|
 | 19000 | 0.5 | 0.9 | 84 % | 81 % | 9 % | 419.3 |
+| 20000 | 0.6 | 1.3 | 87 % | 80 % | 8 % | 346.6 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
