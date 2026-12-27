@@ -1,0 +1,1 @@
+Mean of vs0g (run 2026-12-27_22-53-55, from 2026-12-27_20-28-44 83000, vs0f plus a reward for the first foot placed deep on a higher step) 84500, 84750 and 85000 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
