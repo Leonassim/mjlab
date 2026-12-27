@@ -257,6 +257,8 @@ _RL_KEEP = ("action_rate_l2", "joint_limit", "self_collisions", "slip_speed", "a
 # BWC landing limits (rl3 landed 3x harder than slot 20). A landing needs LAND_AIR s airborne first:
 # under exploration noise the copy's caps counted every contact chatter and rl4 fell on purpose.
 TD_VMAX = float(_env("TD_VMAX", "0.21"))  # m/s, the BWC's fastest landing
+PUSH_START_P = float(_env("PUSH_START_P", "0"))  # share of the starts from rest that begin with a push along the command (_State._push_start)
+PUSH_START_LAG = tuple(float(x) for x in _env("PUSH_START_LAG", "0.04,0.12").split(","))  # s from that push to the command, unfiltered
 TD_PUSH_FREE = float(_env("TD_PUSH_FREE", "0"))  # s without landing costs after a push_robot event
 PUSH_FREE_MAP = _env("PUSH_FREE_MAP", "0") == "1"  # the same time after a landing that contradicts the map (WRONG_CHECK): the robot must catch itself there too
 PUSH_FREE_TERMS = [x for x in _env("PUSH_FREE_TERMS", "").split(",") if x]  # rewards that are off too during that time
@@ -503,6 +505,7 @@ class _State:
     self.seg_cmd = torch.zeros(n, OSEQ_N[1] + 1, 3, device=dev)  # signs (vx, vy, yaw); the last slot stays zero
     self.seg_end = torch.full((n, OSEQ_N[1] + 1), 10**9, dtype=torch.long, device=dev)  # steps after cmd_on
     self.ocmd = torch.zeros(n, 3, device=dev)  # current sequence command (signs)
+    self.catch_at = torch.full((n,), -1, dtype=torch.long, device=dev)  # PUSH_START_P: episode step the command comes on after the push
     self.ov = torch.zeros(n, 3, device=dev)  # smoothed body-frame (vx, vy, wz)
     # W_OPROG: per-segment ratchet on the displacement along the commanded direction (+ OSEQ_R x yaw turned)
     self.oseg = torch.full((n,), -1, dtype=torch.long, device=dev)
@@ -748,6 +751,32 @@ class _State:
       if len(e):
         gp[e[:, None], self.sole[f][None], 2] = self.sole_z[f][None] + dz[e, f][:, None]
 
+  def _push_start(self, env, go) -> None:
+    """A robot at rest whose command comes on is, PUSH_START_P of the time, pushed along that command (+-30 deg, up to the current range of
+    push_robot); the command follows PUSH_START_LAG later without its filter. On the robot the controller gives the command when it feels the push."""
+    ep = env.episode_length_buf
+    self.catch_at = torch.where(ep <= 1, torch.full_like(self.catch_at, -1), self.catch_at)
+    d = _walk_dir(self)
+    now = ep == self.catch_at
+    if now.any() and hasattr(env, "_cmd_filt"):
+      env._cmd_filt[now] = d[now].to(env._cmd_filt.dtype)
+    ids = (go & (self.t_go < 1.5 * env.step_dt) & self.is_stairs & (ep >= self.hold_end) & (d[:, :2] != 0).any(-1)
+           & (torch.rand(len(ep), device=ep.device) < PUSH_START_P)).nonzero().flatten()
+    if len(ids) == 0 or not any("push_robot" in v for v in env.event_manager.active_terms.values()):
+      return
+    robot = env.scene["robot"]
+    q = robot.data.root_link_quat_w[ids]
+    yaw = torch.atan2(2 * (q[:, 0] * q[:, 3] + q[:, 1] * q[:, 2]), 1 - 2 * (q[:, 2] ** 2 + q[:, 3] ** 2))
+    a = yaw + torch.atan2(d[ids, 1], d[ids, 0]) + (torch.rand(len(ids), device=ep.device) * 2 - 1) * 0.52
+    v = torch.rand(len(ids), device=ep.device) * env.event_manager.get_term_cfg("push_robot").params["velocity_range"]["x"][1]
+    vel = robot.data.root_link_vel_w[ids].clone()
+    vel[:, 0] += v * torch.cos(a)
+    vel[:, 1] += v * torch.sin(a)
+    robot.write_root_link_velocity_to_sim(vel, env_ids=ids)
+    lo, hi = PUSH_START_LAG
+    self.catch_at[ids] = ep[ids] + ((lo + (hi - lo) * torch.rand(len(ids), device=ep.device)) / env.step_dt).round().long()
+    _mark_push(env, ids)
+
   def update(self, env):
     robot = env.scene["robot"]
     p = robot.data.root_link_pos_w[:, :2]
@@ -870,6 +899,8 @@ class _State:
     go = (env.episode_length_buf >= self.cmd_on) & ~self.paused & ~self.arrived & (env.episode_length_buf > 1)
     self.t_go = torch.where(go, self.t_go + env.step_dt, torch.zeros_like(self.t_go))  # since the last standstill, s
     self.t_stop = torch.where(go, torch.zeros_like(self.t_stop), self.t_stop + env.step_dt)  # since the last stop, s
+    if PUSH_START_P > 0:
+      self._push_start(env, go)
     on = (env.episode_length_buf >= self.cmd_on) & ~self.paused
     hit = self.is_stairs & on & (self.sign * (s - self.goal) > 0) & ~self.arrived & ~self.oseq
     if ARRIVE_FEET:
@@ -1103,6 +1134,12 @@ def _floor_step_fields(env, env_ids) -> None:
   """Gives every robot its own geom_pos; _State._floor_step moves the soles."""
 
 
+def _walk_dir(st) -> torch.Tensor:
+  """Commanded direction in the heading frame (vx, vy, yaw signs), whether or not the command is on."""
+  d = torch.stack([(st.omni == 0).float(), (st.omni == 1).float() * st.odir, (st.omni == 2).float() * st.odir], -1)
+  return torch.where(st.oseq[:, None], st.ocmd, d) if OSEQ_P > 0 else d
+
+
 def _command_wrapper(orig):
   def cmd(env, command_name: str):
     u = orig(env, command_name)
@@ -1110,6 +1147,8 @@ def _command_wrapper(orig):
     if st is None:
       return u
     on = ~st.arrived & ~st.paused & (env.episode_length_buf >= st.cmd_on)
+    if PUSH_START_P > 0:
+      on = on & (env.episode_length_buf >= st.catch_at)
     forced = torch.zeros_like(u)
     forced[:, 0] = (on & (st.omni == 0)).to(u.dtype)
     forced[:, 1] = (on & (st.omni == 1)).to(u.dtype) * st.odir
