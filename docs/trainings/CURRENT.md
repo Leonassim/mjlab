@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-27_20-28-44
+# rhps1/stairs: 2026-12-27_22-53-55
 
-**Status: finished at iteration 83000 (launched 2026-12-27 20:28, ended 2026-12-27 22:52)**
+**Status: running, launched 2026-12-27 22:53**
 
-- Starts from: `2026-12-27_04-08-23/model_77000.pt`
-- Iterations: 77000 → 83001, 4096 robots in parallel
-- Code: `ec47fcec`, recipe: `vs0f`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 78000 | 6.1 | 6.7 | 73 % | 64 % | 27 % | 131.2 |
-| 79000 | 6.1 | 6.7 | 70 % | 51 % | 31 % | 128.2 |
-| 80000 | 6.2 | 6.6 | 68 % | 57 % | 29 % | 147.8 |
-| 81000 | 6.2 | 6.7 | 69 % | 53 % | 31 % | 145.1 |
-| 82000 | 6.2 | 6.8 | 68 % | 62 % | 30 % | 165.0 |
-| 83000 | 6.2 | 6.8 | 71 % | 54 % | 29 % | 177.6 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Starts from: `2026-12-27_20-28-44/model_83000.pt`
+- Iterations: 83000 → 89001, 4096 robots in parallel
+- Code: `61d9a6ed`, recipe: `vs0g`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,109 +30,22 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-vs0f: vs0 (slot 2's obstacle policy on the corrected robot, right maps only) in the control mode kept on 2026-12-27, set F of the drive gains + speed of the target sent to the drives. Nothing else changes.
-Why: vs0 (avgvc77000) crosses the 6.5 cm block 8 times of 8 with today's gains, 4 of 8 with set F and 1 fall (mc_mujoco, right map, no landing check): the drives alone cost it the block.
-Two other ways to a vision policy in this mode failed: vt4 readapted with wrong maps in the training (vt6f, vt6g) refuses more and more; the walk that catches itself, taught to climb from 2 mm
-(vw1), never got past 0.7 cm and falls 8 times of 8 on a 3 cm block: the map is wrong by 1.8 cm in training, steps of a few mm are invisible in it and still tip a rigid sole.
-Wrong maps and pushes come back later, one at a time, once it climbs.
-Start: vs0's raw model_77000 and its levels at the end, DS_IT=47006. To show, mc_mujoco under set F, right map: at least 7 of 8 crossed and at most 1 fall; flat walk 0 of 9, landing at most 0.14.
-Builds on recipe `vs0`.
+vs0g: vs0f plus a reward for the first foot placed deep on a higher step (stairs_deep, W_DEEP, paid once per level: 20 with at most 4 cm of heel over the void, 0 from 16 cm).
+Why: vs0f at 79000, mc_mujoco, set F, right map: 4 of 8 crossed and 4 falls, no more refusals. The falls are the runs whose first foot lands with 10 to 20 cm of heel out of the block.
+Over 369 runs of all policies with a right map: 7 % of falls when the heel sticks out by at most 8 cm at that landing, 50 % beyond; under set F, 34 landings of 44 are beyond.
+The costs already there (foothold, overhang) make a bad landing expensive, so stopping before the block avoids them too; this one is only earned by going up.
+Start: vs0f's last raw model and levels, DS_IT=47006. To show, mc_mujoco under set F, right map: at least 7 of 8 crossed, at most 1 fall, first heel at most 8 cm out in most runs.
+Builds on recipe `vs0f`.
 
-<details><summary>Differences from the previous run (`2026-12-27_19-05-21`): 91</summary>
+| Recipe setting | Value |
+|---|---|
+| W_DEEP | 20 |
+
+<details><summary>Differences from the previous run (`2026-12-27_20-28-44`): 1</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_capture_point | -2.0 | 0.0 |
-| stairs_fclear | -40.0 | -10.0 |
-| stairs_inpl | — | -3.0 |
-| stairs_joint_vel | -0.005 | 0.0 |
-| stairs_overhang | — | -4.0 |
-| stairs_retr | — | -3.0 |
-| stairs_skim | -400.0 | — |
-| stairs_static_balance | 1.0 | 0.0 |
-| stairs_swingh | 40.0 | — |
-| stairs_touchdown | -8.0 | -10.0 |
-| stairs_trunk | -1200.0 | -120.0 |
-| stairs_upright | -2.0 | 0.0 |
-| MJLAB_RESUME_LR | 0 | 1e-4 |
-| MJLAB_RESUME_STD | 0 | — |
-| AUTO_STD | 1.0,0.6:0.1:0.4 | — |
-| CRITIC_STATE | 1 | — |
-| DRIVE_SCALE | 0.35,0.8 | 0.6,0.85 |
-| FULL_HISTORY | 10 | — |
-| LEGS_ONLY | 1 | — |
-| LEG_TERRAIN | — | KNEE_P,ANKLE_R |
-| LEG_VIB_RAMP_OFF | 24000 | — |
-| PUSH_EVERY | 4,8 | — |
-| PUSH_XY | 0.5 | — |
-| REWARD_FLOOR | -100 | — |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0.6:1.0 | — |
-| AUTO_DOWN | 0.45 | — |
-| AUTO_IT | 3000 | — |
-| AUTO_P0 | 1.0 | — |
-| AUTO_UP | 0.6 | — |
-| BWC_RAMP | 72000 | 0 |
-| CLEAR_H | 0.08 | — |
-| FRAC | 0 | 0.5 |
-| INIT_LEVEL | 0 | 4 |
-| KNEE_FLEX_DESC | — | 45 |
-| KNEE_FLEX_H_DESC | — | 2.5 |
-| LAND_CAP | 20 | 3 |
-| LAND_RAMP | 144000 | 72000 |
-| LAND_RAMP_OFF | 0 | 72000 |
-| LAND_SHAPE | log | lin |
-| LVL_MAX | 6 | 10 |
-| OBST_COLS | 8 | — |
-| OBST_H | 0.005,0.03 | — |
-| OBST_N0 | 2 | — |
-| OBST_SLOPE | — | 0.5 |
-| OBST_TILT | — | 4 |
-| OBST_TILT_P | — | 0.5 |
-| OSEQ_FWD_STEPS | — | 0 |
-| OSEQ_GRACE | 0.8 | — |
-| OSEQ_V | 0.12,0.12,0.12,0.3 | — |
-| OVERHANG_FREE | — | -0.015 |
-| PDRIFT_FREE_H | — | 1.5 |
-| PDRIFT_STAIRS | — | 0 |
-| PUSH_FREE_LAND | 0 | — |
-| PUSH_FREE_TERMS | stairs_trunk,stairs_roll,stairs_hike,stairs_stillslip,stairs_stance,stairs_overspeed,stairs_skim,stairs_fclear,stairs_vinst,stairs_vz,stairs_soleflat,stairs_pdrift,roll_rate,stairs_bwc_swing_foot | — |
-| PUSH_START_P | 0.5 | — |
-| SAT_RAMP | 72000 | 0 |
-| SAT_T0 | 1.0 | 0 |
-| SCAN_DX | — | 0.01 |
-| SCAN_FIELD | — | 0.018 |
-| SCAN_FIELD_L | — | 0.25 |
-| SCAN_UNC_RAMP | — | 0 |
-| SKIM_STOP | 1 | — |
-| SKIM_T | 2.0 | — |
-| SOLEFLAT_LEAD | — | 1 |
-| SOLEFLAT_LOAD_ST | — | 0.6 |
-| SOLEFLAT_REL | — | 1 |
-| STRIDE_MIN | — | 0.05 |
-| SWINGH_TRK | 1 | — |
-| SWINGK_PROG | — | 0.1 |
-| TD_PUSH_FREE | 1.5 | — |
-| TD_VMAX | 0.06 | 0.13 |
-| TREADS | — | 0.27,0.30,0.33,0.36 |
-| TRUNK_DEAD | 4 | 5 |
-| TRUNK_FWD | — | 15 |
-| TRUNK_FWD_DESC | — | 15 |
-| WRONG_BRIEF | 0 | — |
-| WRONG_P | 1 | — |
-| WRONG_SET | blind | — |
-| WRONG_T | 0 | — |
-| WSCHED |  | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000 |
-| TGT_VIB_RAMP | 0 | 1 |
-| VALUE_CLIP | 0 | — |
-| agent.actor.distribution_cfg.class_name | mjlab.tasks.tracking.config.rhps1.learner:LegsGaussian | GaussianDistribution |
-| agent.algorithm.entropy_coef | 0.002 | 0.0 |
-| agent.algorithm.use_clipped_value_loss | False | True |
-| agent.max_iterations | 3001 | 6001 |
-| commands.motion.stairs_kinds | — | ['up', 'up', 'up', 'up', 'flat', 'obst'] |
-| commands.motion.stairs_treads | — | [0.27, 0.3, 0.33, 0.36, 0.0, 0.0] |
-| events.push_robot.velocity_range.x | [-0.5, 0.5] | [-0.1, 0.1] |
-| events.push_robot.velocity_range.y | [-0.5, 0.5] | [-0.1, 0.1] |
-| rewards.leg_vibration.ramp_off | 24000 | 0 |
+| stairs_deep | — | 20.0 |
 
 </details>
 
@@ -158,6 +58,7 @@ Builds on recipe `vs0`.
 | 50 | reaching the end of the stairs (paid once) | `stairs_arrival` | fixed |
 | 24 | on flat ground, following the commanded velocity | `stairs_otrack` | fixed |
 | 20 | taking enough time between two steps | `stairs_cadence` | fixed |
+| 20 | first foot placed deep on a higher step (paid once per step) | `stairs_deep` | fixed |
 | 10 | stopping cleanly when the command is zero | `stairs_stop` | fixed |
 | 10 | putting a foot on a new step | `stairs_tread` | fixed |
 | 10 | when stopped, going back to the rest posture | `stairs_stoppose` | fixed |
@@ -434,6 +335,7 @@ RHPS1_STAIRS_W_BWC_SWING=-20
 RHPS1_STAIRS_W_CAD=20
 RHPS1_STAIRS_W_CLEAR=6
 RHPS1_STAIRS_W_CP=0
+RHPS1_STAIRS_W_DEEP=20
 RHPS1_STAIRS_W_DS=0
 RHPS1_STAIRS_W_FALL=-200
 RHPS1_STAIRS_W_FCLEAR=-10
