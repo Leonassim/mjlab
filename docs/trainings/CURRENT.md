@@ -1,10 +1,10 @@
 # rhps1/stairs: 2026-12-27_14-23-52
 
-**Status: running, iteration 85000, launched 2026-12-27 14:23**
+**Status: running, iteration 86000, launched 2026-12-27 14:23**
 
 - Starts from: `2026-12-26_12-46-04/model_80000.pt`
 - Iterations: 80000 → 86001, 4096 robots in parallel
-- Code: `590fdcde`, recipe: `vt6g`
+- Code: `179c457e`, recipe: `vt6g`
 
 ## Progress
 
@@ -15,6 +15,7 @@
 | 83000 | 6.3 | 6.6 | 60 % | 45 % | 35 % | 38.2 |
 | 84000 | 6.2 | 6.6 | 66 % | 44 % | 34 % | 47.6 |
 | 85000 | 6.3 | 6.6 | 61 % | 46 % | 34 % | 16.4 |
+| 86000 | 6.3 | 6.6 | 63 % | 52 % | 32 % | 26.9 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
