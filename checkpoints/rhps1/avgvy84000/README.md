@@ -1,0 +1,1 @@
+Mean of vt6g (run 2026-12-27_14-23-52, from 2026-12-26_12-46-04 80000, vt6f with pushes up to 0.15 m/s and the landing costs always on) 83500, 83750 and 84000 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
