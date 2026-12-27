@@ -1,0 +1,1 @@
+Mean of pr1ri (run 2026-12-28_06-29-57, pr1rh with posture terms off during strong held pushes and a cleaner gait, continued from pr1rg 21000) 22500, 22750 and 23000 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
