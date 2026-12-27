@@ -259,6 +259,7 @@ _RL_KEEP = ("action_rate_l2", "joint_limit", "self_collisions", "slip_speed", "a
 TD_VMAX = float(_env("TD_VMAX", "0.21"))  # m/s, the BWC's fastest landing
 PUSH_START_P = float(_env("PUSH_START_P", "0"))  # share of the starts from rest that begin with a push along the command (_State._push_start)
 PUSH_START_LAG = tuple(float(x) for x in _env("PUSH_START_LAG", "0.04,0.12").split(","))  # s from that push to the command, unfiltered
+PUSH_FREE_LAND = _env("PUSH_FREE_LAND", "1") == "1"  # 0: the costs of a hard landing stay on after a push
 TD_PUSH_FREE = float(_env("TD_PUSH_FREE", "0"))  # s without landing costs after a push_robot event
 PUSH_FREE_MAP = _env("PUSH_FREE_MAP", "0") == "1"  # the same time after a landing that contradicts the map (WRONG_CHECK): the robot must catch itself there too
 PUSH_FREE_TERMS = [x for x in _env("PUSH_FREE_TERMS", "").split(",") if x]  # rewards that are off too during that time
@@ -1325,7 +1326,7 @@ def stairs_touchdown(env) -> torch.Tensor:
   """Per landing: squared excess of the foot's landing speed over the BWC's, capped at 1+LAND_CAP x."""
   st = env._stairs
   e = (torch.relu(st.v_land - TD_VMAX) / TD_VMAX).clamp(max=LAND_CAP)
-  return (st.land.float() * _land_cost(e)).sum(-1) / env.step_dt * _land_ramp(env) * _not_pushed(env)
+  return (st.land.float() * _land_cost(e)).sum(-1) / env.step_dt * _land_ramp(env) * (_not_pushed(env) if PUSH_FREE_LAND else 1.0)
 
 
 def _not_pushed(env) -> torch.Tensor | float:
@@ -1362,7 +1363,7 @@ def stairs_impact(env) -> torch.Tensor:
   """Per landing: squared excess of the 60 ms peak foot load over IMP_FMAX, capped at 1+LAND_CAP x."""
   st = env._stairs
   e = (torch.relu(st.f_peak - IMP_FMAX) / IMP_FMAX).clamp(max=LAND_CAP)
-  return (st.f_close.float() * _land_cost(e)).sum(-1) / env.step_dt * _land_ramp(env) * _not_pushed(env)
+  return (st.f_close.float() * _land_cost(e)).sum(-1) / env.step_dt * _land_ramp(env) * (_not_pushed(env) if PUSH_FREE_LAND else 1.0)
 
 
 def _tilt2(q: torch.Tensor) -> torch.Tensor:
