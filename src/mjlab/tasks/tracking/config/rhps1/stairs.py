@@ -2196,8 +2196,11 @@ def stairs_edge_stance(env) -> torch.Tensor:
   return _stairs_only((bad.sum(-1) / win.sum(-1).clamp(min=1) * loaded).sum(-1) * ~env._stairs.gable, env)
 
 
+DEEP_OUT = tuple(float(x) for x in _env("DEEP_OUT", "0.04,0.16").split(","))  # m of sole over the lower side: full pay up to the first, nothing from the second
+
+
 def stairs_deep(env) -> torch.Tensor:
-  """W_DEEP (> 0), paid once per level: first landing on ground higher than any this episode, 1 with at most 4 cm of sole over the lower side, 0 from 16 cm. Off on ramps.
+  """W_DEEP (> 0), paid once per level: first landing on ground higher than any this episode, by the sole over the lower side (DEEP_OUT). Off on ramps.
   mc_mujoco, 6.5 cm block, right map, 369 runs of all policies: 7 % of falls when the heel sticks out by at most 8 cm at that landing, 50 % beyond."""
   st = env._stairs
   win, z, _ = _edge_cells(env, 0.0)
@@ -2209,7 +2212,7 @@ def stairs_deep(env) -> torch.Tensor:
   new = st.land & (rise > 0.004) & (rise < 0.3) & ~fresh[:, None]
   out = 0.235 * (win & (z < (top - 0.5 * rise)[..., None])).sum(-1) / win.sum(-1).clamp(min=1)
   out = torch.where(st.pyr[:, None], sole_overhang(env), out)  # exact on the pyramids; the scan has 5 cm cells
-  r = (((0.16 - out) / 0.12).clamp(0.0, 1.0) * new).max(-1).values
+  r = (((DEEP_OUT[1] - out) / (DEEP_OUT[1] - DEEP_OUT[0])).clamp(0.0, 1.0) * new).max(-1).values
   st.gmax = torch.where(st.land, top, torch.full_like(top, -1e3)).max(-1).values.maximum(st.gmax)
   return _stairs_only(r * ~st.gable, env) / env.step_dt
 
