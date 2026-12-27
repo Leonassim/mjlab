@@ -1336,11 +1336,13 @@ def stairs_touchdown(env) -> torch.Tensor:
 
 
 def _not_pushed(env) -> torch.Tensor | float:
-  """0 for TD_PUSH_FREE s after a push_robot event (marked by _push_marked), so recovery steps may land fast."""
+  """0 for TD_PUSH_FREE s after a push_robot event (marked by _push_marked), so recovery steps may land fast, and during a strong held push (pushes.py)."""
+  hard = getattr(env, "_lean_hard", None)
+  held = 1.0 if hard is None else (~hard).float()
   t = getattr(env, "_td_push_step", None)
   if TD_PUSH_FREE <= 0 or t is None:
-    return 1.0
-  return ((int(env.common_step_counter) - t) * env.step_dt > TD_PUSH_FREE).float()
+    return held
+  return ((int(env.common_step_counter) - t) * env.step_dt > TD_PUSH_FREE).float() * held
 
 
 def _push_marked(push):

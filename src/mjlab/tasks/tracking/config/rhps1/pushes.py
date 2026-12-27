@@ -14,6 +14,7 @@ import os
 import torch
 
 LEAN_N = float(os.environ.get("RHPS1_LEAN_N", "0"))
+LEAN_FREE = float(os.environ.get("RHPS1_LEAN_FREE", "0"))  # N, > 0: the terms of PUSH_FREE_TERMS cost nothing while the push is above this force
 
 
 def lean_force(env, env_ids, newtons: float) -> None:
@@ -34,6 +35,8 @@ def lean_force(env, env_ids, newtons: float) -> None:
   s["f"] = torch.where(fresh[:, None], (u[:, 2] * newtons)[:, None] * torch.stack([torch.cos(a), torch.sin(a)], -1), s["f"])
   shape = torch.minimum(s["t"] / 0.5, (s["dur"] - s["t"]) / 0.3).clamp(0.0, 1.0) * S.auto_share(env, "lean_robot")
   f = torch.cat([s["f"] * shape[:, None], torch.zeros(n, 1, device=dev)], -1)
+  if LEAN_FREE > 0:
+    env._lean_hard = f.norm(dim=-1) > LEAN_FREE
   env.scene["robot"].write_external_wrench_to_sim(f[:, None], s["zero"], body_ids=s["body"])
 
 
