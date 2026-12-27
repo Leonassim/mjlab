@@ -291,7 +291,7 @@ def _curriculum() -> list[str]:
       f"- **Step height**: {cm(0):.1f} to {cm(top):.1f} cm (levels 0 to {top}, "
       f"about {cm(1) - cm(0):.1f} cm per level). Starts between levels 0 and {first}, "
       "or at the previous run's levels on a resume.",
-      "- A robot goes up one level when it reaches the end without falling, and down one "
+      f"- A robot goes up one level when it reaches the end without falling{', ' + n + ' times in a row' if (n := e('PROMOTE_N', '1')) != '1' else ''}, and down one "
       "level when it covers less than half of the way.",
     ]
   treads = ", ".join(

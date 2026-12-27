@@ -171,6 +171,9 @@ EPISODE_S = float(_env("EPISODE_S", "0"))  # stair-env episode length, 0 = the c
 HELD_ARRIVAL = _env("HELD_ARRIVAL", "1") == "1"  # curriculum promotes only arrivals without a fall
 # rl48b/49 sat at the level where half the climbs fall (one held arrival up, one failure down).
 PROMOTE_N = int(_env("PROMOTE_N", "1"))  # consecutive held arrivals at a level before promotion
+# With one arrival up and one fall down every robot settles where it falls half of the time, and going on only pays under ~12 % of falls (frontprice.py): the policy learns to refuse.
+# PROMOTE_N=6 settles at 11 % of failures (0.5 ** (1/6) = 0.89). STOP_DOWN=1: on obstacle fields an episode that ends in front of the obstacle, without arrival nor fall, goes down too.
+STOP_DOWN = _env("STOP_DOWN", "0") == "1"
 # LVL_FREEZE=1: levels never move (loaded from LVL_FILE). For distillation: the student's failures must not pull the
 # level mix away from the teacher's, the teacher labels the hard levels whatever the student does.
 LVL_FREEZE = _env("LVL_FREEZE", "0") == "1"
@@ -2452,6 +2455,8 @@ def stairs_levels(env, env_ids: torch.Tensor) -> dict:
     fell = env.termination_manager.terminated[env_ids]
     up = up | (o & st.arrived[env_ids] & ~fell)
     down = down | (o & fell)
+    if STOP_DOWN:
+      down = down | (o & ~st.arrived[env_ids] & ~st.standing[env_ids])
   if WRONG_CHECK > 0 and "lost" in (getattr(env, "_scan_wrong", None) or {}):
     down = down & ~(env._scan_wrong["lost"][env_ids] & ~env.termination_manager.terminated[env_ids])  # stopped by the footfall check: says nothing on the level
   if env.common_step_counter == 0 or LVL_FREEZE:
