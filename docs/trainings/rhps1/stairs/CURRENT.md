@@ -1,6 +1,6 @@
 # rhps1/stairs: 2026-12-29_00-13-40
 
-**Status: running, iteration 43000, launched 2026-12-29 00:13**
+**Status: finished at iteration 43000 (launched 2026-12-29 00:13, ended 2026-12-29 03:01)**
 
 - Starts from: `2026-12-28_15-14-11/model_37000.pt`
 - Iterations: 37000 → 43001, 4096 robots in parallel
