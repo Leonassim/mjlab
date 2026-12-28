@@ -18,7 +18,7 @@ export BASE_SLOT=1 RLQP_BENCH_POSTURE_K=1000 RLQP_BENCH_POLICY_STEP=0.02; [ "$M"
 walk() { export RLQP_BENCH_DELAY_MS=$1 MC_MUJOCO_RHPS1_K_HIP=$2; N=${L}_${M}_d$1_k$2; f=$O/$N$3.txt
   if [ -n "$4" ]; then MC_MUJOCO_RHPS1_PUSH="0.15 $4" bash "$V/sbx.sh" bash "$S/walkbench.sh" "$P" "$N+push" < /dev/null > "$f" 2>&1; return; fi
   KEEP_LOGS=$KEEP bash "$V/sbx.sh" bash "$S/walkbench.sh" "$P" "walk_d$1_k$2" < /dev/null 2>&1 | sed "s/^WALK [^:]*/WALK $N/" > "$f"
-  b=$KEEP/walk_d$1_k$2.bin; { CUDA_VISIBLE_DEVICES= $PY "$S/real_metrics.py" "$b" "$N"; $PY "$V/lag.py" "$b" "$N"; $PY "$V/fall.py" "$b" "$N" "$M"; } >> "$f" 2>&1; }
+  b=$KEEP/walk_d$1_k$2.bin; { CUDA_VISIBLE_DEVICES= $PY "$S/real_metrics.py" "$b" "$N"; $PY "$V/lag.py" "$b" "$N"; $PY "$V/fall.py" "$b" "$N" "$M"; $PY "$V/symmetry.py" "$b" "$N"; } >> "$f" 2>&1; }
 for c in "10 50000" "20 50000" "10 7000"; do walk $c "" "" & walk $c "_push1" "8.0 2.5" & walk $c "_push2" "10.1 2.6" & wait; done; cat "$O"/*.txt > "$O/all.log"
 if [ -n "$RC" ] && [ -n "$T" ]; then  # the same policy in the training simulator
   R=logs/rsl_rl/rhps1_tracking/pdloc; mkdir -p $R; ln -sf "$(ls $CK/$T/model_*.pt | head -1)" $R/$T.pt
