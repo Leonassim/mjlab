@@ -3,13 +3,44 @@ height map (5 cm cells) with 1 cm of noise instead of 10, and walking speeds. Th
 
 from __future__ import annotations
 
-from mjlab.envs import ManagerBasedRlEnvCfg
-from mjlab.sensor import GridPatternCfg
+import os
+
+import torch
+
+from mjlab.envs import ManagerBasedRlEnv, ManagerBasedRlEnvCfg
+from mjlab.managers.reward_manager import RewardTermCfg
+from mjlab.sensor import GridPatternCfg, ObjRef, TerrainHeightSensorCfg
 from mjlab.terrains.config import flat, pyramid_stairs, pyramid_stairs_inv
 from mjlab.terrains.terrain_generator import TerrainGeneratorCfg
 from mjlab.utils.noise import UniformNoiseCfg
 
 from .env_cfgs import unitree_g1_rough_env_cfg
+
+
+RAY = 0.02  # m between the rays under the sole, from the heel to the toe
+
+
+class heel_over_void:
+  """Landing on a higher level with the heel outside its edge: 0 up to `free` m of sole over the void, 1 from `full`, once per landing."""
+
+  def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRlEnv):
+    del cfg
+    self.level = torch.full((env.num_envs, 2), 1e3, device=env.device)
+
+  def reset(self, env_ids: torch.Tensor | slice | None = None):
+    self.level[env_ids if env_ids is not None else slice(None)] = 1e3
+
+  def __call__(self, env: ManagerBasedRlEnv, free: float, full: float) -> torch.Tensor:
+    d, feet = env.scene["sole_scan"].data, env.scene["feet_ground_contact"]
+    clear = d.heights.view(env.num_envs, 2, -1)  # rays ordered from heel to toe
+    top = clear.amin(-1)
+    over = (clear > top[..., None] + 0.015).float().cumprod(-1).sum(-1) * RAY
+    z, land = d.frame_pos_w[:, :, 2] - top, feet.compute_first_contact(dt=env.step_dt)
+    up = land & (z > self.level + 0.02)
+    self.level = torch.where(feet.data.found.view(env.num_envs, 2) > 0, z, self.level)
+    if up.any():
+      env.extras["log"]["Metrics/heel_over_void_cm"] = 100 * over[up].mean()
+    return (((over - free) / (full - free)).clamp(0, 1) * up).sum(-1)
 
 
 def unitree_g1_blocks_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
@@ -27,6 +58,15 @@ def unitree_g1_blocks_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
   cfg.observations["actor"].terms["height_scan"].noise = None if play else UniformNoiseCfg(n_min=-0.01, n_max=0.01)
   r = cfg.commands["twist"].ranges
   r.lin_vel_x, r.lin_vel_y, r.ang_vel_z = (-0.3, 0.8), (-0.3, 0.3), (-0.5, 0.5)
+  if heel := os.environ.get("G1_HEEL"):  # "free,full,weight": cost of the heel over the void (m, m, per landing at 50 Hz)
+    free, full, w = (float(v) for v in heel.split(","))
+    cfg.scene.sensors = (cfg.scene.sensors or ()) + (
+      TerrainHeightSensorCfg(
+        name="sole_scan", frame=tuple(ObjRef(type="site", name=f"{s}_foot", entity="robot") for s in ("left", "right")), ray_alignment="yaw",
+        pattern=GridPatternCfg(size=(0.2, 0.0), resolution=RAY), max_distance=1.0, exclude_parent_body=True, include_geom_groups=(0,), reduction="none",
+      ),
+    )
+    cfg.rewards["heel_over_void"] = RewardTermCfg(func=heel_over_void, weight=w, params={"free": free, "full": full})
   if "command_vel" in cfg.curriculum:
     cfg.curriculum.pop("command_vel")
   return cfg
