@@ -1,0 +1,1 @@
+Mean of pr1rj (run 2026-12-28_11-56-50, pr1ri with the stall cost up to half of the asked speed and a 7 cm swing, continued from pr1ri 27000) 28500, 28750 and 29000 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
