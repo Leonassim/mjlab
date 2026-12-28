@@ -1,10 +1,18 @@
 # g1/velocity: 2026-12-28_18-02-34
 
-**Status: running, launched 2026-12-28 18:02**
+**Status: running, iteration 1000, launched 2026-12-28 18:02**
 
 - Starts from: scratch
 - Iterations: 0 → 4001, 4096 robots in parallel
-- Code: `7a5b36dc`, recipe: `g1_blocks`
+- Code: `946f9f9f`, recipe: `g1_blocks`
+
+## Progress
+
+| Iteration | terrain levels/down | terrain levels/flat | terrain levels/max | terrain levels/mean | terrain levels/up | angular momentum mean | landing force mean | Early end | Mean reward |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1000 | 0.000176 | 0 | 0.258 | 7.04e-05 | 0 | 1.09 | 168 | 100 % | 4.7 |
+
+Early end: share of the episodes that did not last until the end, mostly falls.
 
 <!-- bench -->
 <!-- /bench -->
