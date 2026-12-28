@@ -99,6 +99,7 @@ SWINGH_TRK = _env("SWINGH_TRK", "0") == "1"  # swing height paid in proportion t
 SWINGH_V = float(_env("SWINGH_V", "0.2"))  # m/s, foot speed for full stairs_swing_h pay
 SWINGH_FWD = float(_env("SWINGH_FWD", "0"))  # m/s, > 0: stairs_swing_h and stairs_swing_knee pay the foot's speed along the direction asked, full at this, instead of |v| / SWINGH_V
 SWINGH_LOW = _env("SWINGH_LOW", "0") == "1"  # stairs_swing_h reads the lowest end of the sole, not the ankle: a heel kicked up earns nothing
+FOOTBACK_M = float(_env("FOOTBACK_M", "0.12"))  # m, how far an unloaded foot may trail before stairs_foot_back counts
 SWINGK_DEG = float(_env("SWINGK_DEG", "20"))  # deg, stairs_swing_knee saturates at this swing-over-stance flexion
 SWINGK_PROG = float(_env("SWINGK_PROG", "0"))  # m/s: stairs_swing_knee scaled by forward speed on stair tiles, full at this
 SOLEYAW_RAMP = float(_env("SOLEYAW_RAMP", "12000"))  # env steps, ramp of stairs_sole_yaw (~500 its x 24 steps)
@@ -1558,6 +1559,17 @@ def stairs_oprog(env) -> torch.Tensor:
   return _stairs_only(env._stairs.ogain / env.step_dt, env)
 
 
+def _asked_dir(env) -> tuple[torch.Tensor, torch.Tensor]:
+  """(n, 2) unit vector of the direction asked, in the world (towards the stairs without a sequence), and (n, 1) whether there is one (not for a turn in place)."""
+  st = env._stairs
+  q = env.scene["robot"].data.root_link_quat_w
+  yaw = torch.atan2(2 * (q[:, 0] * q[:, 3] + q[:, 1] * q[:, 2]), 1 - 2 * (q[:, 2] ** 2 + q[:, 3] ** 2))
+  c, s, o = torch.cos(yaw), torch.sin(yaw), st.ocmd
+  d = torch.where(st.oseq[:, None], torch.stack([c * o[:, 0] - s * o[:, 1], s * o[:, 0] + c * o[:, 1]], 1), st.face)
+  n = d.norm(dim=-1, keepdim=True)
+  return d / n.clamp(min=1e-6), n > 0
+
+
 def _foot_go(env) -> torch.Tensor:
   """(n, 2), 0..1: how much each foot travels, min(|v_xy| / SWINGH_V, 1). SWINGH_FWD: its speed along the direction asked, nothing backwards (turning in
   place keeps |v|). pr1rj 31000 kicked the foot 20 cm behind the pelvis (slot 1: 10): at 0.12 m/s, a 1 s swing needs a detour to stay above 0.2 m/s."""
@@ -1567,13 +1579,24 @@ def _foot_go(env) -> torch.Tensor:
   r = (v.norm(dim=-1) / SWINGH_V).clamp(max=1.0)
   if SWINGH_FWD <= 0:
     return r
+  d, on = _asked_dir(env)
+  return torch.where(on, ((v * d[:, None]).sum(-1) / SWINGH_FWD).clamp(0.0, 1.0), r)
+
+
+def stairs_foot_back(env) -> torch.Tensor:
+  """W_FOOTBACK (< 0): m by which an unloaded foot trails more than FOOTBACK_M behind its place under the hip, along the direction asked, both feet, while a move is
+  asked and no push is being caught. pr1rk 37000 takes the foot off 12 cm behind the pelvis by bending the knee alone, and leaves it there while the body moves on: 19 cm."""
+  st, rob = env._stairs, env.scene["robot"].data
+  d, on = _asked_dir(env)
   q = rob.root_link_quat_w
   yaw = torch.atan2(2 * (q[:, 0] * q[:, 3] + q[:, 1] * q[:, 2]), 1 - 2 * (q[:, 2] ** 2 + q[:, 3] ** 2))
-  c, s, o = torch.cos(yaw), torch.sin(yaw), st.ocmd
-  d = torch.where(st.oseq[:, None], torch.stack([c * o[:, 0] - s * o[:, 1], s * o[:, 0] + c * o[:, 1]], 1), st.face)
-  n = d.norm(dim=-1, keepdim=True)
-  f = ((v * (d / n.clamp(min=1e-6))[:, None]).sum(-1) / SWINGH_FWD).clamp(0.0, 1.0)
-  return torch.where(n > 0, f, r)
+  left = torch.stack([-torch.sin(yaw), torch.cos(yaw)], 1)[:, None] * 0.09
+  rel = rob.body_link_pos_w[:, st.foot_ids, :2] - rob.root_link_pos_w[:, None, :2] - torch.cat([left, -left], 1)
+  back = torch.relu(-(rel * d[:, None]).sum(-1) - FOOTBACK_M) * on
+  _, _, _, _, fn = _feet(env)
+  swing = fn.view(d.shape[0], 2, -1).sum(-1) <= 10.0
+  go = (~st.arrived & ~st.paused & (env.episode_length_buf >= st.cmd_on))[:, None]
+  return _stairs_only((back * swing * go).sum(-1), env) * _not_pushed(env)
 
 
 def stairs_swing_h(env) -> torch.Tensor:
@@ -1706,6 +1729,17 @@ def _still(env) -> torch.Tensor:
   if PAUSE_P > 0 or STAIR_PAUSE_P > 0:
     still = st.arrived | st.paused | ((env.episode_length_buf < st.cmd_on) & (env.episode_length_buf >= st.hold_end))
   return still
+
+
+def stairs_rest_speed(env) -> torch.Tensor:
+  """W_RESTV (< 0): rms speed of the twelve leg joints, rad/s, while the command is off, from 1 s after the stop, apart from the pushes. stairs_stop averages the
+  speed of the body and leg_vibration starts at 4 Hz: neither saw pr1rk 37000 rock at 1.6 Hz after a walk, 1.7 deg/s in mjlab and 8 in mc_mujoco."""
+  st, rob = env._stairs, env.scene["robot"]
+  ids = getattr(env, "_leg_ids", None)
+  if ids is None:
+    ids = env._leg_ids = torch.tensor([i for i, n in enumerate(rob.joint_names) if any(k in n for k in ("CROTCH", "KNEE", "ANKLE"))], device=env.device)
+  v = rob.data.joint_vel[:, ids].square().mean(-1).sqrt()
+  return _stairs_only(_still(env) * (st.t_stop > 1.0) * v, env) * _not_pushed(env)
 
 
 def stairs_stop_pose(env) -> torch.Tensor:
@@ -3136,9 +3170,9 @@ def apply(cfg, play: bool = False) -> None:
     for k, f in (("TRUNK", stairs_trunk), ("VZ", stairs_vz), ("TRQ", stairs_torque), ("FCLEAR", stairs_feet_clear),
                  ("TREAD", stairs_tread), ("VINST", stairs_vinst), ("KNEE", stairs_knee_flex),
                  ("SAMETREAD", stairs_same_tread), ("HEADERR", stairs_heading_err), ("ROLL", stairs_roll),
-                 ("STOPPOSE", stairs_stop_pose), ("STILLSLIP", stairs_still_slip), ("OTRACK", stairs_otrack), ("HIKE", stairs_hike),
+                 ("STOPPOSE", stairs_stop_pose), ("RESTV", stairs_rest_speed), ("STILLSLIP", stairs_still_slip), ("OTRACK", stairs_otrack), ("HIKE", stairs_hike),
                  ("STEP", stairs_step), ("INPL", stairs_inplace), ("OPROG", stairs_oprog), ("SWINGH", stairs_swing_h),
-                 ("VRATE", stairs_vrate), ("EDGEST", stairs_edge_stance), ("EDGESW", stairs_edge_swing), ("DEEP", stairs_deep), ("COMMIT", stairs_commit), ("SWINGK", stairs_swing_knee), ("PDRIFT", stairs_posture_drift),
+                 ("VRATE", stairs_vrate), ("EDGEST", stairs_edge_stance), ("EDGESW", stairs_edge_swing), ("DEEP", stairs_deep), ("COMMIT", stairs_commit), ("SWINGK", stairs_swing_knee), ("FOOTBACK", stairs_foot_back), ("PDRIFT", stairs_posture_drift),
                  ("SOLEYAW", stairs_sole_yaw), ("HEADHOLD", stairs_headhold), ("SOLEFLAT", stairs_sole_flat), ("SKIM", stairs_skim),
                  ("RETR", stairs_retract), ("EVENFEET", stairs_even_feet), ("STEEP", stairs_steep)):
       if w(k, "0") != 0:
