@@ -622,6 +622,60 @@ def _waiko_lin_vel(env, tau: float = 0.04, scale: tuple[float, float] = (1.0, 1.
   return env._waiko_v
 
 
+def _waiko_filter_vel(env, alpha: tuple[float, float] = (4.0, 4.0), beta: tuple[float, float] = (4.0, 4.0),
+                      min_load: float = 0.11, sole_z: float = -0.097) -> "torch.Tensor":
+  """The estimator of the robot (MCWaiko) itself, body frame. The IMU is exact, so only the error n of the leg odometry
+  enters: e1' = e1 x w - g e2 + alpha (n - e1), e2' = e2 x w - beta (n - e1), estimate = true speed + e1.
+  n = minus the world speed of the loaded soles as the encoders see them: rolling foot, springs behind the motors.
+  alpha = beta = 4 (the robot today) resonates at 1 Hz, damping 0.32. Gains drawn per episode in the given ranges."""
+  from mjlab.utils.lab_api.math import quat_apply, quat_apply_inverse
+
+  step = int(env.common_step_counter)
+  if getattr(env, "_wkf_step", None) == step and hasattr(env, "_wkf_out"):
+    return env._wkf_out
+  robot = env.scene["robot"]
+  d = robot.data
+  if not hasattr(env, "_wkf_ids"):
+    legs = ("CROTCH_Y", "CROTCH_R", "CROTCH_P", "KNEE_P", "ANKLE_R", "ANKLE_P")
+    ax = {"Y": (0.0, 0.0, 1.0), "R": (1.0, 0.0, 0.0), "P": (0.0, 1.0, 0.0)}
+    bn, jn = list(robot.body_names), list(robot.joint_names)
+    t = lambda x: torch.tensor(x, device=env.device)
+    env._wkf_ids = (t([[bn.index(f"{s}_{j}_LINK") for j in legs] for s in "LR"]),
+                    t([[jn.index(f"{s}_{j}") for j in legs] for s in "LR"]), t([ax[j[-1]] for j in legs]))
+  bodies, joints, axes = env._wkf_ids
+  p, q = d.body_link_pos_w[:, bodies], d.body_link_quat_w[:, bodies]
+  sole = p[:, :, 5] + quat_apply(q[:, :, 5], torch.tensor([0.0, 0.0, sole_z], device=env.device).expand_as(p[:, :, 5]))
+  defl = getattr(robot, "_rhps1_deflection", None)
+  if defl is not None:
+    arm = torch.linalg.cross(quat_apply(q, axes.expand_as(p)), sole[:, :, None] - p, dim=-1)
+    sole = sole + (arm * defl[:, joints][..., None]).sum(2)
+  load = env.scene["feet_ground_contact"].data.force[..., 2].abs().reshape(env.num_envs, -1) / BODY_WEIGHT_N
+  v, w = d.root_link_lin_vel_b, d.root_link_ang_vel_b
+  if not hasattr(env, "_wkf_e"):
+    env._wkf_sole, env._wkf_load = sole.clone(), load.clone()
+    env._wkf_e = torch.zeros(env.num_envs, 2, 3, device=env.device)
+    env._wkf_gain = torch.zeros(env.num_envs, 2, device=env.device)
+  fresh = (env.episode_length_buf <= 1).unsqueeze(-1)
+  lo, hi = torch.tensor([alpha[0], beta[0]], device=env.device), torch.tensor([alpha[1], beta[1]], device=env.device)
+  env._wkf_gain = torch.where(fresh, lo + (hi - lo) * torch.rand_like(env._wkf_gain), env._wkf_gain)
+  al, be = env._wkf_gain[:, :1], env._wkf_gain[:, 1:]
+  lam = 0.5 * (load + env._wkf_load)
+  lam = torch.where(lam > min_load, lam, torch.zeros_like(lam))
+  tot = lam.sum(-1, keepdim=True)
+  n = -((sole - env._wkf_sole) * lam[..., None]).sum(1) / tot.clamp(min=1e-6) / env.step_dt
+  n = torch.where(tot > 0, quat_apply_inverse(d.root_link_quat_w, n), -v)
+  e1, e2 = env._wkf_e[:, 0], env._wkf_e[:, 1]
+  h = env.step_dt / 4
+  for _ in range(4):
+    r = n - e1
+    e1, e2 = (e1 + h * (torch.linalg.cross(e1, w, dim=-1) - 9.81 * e2 + al * r),
+              e2 + h * (torch.linalg.cross(e2, w, dim=-1) - be * r))
+  env._wkf_e = torch.where(fresh[..., None], torch.zeros_like(env._wkf_e), torch.stack((e1, e2), 1))
+  env._wkf_sole, env._wkf_load = sole.clone(), load.clone()
+  env._wkf_out, env._wkf_step = v + env._wkf_e[:, 0], step
+  return env._wkf_out
+
+
 def _foot_force_obs(env, tau: float = 0.02, gain: tuple[float, float] = (0.85, 1.2),
                     bias: float = 0.05) -> "torch.Tensor":
   """Vertical load on each foot (L, R) in body weights, as rl_controller obs_format 8
@@ -1814,6 +1868,14 @@ def rhps1_flat_tracking_env_cfg(
   # RHPS1_WAIKO=1: the actor's base_lin_vel comes from an MCWaiko-like leg odometry
   # (_waiko_lin_vel) instead of the truth; the critic keeps the truth. Noise and bias
   # wrappers below still apply on top.
+  # RHPS1_WAIKO=2: the filter of the robot itself (_waiko_filter_vel), gains drawn in RHPS1_WAIKO_ALPHA and RHPS1_WAIKO_BETA.
+  if os.environ.get("RHPS1_WAIKO") == "2" and "base_lin_vel" in cfg.observations["actor"].terms:
+    from dataclasses import replace as _wrep
+
+    _wt = cfg.observations["actor"].terms
+    _wg = {k: tuple(float(x) for x in os.environ.get(f"RHPS1_WAIKO_{k.upper()}", "4,4").split(",")) for k in ("alpha", "beta")}
+    _wt["base_lin_vel"] = _wrep(_wt["base_lin_vel"], func=_waiko_filter_vel, params=_wg)
+
   if os.environ.get("RHPS1_WAIKO") == "1" and "base_lin_vel" in cfg.observations["actor"].terms:
     from dataclasses import replace as _wrep
 

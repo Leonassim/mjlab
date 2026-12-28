@@ -16,7 +16,7 @@ for k in range(int((T_GO + T_STOP) / dt)):
     st.seg_cmd[:], st.seg_end[:] = 0.0, 10**9
   with torch.no_grad():
     a = pol(obs)
-    if k * dt >= T_GO + 1.5:
+    if k * dt >= float(os.environ.get("T_REC", T_GO + 1.5)):
       o = obs["actor"].cpu().numpy(); O.append(np.concatenate([o[:, 27:30], o[:, 57:60], o[:, 87:90], o[:, 360:390], o[:, 660:690]], 1)); A.append(a.cpu().numpy())
       TRUE.append(np.concatenate([rob.data.root_link_lin_vel_b.cpu().numpy(), rob.data.root_link_ang_vel_b.cpu().numpy(), rob.data.joint_pos.cpu().numpy()], 1))
     obs, _, _, _ = env.step(a)
