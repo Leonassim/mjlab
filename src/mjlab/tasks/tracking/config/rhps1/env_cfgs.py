@@ -1108,6 +1108,10 @@ def rhps1_flat_tracking_env_cfg(
   # for slot 32 and pn4 from 50,50 down to 3,8 (scripts/wm/gait_solver.sh, scripts/learn/leak_test.py with LT_ITER).
   if os.environ.get("RHPS1_SOLVER"):
     cfg.sim.mujoco.iterations, cfg.sim.mujoco.ls_iterations = (int(_x) for _x in os.environ["RHPS1_SOLVER"].split(","))
+  # RHPS1_IMPRATIO=100: elliptic cones, friction that much harder than the normal force. By default the soles creep under a steady side force, which damps the sideways sway
+  # of the standing robot by 4 % of critical more than on the robot.
+  if os.environ.get("RHPS1_IMPRATIO"):
+    cfg.sim.mujoco.cone, cfg.sim.mujoco.impratio = "elliptic", float(os.environ["RHPS1_IMPRATIO"])
   # RHPS1_DECIMATION=8: 50 Hz policy (Leo, 2026-11-14), physics unchanged. The controller holds the target
   # between inferences (policy_step_size 0.02), as the substeps do here.
   cfg.decimation = int(os.environ.get("RHPS1_DECIMATION", "2"))
@@ -1739,7 +1743,7 @@ def rhps1_flat_tracking_env_cfg(
     for c in _ent.collisions
   )
   # RHPS1_FOOT_SOLREF="timeconst,dampratio": softer foot-ground contact (MuJoCo's
-  # default is 0.02 s).
+  # default is 0.02 s, i.e. "-2500,-100"); "-stiffness,-damping" is read as such.
   _sr = os.environ.get("RHPS1_FOOT_SOLREF")
   if _sr:
     _srv = tuple(float(x) for x in _sr.split(","))

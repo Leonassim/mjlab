@@ -1596,6 +1596,9 @@ def stairs_foot_back(env) -> torch.Tensor:
   _, _, _, _, fn = _feet(env)
   swing = fn.view(d.shape[0], 2, -1).sum(-1) <= 10.0
   go = (~st.arrived & ~st.paused & (env.episode_length_buf >= st.cmd_on))[:, None]
+  if "stairs_scan" in env.scene.sensors:  # on an obstacle the foot left one tread below trails by 25 cm
+    z = env.scene["stairs_scan"].data.hit_pos_w[..., 2]
+    go = go & (z.amax(-1) - z.amin(-1) < 0.015)[:, None]
   return _stairs_only((back * swing * go).sum(-1), env) * _not_pushed(env)
 
 

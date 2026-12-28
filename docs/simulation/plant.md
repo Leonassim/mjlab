@@ -19,7 +19,7 @@ Checked on real robot logs, 2026-12-23. "On" means used by the recipes from `pn1
 | Rotor inertia | on the motor side, 0.016 to 0.42 kg.m2 seen at the joint | same place | motor plates and datasheets | on since pn1, was 1.0 on every joint |
 | Knee reducer | TwinSpin TS 050-63-M, 2.5 N.m/arcmin | spring of 8600 N.m/rad | Spinea datasheet | on since pn1, was rigid |
 | Hidden flexibility | ankles about 1400 (pitch) and 900 (roll), hips about 7000, hip yaw about 2200 N.m/rad | springs, random around these values | measured on real stance and walking | on; the first training stage keeps the hips stiff |
-| Sole | 1 cm of soft material on a rigid steel plate | MuJoCo's default contact, 20 ms | not measured | open |
+| Sole | 1 cm of soft material on a rigid steel plate | stiffness 1500, damping 20 (MuJoCo: 2500, 100), friction 100 times harder than the normal force | sway of the standing robot, 3 drive settings | mc_mujoco benches since 29 December; training: `RHPS1_FOOT_SOLREF=-1500,-20 RHPS1_IMPRATIO=100` |
 | Arms, trunk, head | real rotors 0.003 to 0.21 kg.m2 | still 1.0 | datasheets | open, little effect expected on the legs |
 
 ## How close it is
@@ -106,6 +106,31 @@ The last line is the hip stiffness of cz0g and pn1 to pn3: they need 2.5 ms. Bef
 
 The link side keeps 0.03 kg.m2: with 0 the explicit springs become unstable over the training ranges, and 0.02 to 0.05 leaves the landings unchanged
 (`scripts/wm/linkarm.sh`).
+
+## The sole, found on the sway of the standing robot (29 December 2026)
+
+Pushed by hand, targets frozen, the robot sways sideways much longer than the simulation did. Tried without effect: hip and ankle springs and dampers, strength of the drives, dry friction in the
+motors. The cause is the contact. MuJoCo's default soles creep sideways under a steady force, and are heavily damped when they give; each brings about 4 % of damping. With friction made harder than the normal
+force (elliptic cones, `impratio` 100) and a sole of stiffness 1500 and damping 20, plus a light dry friction in the motors (5 N per ankle cylinder, 18 N per hip cylinder, 3 N.m at the knee), frequency and
+damping come out right for the three drive settings, in both directions. Ankle springs at 4000 N.m/rad.
+
+| Sway after a push | A, robot | A, sim | B, robot | B, sim | C, robot | C, sim |
+|---|---:|---:|---:|---:|---:|---:|
+| Sideways, default contact | 1.83 Hz, 4.4 % | 2.07 Hz, 12 % | 1.79 Hz, 7.5 % | 1.91 Hz, 12 % | 1.80 Hz, 9.3 % | 1.82 Hz, 16 % |
+| Sideways, new contact | | 1.92 Hz, 4.5 % | | 1.84 Hz, 6.8 % | | 1.81 Hz, 10.3 % |
+| Fore-aft, new contact | 1.17 Hz, 5.7 % | 1.23 Hz, 3.8 % | 1.14 Hz, 10.2 % | 1.09 Hz, 8.1 % | 1.07 Hz, 12.9 % | 1.01 Hz, 12.1 % |
+
+Nothing was fitted on walking. The operator's commands of the three tests, replayed on the simulated robot:
+
+| Walk, policy 1 | A, robot | default | new | B, robot | default | new | C, robot | default | new |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Peak at landing (body weights) | 1.21 | 1.31 | 1.18 | 1.14 | 1.32 | 1.17 | 1.23 | 1.49 | 1.28 |
+| Sole speed at contact (m/s) | 0.16 | 0.11 | 0.13 | 0.10 | 0.10 | 0.10 | 0.11 | 0.10 | 0.10 |
+| Lift (cm) | 8.0 | 7.0 | 7.6 | 6.7 | 6.5 | 7.4 | 7.5 | 7.1 | 7.9 |
+| Legs, 2-6 Hz (deg/s) | 5.2 | 5.6 | 5.4 | 5.9 | 5.2 | 5.0 | 11.4 | 9.7 | 9.5 |
+| Trunk, 2-6 Hz (deg/s) | 4.2 | 4.4 | 5.3 | 5.3 | 4.9 | 5.1 | 6.3 | 5.1 | 5.3 |
+
+The benches of mc_mujoco use this plant by default since 29 December, 01:10 (`MC_MUJOCO_RHPS1_PLANT=1228`: the one before). Landings and falls before and after that date do not compare.
 
 ## Known limits
 
