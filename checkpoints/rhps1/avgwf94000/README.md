@@ -1,0 +1,1 @@
+Mean of vt12 (run 2026-12-29_03-03-05, from 2026-12-28_03-55-02 90000, vt7 on the corrected bench's contacts, feet lifted 8 cm, edges weigh more) 93500, 93750 and 94000 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
