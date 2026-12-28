@@ -1,17 +1,18 @@
-# rhps1/stairs: 2026-12-28_09-19-10
+# rhps1/stairs: 2026-12-28_10-33-33
 
-**Status: running, iteration 92000, launched 2026-12-28 09:19**
+**Status: running, iteration 95000, launched 2026-12-28 10:33**
 
-- Starts from: `2026-12-28_03-55-02/model_90000.pt`
-- Iterations: 90000 → 96001, 4096 robots in parallel
-- Code: `3db888a8`, recipe: `vt8`
+- Starts from: `2026-12-28_09-19-10/model_92750.pt`
+- Iterations: 92750 → 98751, 4096 robots in parallel
+- Code: `00deac71`, recipe: `vt8b`
 
 ## Progress
 
 | Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
 |---:|---:|---:|---:|---:|---:|---:|
-| 91000 | 6.3 | 6.7 | 62 % | 46 % | 34 % | 6.6 |
-| 92000 | 6.2 | 6.5 | 58 % | 47 % | 36 % | 10.8 |
+| 93000 | 5.8 | 6.6 | 62 % | 45 % | 35 % | -57.9 |
+| 94000 | 5.9 | 6.9 | 60 % | 48 % | 37 % | -35.3 |
+| 95000 | 6.0 | 6.6 | 59 % | 50 % | 37 % | -18.1 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
@@ -39,132 +40,22 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-vt8: vt7 continued (its 90000), with one idea: near an edge, keep the balance on the back foot until the ground confirms the map.
-Bench, 6.5 cm block: at the landing the capture point is 3 to 6 cm past the toe of the carrying foot on the flat, 11 cm on the way up and 16 cm on the way down. The robot is committed before it knows,
-and a map that is wrong makes it fall: block not seen 7 of 8, block that is not there 8 of 8, 2 cm too low 6 of 8. The training simulator fails 50 to 70 % of the same cases (falls and guard stops).
-1. W_DEEP=40, DEEP_COMMIT=0.12, DEEP_OUT=0.02,0.12: each level gained or left pays once, in full with the capture point behind the toe of the back foot and at most 2 cm of heel over the void, nothing from 12 cm.
-2. W_COMMIT=-20: on one foot near an edge, real or drawn, per 5 cm of capture point past the toe.
-The first is only earned by crossing, so that the second is not avoided by stopping in front of the block.
-Start: vt7's raw model_90000 (run 2026-12-28_03-55-02), its level file, DS_IT=47006, 90000 -> 96000. Means 92000, 94000, 96000.
-To show, set F, landing check, no other help: capture point under 5 cm on the way up and down, wrong maps at most 12 falls of 56 (29 now), 6.5 cm block still 7 of 8 crossed with at most 1 fall.
-Builds on recipe `vt7`.
+vt8b: vt8 continued, DEEP_FLAT=5,12: the pay of a new level also asks for a flat foot, in full up to 5 deg of tilt at the landing, nothing from 12 deg.
+vt8 at 92000 (mc_mujoco, set F, landing check): the idea carries over, the capture point at the landing goes from 11 to 2 cm past the back toe on the way up and from 16 to 7 cm on the way down. But it reaches
+far ahead with the foot pitched by 11 to 14 deg to be paid at the first touch: 3 cm block well seen 7 falls of 8 (2 for vt7), 4.5 cm 4 (1), 2 cm 6 (0); 6.5 cm still 8 of 8 crossed.
+Start: vt8's last raw model and levels, DS_IT=47006, 6000 iterations. Means every 2000.
+To show, set F, landing check: right maps (6.5, 4.5, 3, 2 cm) at least 28 of 32 crossed and at most 3 falls, wrong maps at most 12 falls of 56, capture point under 5 cm up and down.
+Builds on recipe `vt8`.
 
 | Recipe setting | Value |
 |---|---|
-| W_DEEP | 40 |
-| DEEP_OUT | 0.02,0.12 |
-| DEEP_COMMIT | 0.12 |
-| W_COMMIT | -20 |
+| DEEP_FLAT | 5,12 |
 
-<details><summary>Differences from the previous run (`2026-12-28_06-29-57`): 105</summary>
+<details><summary>Differences from the previous run (`2026-12-28_09-19-10`): 1</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_capture_point | -2.0 | 0.0 |
-| stairs_commit | — | -20.0 |
-| stairs_deep | — | 40.0 |
-| stairs_edgest | — | -20.0 |
-| stairs_edgesw | — | -30.0 |
-| stairs_fclear | -40.0 | -10.0 |
-| stairs_inpl | — | -3.0 |
-| stairs_joint_vel | -0.005 | 0.0 |
-| stairs_overhang | — | -4.0 |
-| stairs_retr | — | -3.0 |
-| stairs_skim | -400.0 | — |
-| stairs_soleflat | -12.0 | -6.0 |
-| stairs_static_balance | 1.0 | 0.0 |
-| stairs_swing_clearance | 6.0 | 25.0 |
-| stairs_swingh | 40.0 | — |
-| stairs_touchdown | -8.0 | -10.0 |
-| stairs_trunk | -1200.0 | -120.0 |
-| stairs_upright | -2.0 | 0.0 |
-| MJLAB_RESUME_LR | 0 | 1e-4 |
-| MJLAB_RESUME_STD | 0 | — |
-| AUTO_STD | 1.0,0.6:0.1:0.4 | — |
-| CRITIC_STATE | 1 | — |
-| DRIVE_SCALE | 0.35,0.8 | 0.6,0.85 |
-| FULL_HISTORY | 10 | — |
-| LEAN_FREE | 25 | — |
-| LEAN_N | 60 | — |
-| LEGS_ONLY | 1 | — |
-| LEG_TERRAIN | — | KNEE_P,ANKLE_R |
-| LEG_VIB_RAMP_OFF | 24000 | — |
-| PUSH_XY | 0.5 | 0.15 |
-| REWARD_FLOOR | -100 | -30 |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0:0.6;lean_robot:0.6:1.0 | — |
-| AUTO_DOWN | 0.45 | — |
-| AUTO_IT | 3000 | — |
-| AUTO_P0 | 0.6 | — |
-| AUTO_UP | 0.6 | — |
-| BWC_RAMP | 72000 | 0 |
-| CLEAR_H | 0.08 | — |
-| CLEAR_TOE | — | 0.04 |
-| DEEP_COMMIT | — | 0.12 |
-| DEEP_OUT | — | 0.02,0.12 |
-| EDGE_M | — | 0.04 |
-| EDGE_UP | — | 1 |
-| FRAC | 0 | 0.5 |
-| INIT_LEVEL | 0 | 4 |
-| KNEE_FLEX_DESC | — | 45 |
-| KNEE_FLEX_H_DESC | — | 2.5 |
-| LAND_CAP | 20 | 3 |
-| LAND_RAMP | 144000 | 72000 |
-| LAND_RAMP_OFF | 0 | 72000 |
-| LAND_SHAPE | log | lin |
-| LVL_MAX | 6 | 10 |
-| OBST_COLS | 8 | — |
-| OBST_H | 0.005,0.03 | — |
-| OBST_N0 | 2 | — |
-| OBST_SLOPE | — | 0.5 |
-| OBST_TILT | — | 4 |
-| OBST_TILT_P | — | 0.5 |
-| OSEQ_FWD_STEPS | — | 0 |
-| OSEQ_GRACE | 0.8 | — |
-| OSEQ_V | 0.12,0.12,0.12,0.3 | — |
-| OVERHANG_FREE | — | -0.015 |
-| PDRIFT_FREE_H | — | 1.5 |
-| PDRIFT_STAIRS | — | 0 |
-| PUSH_FREE_MAP | — | 1 |
-| PUSH_FREE_TERMS | stairs_trunk,stairs_roll,stairs_hike,stairs_stillslip,stairs_stance,stairs_overspeed,stairs_skim,stairs_fclear,stairs_vinst,stairs_vz,stairs_soleflat,stairs_pdrift,roll_rate,stairs_bwc_swing_foot | stairs_trunk,stairs_roll,stairs_hike,stairs_stillslip,stairs_stance,stairs_overspeed,stairs_soleflat,stairs_pdrift,roll_rate |
-| PUSH_START_P | 0.5 | — |
-| REPLAY_P | 0.2 | 0.5 |
-| SAT_RAMP | 72000 | 0 |
-| SAT_T0 | 1.0 | 0 |
-| SCAN_DX | — | 0.01 |
-| SCAN_FIELD | — | 0.018 |
-| SCAN_FIELD_L | — | 0.25 |
-| SCAN_UNC_RAMP | — | 0 |
-| SKIM_STOP | 1 | — |
-| SKIM_T | 2.0 | — |
-| SOLEFLAT_LEAD | — | 1 |
-| SOLEFLAT_LOAD_ST | — | 0.6 |
-| SOLEFLAT_REL | — | 1 |
-| STRIDE_MIN | — | 0.05 |
-| SWINGH_H | 0.08 | — |
-| SWINGH_TRK | 1 | — |
-| SWINGK_PROG | — | 0.1 |
-| TD_VMAX | 0.06 | 0.13 |
-| TREADS | — | 0.27,0.30,0.33,0.36 |
-| TRUNK_DEAD | 4 | 5 |
-| TRUNK_FWD | — | 15 |
-| TRUNK_FWD_DESC | — | 15 |
-| WRONG_BRIEF | 0 | — |
-| WRONG_CHECK | — | 0.03 |
-| WRONG_P | 1 | 0.5 |
-| WRONG_SET | blind | moved,height,relief,blind,ghost |
-| WRONG_T | 0 | — |
-| WSCHED |  | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000;push_robot:80011:2000 |
-| TGT_VIB_RAMP | 0 | 1 |
-| VALUE_CLIP | 0 | — |
-| agent.actor.distribution_cfg.class_name | mjlab.tasks.tracking.config.rhps1.learner:LegsGaussian | GaussianDistribution |
-| agent.algorithm.entropy_coef | 0.002 | 0.0 |
-| agent.algorithm.use_clipped_value_loss | False | True |
-| commands.motion.stairs_kinds | — | ['up', 'up', 'up', 'up', 'flat', 'obst'] |
-| commands.motion.stairs_treads | — | [0.27, 0.3, 0.33, 0.36, 0.0, 0.0] |
-| events.lean_robot.newtons | 60.0 | — |
-| events.push_robot.velocity_range.x | [-0.5, 0.5] | [-0.15, 0.15] |
-| events.push_robot.velocity_range.y | [-0.5, 0.5] | [-0.15, 0.15] |
-| rewards.leg_vibration.ramp_off | 24000 | 0 |
+| DEEP_FLAT | — | 5,12 |
 
 </details>
 
@@ -370,6 +261,7 @@ RHPS1_STAIRS_CLEAR_TOE=0.04
 RHPS1_STAIRS_CLIMB_FRAC=0.6
 RHPS1_STAIRS_CRITIC_CMD=1
 RHPS1_STAIRS_DEEP_COMMIT=0.12
+RHPS1_STAIRS_DEEP_FLAT=5,12
 RHPS1_STAIRS_DEEP_OUT=0.02,0.12
 RHPS1_STAIRS_DESC_EDGE=0.2,0.8
 RHPS1_STAIRS_EDGE_M=0.04
