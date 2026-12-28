@@ -63,13 +63,6 @@ R = np.zeros((n, 3, 3))
 for i in range(n):
   mujoco.mju_quat2Mat(R[i].reshape(-1), qw[i])
 tilt = np.degrees(np.arccos(np.clip(R[:, 2, 2], -1, 1)))
-fallen = (pos[:, 2] < 0.55) | (tilt > 25)
-fall = np.where(fallen & armed)[0]
-end = fall[0] if len(fall) else n
-ok = np.zeros(n, bool); ok[ia:end] = True
-mv = ok & (np.abs(vc).max(1) > 0.03)
-rest = ok & (np.abs(vc).max(1) < 1e-3) & (t > t[ia] + 3)
-
 # Sole kinematics from the free base + joints.
 fp = np.zeros((n, 2, 3)); fR = np.zeros((n, 2, 3, 3))
 for i in range(0, n):
@@ -79,6 +72,19 @@ for i in range(0, n):
   mujoco.mj_kinematics(m, dd)
   for j, b in enumerate(feet):
     fp[i, j] = dd.xpos[b]; fR[i, j] = dd.xmat[b].reshape(3, 3)
+if np.abs(pos).max() < 1e-6:  # robot log: the observer gives no position. The foot that carries stays where it landed, its ankle 10 cm above a flat floor
+  j = int(np.argmax(F[0])); an = np.array([0, 0, .10])
+  for i in range(n):
+    if F[i, 1 - j] > 1.5 * F[i, j] and F[i, 1 - j] > .3 * BW:
+      an = np.r_[(pos[i - 1] + fp[i, 1 - j])[:2], .10]; j = 1 - j
+    pos[i] = an - fp[i, j]
+  fp += pos[:, None]
+fallen = (pos[:, 2] < 0.55) | (tilt > 25)
+fall = np.where(fallen & armed & (F.sum(1) > .3 * BW))[0]  # not when it hangs from the crane
+end = fall[0] if len(fall) else n
+ok = np.zeros(n, bool); ok[ia:end] = True
+mv = ok & (np.abs(vc).max(1) > 0.03)
+rest = ok & (np.abs(vc).max(1) < 1e-3) & (t > t[ia] + 3)
 
 
 def segs(mask):

@@ -23,7 +23,8 @@ if [ "$mode" != camera ]; then
   s=${A[1]:-$s}
   case $s in today) ;; 0|25|50|75|100)
     export ${M}_KP3_CROTCH=52 ${M}_KI_CROTCH=0.02 ${M}_KP3_KNEE=13 ${M}_KI_KNEE=0.02 ${M}_KP3_ANKLE=19 ${M}_KI_ANKLE=0.02
-    if [ "$s" != 0 ]; then f() { python3 -c "print($1 * $s / 100)"; }; export ${M}_VFF_CROTCH=$(f .75) ${M}_VFF_KNEE=$(f .98) ${M}_VFF_ANKLE=$(f 1.0) ${M}_VFF_HOLD=1 ${M}_VFF_HZ=40; fi ;;
+    if [ "$s" != 0 ]; then f() { python3 -c "print($1 * $s / 100)"; }; export ${M}_VFF_CROTCH=$(f .75) ${M}_VFF_KNEE=$(f .98) ${M}_VFF_ANKLE=$(f 1.0) ${M}_VFF_HOLD=1 ${M}_VFF_HZ=40
+      [ -z "${VFF_IOB:-}" ] || export ${M}_VFF_IOB=1 ${M}_VFF_HOLD=0; fi ;;  # VFF_IOB=1: the speed computed by the file of the robot's IOB
     *) echo "step: today, 0, 25, 50, 75 or 100"; exit 1 ;; esac
   echo "sim.sh: $([ "$mode" = robot ] && echo walk of the robot || echo new walk), drives: $s$([ "$s" = today ] || echo ' % of the speed, new gains')"
 else

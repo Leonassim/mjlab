@@ -20,7 +20,7 @@ pitch = np.degrees(np.arcsin(np.clip(-fR[:, :, 2, 0], -1, 1))); pitch -= np.medi
 v = np.stack([s_(np.gradient(com[:, k], dt), int(.03 * fs)) for k in range(3)], 1); vf = (v[:, :2] * h).sum(1)
 tq = np.stack([z[f"NewRLQPController_joint_torque_Nm_{i}"] for i in (5, 13, 3, 11)], 1) if "NewRLQPController_joint_torque_Nm_5" in z else np.full((n, 4), np.nan)
 wa = np.stack([s_(np.gradient(q[:, i], dt), int(.02 * fs)) for i in (5, 13)], 1)
-fwd = ok & (vc[:, 0] > .05) & (np.abs(vc[:, 1]) < .04) & (np.abs(vc[:, 2]) < .06); last = np.cumsum(fwd) - np.maximum.accumulate(np.where(~fwd, np.cumsum(fwd), 0)); fwd &= last > 1.5 * fs
+fwd = ok & (vc[:, 0] > .05) & (np.abs(vc[:, 1]) < .1) & (np.abs(vc[:, 2]) < .1); last = np.cumsum(fwd) - np.maximum.accumulate(np.where(~fwd, np.cumsum(fwd), 0)); fwd &= last > 1.5 * fs
 M = {k: [] for k in ("len", "time", "ds", "over", "ahead", "back", "heel", "toe", "tdown", "land_p", "knee", "roll_off", "ank_t", "ank_w", "v_lo", "v_hi", "shift", "half", "fz", "vz")}
 for j in (0, 1):
   on = F[:, j] > 40; up = np.where(~on[1:] & on[:-1])[0] + 1; dn = np.where(on[1:] & ~on[:-1])[0] + 1; o = 1 - j

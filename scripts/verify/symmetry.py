@@ -4,7 +4,7 @@ src = open("scripts/stairs/walk_metrics.py").read()
 exec(compile(src[:src.index("\ndef bands(")], "wm", "exec"))
 h = R[:, :2, 0] / np.linalg.norm(R[:, :2, 0], axis=1)[:, None]; ahead = 100 * ((fp[:, 0, :2] - fp[:, 1, :2]) * h).sum(1)  # left ahead of right, cm
 sole = np.stack([(fp[:, j] + fR[:, j] @ np.array([.015, 0, -.10]))[:, 2] for j in (0, 1)], 1)
-fwd = ok & (vc[:, 0] > .03) & (np.abs(vc[:, 1]) < .02) & (np.abs(vc[:, 2]) < .02); S = [[], []]; L = [[], []]; C = [[], []]
+fwd = ok & (vc[:, 0] > .03) & (np.abs(vc[:, 1]) < .1) & (np.abs(vc[:, 2]) < .1); S = [[], []]; L = [[], []]; C = [[], []]
 for j in (0, 1):
   on = F[:, j] > 60; up = np.where(on[1:] & ~on[:-1])[0] + 1; dn = np.where(~on[1:] & on[:-1])[0] + 1
   for k in up:
