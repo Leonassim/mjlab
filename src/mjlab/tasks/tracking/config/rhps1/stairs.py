@@ -156,6 +156,7 @@ OBST_PAST = float(_env("OBST_PAST", "0.5"))  # goal: this far past the centre (a
 # Leo 2026-11-14: approach from flat ground at an angle, place the feet before the first step. Spawn heading
 # spread around the stairs axis (+-, deg) and a yaw command (sign, as the direction command) toward that axis.
 YAW_SPAWN = math.radians(float(_env("YAW_SPAWN", str(math.degrees(0.15)))))
+LAT_SPAWN = float(_env("LAT_SPAWN", "0.6"))  # m, width of the band of spawns across the axis of the stairs
 HEAD_CMD = _env("HEAD_CMD", "0") == "1"
 HEAD_DB = math.radians(float(_env("HEAD_DB", "10")))  # no yaw command inside this heading error
 # ap2 43000 froze on the run-up: flat ground in the scan had only ever meant "arrived, stand". GAP, YAW_SPAWN and
@@ -626,7 +627,7 @@ class _State:
     from_out = climb
     s0 = torch.where(from_out, outside, inside)
     face = torch.where(from_out[:, None], -u, u)
-    lat = torch.stack([-u[:, 1], u[:, 0]], 1) * (torch.rand(k, 1, device=dev) - 0.5) * 0.6
+    lat = torch.stack([-u[:, 1], u[:, 0]], 1) * (torch.rand(k, 1, device=dev) - 0.5) * LAT_SPAWN
     xy = c + u * s0[:, None] + lat
     ground = torch.where(from_out, torch.zeros_like(s0), origin[:, 2])
     if MID_DESC_P > 0:
@@ -2260,6 +2261,8 @@ def stairs_deep(env) -> torch.Tensor:
   r = (((DEEP_OUT[1] - out) / (DEEP_OUT[1] - DEEP_OUT[0])).clamp(0.0, 1.0) * new).max(-1).values
   up = new.any(-1)
   st.gmax = torch.where(st.land, top, torch.full_like(top, -1e3)).max(-1).values.maximum(st.gmax)
+  if DEEP_STEP[1] > 0:  # deep by standing close to the edge, not by a lunge
+    r = r * ((DEEP_STEP[1] - _step_ahead(env)) / (DEEP_STEP[1] - DEEP_STEP[0])).clamp(0.0, 1.0)
   if DEEP_COMMIT > 0:
     d = _capture_ahead(env).flip(1)  # of the foot that carried until now
     hold = (1.0 - d / DEEP_COMMIT).clamp(0.0, 1.0)
@@ -2283,6 +2286,16 @@ def stairs_deep(env) -> torch.Tensor:
 DEEP_COMMIT = float(_env("DEEP_COMMIT", "0"))  # m, > 0: stairs_deep times 1 with the capture point behind that toe, 0 this far past it, and also paid on the way down
 DEEP_FLAT = tuple(math.radians(float(x)) for x in _env("DEEP_FLAT", "0,0").split(","))  # deg, with DEEP_COMMIT: full pay for a foot landing up to the first tilt, nothing from the second. 0,0: off
 COMMIT_CAP = float(_env("COMMIT_CAP", "0.15"))  # m, stairs_commit saturates
+# vt9 (2026-12-28): paid for the whole sole on the block, it waited 9 to 13 cm from the edge and lunged by 25 to 39 cm. Overhang = sole (23.5) + gap to the edge - step.
+DEEP_STEP = tuple(float(x) for x in _env("DEEP_STEP", "0,0").split(","))  # m from foot to foot along the heading at the first landing on a level: stairs_deep in full up to the first, nothing from the second. 0,0: off
+
+
+def _step_ahead(env) -> torch.Tensor:
+  """(n,) m between the two ankles along the heading of the pelvis."""
+  st, rob = env._stairs, env.scene["robot"].data
+  p, b = rob.body_link_pos_w[:, st.foot_ids, :2], rob.root_link_quat_w
+  yaw = torch.atan2(2 * (b[:, 0] * b[:, 3] + b[:, 1] * b[:, 2]), 1 - 2 * (b[:, 2] ** 2 + b[:, 3] ** 2))
+  return ((p[:, 0] - p[:, 1]) * torch.stack((torch.cos(yaw), torch.sin(yaw)), -1)).sum(-1).abs()
 
 
 def _capture_ahead(env) -> torch.Tensor:
