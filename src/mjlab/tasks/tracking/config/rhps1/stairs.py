@@ -290,6 +290,8 @@ CLEAR_FWD = _env("CLEAR_FWD", "0") == "1"  # swing_clearance only for a foot mov
 # CLEAR_TOE (m, > 0): swing_clearance and edge_swing read the lowest end of the sole, not the sole under the ankle (the toe hangs ~1 cm lower: 1.0-1.7 cm over the edge
 # for 3 asked, 2026-12-28); swing_clearance pays in full from this height, and per metre travelled (0.4 m/s as before), so that a slow swing earns nothing more.
 CLEAR_TOE = float(_env("CLEAR_TOE", "0"))
+# CLEAR_ONCE=1: with CLEAR_TOE, ground already covered by a foot is not paid again: a foot swung back and forth over an edge earned as much per second as a climb once W_CLEAR is 100.
+CLEAR_ONCE = _env("CLEAR_ONCE", "0") == "1"
 # rl15 dived off steps at 0.6-1.6 m/s under an overspeed cost on a 1 s average; and the climb needs some lean.
 VINST = float(_env("VINST", "0.35"))  # m/s, instantaneous pelvis speed allowed
 TRUNK_DEAD = math.radians(float(_env("TRUNK_DEAD", "0")))  # tilt allowed for free
@@ -583,6 +585,7 @@ class _State:
     self.sup = torch.zeros(n, 2, device=dev)  # time each foot has carried UP_LOAD continuously, s
     self.up = torch.zeros(n, 2, device=dev)  # time since each foot was last really standing (UP_LOAD for UP_T), s
     self.load = torch.zeros(n, 2, device=dev)  # normal load on each foot, N
+    self.clear_back = torch.zeros(n, 2, device=dev)  # CLEAR_ONCE
     self.since_land = torch.full((n,), 10.0, device=dev)  # time since the last landing of either foot, s
     self.land_gap = torch.zeros(n, device=dev)  # that time at this step's landing
     self.swing_land = torch.zeros(n, 2, device=dev)  # landing foot's swing time at this step's landing
@@ -2186,7 +2189,13 @@ def stairs_swing_clearance(env) -> torch.Tensor:
     fv = (robot.data.body_link_lin_vel_w[:, st.foot_ids, :2] * st.face[:, None]).sum(-1)
     on = on & (fv > 0.05)
   if CLEAR_TOE > 0:
-    v = (robot.data.body_link_lin_vel_w[:, st.foot_ids, :2] * st.face[:, None]).sum(-1).clamp(0.0, 1.0) / 0.4
+    v = (robot.data.body_link_lin_vel_w[:, st.foot_ids, :2] * st.face[:, None]).sum(-1)
+    if CLEAR_ONCE:
+      # st.clear_back: metres each foot went back and has not covered again, 0.5 at most (a walk asked backwards does not weigh on the next one)
+      ds, back = v * env.step_dt, st.clear_back * (env.episode_length_buf > 1)[:, None]
+      st.clear_back = (back - ds).clamp(0.0, 0.5)
+      v = (ds - back).clamp(min=0.0) / env.step_dt
+    v = v.clamp(0.0, 1.0) / 0.4
     return _stairs_only((((_sole_low(env) - top) / CLEAR_TOE).clamp(-1.0, 1.0) * v * on).sum(-1), env)
   r = ((fp[..., 2] - 0.10 - top) / 0.03).clamp(-1.0, 1.0)
   return _stairs_only((r * on).sum(-1), env)
