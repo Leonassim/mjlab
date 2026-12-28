@@ -2,7 +2,8 @@
 g1_maperr.py <ckpt.pt> <label> [out.csv]   each robot climbs a pit of 5 or 6 levels straight ahead with one constant error: the steps drawn EX cm too close, and what stands above its
 lowest foot drawn EZ cm too high. One csv line per level climbed: label, ex, ez, step height, level, worst overhang of the heel in cm, fall within 3 s (1/0), landings, capture point ahead
 of the heel (cm) when the other foot leaves the ground after the first of them. The median of the last figure with a right map is the overhang expected to cost half of the landings.
-PER robots per error and height, SECS, VX by environment."""
+out_supports.csv: one line per time the other foot leaves after such a landing: label, vx, ex, ez, step height, overhang, capture point inside the edge (cm), swing time of the other foot (s),
+where its heel lands past the edge (cm), height of the centre of mass (m), fall within 3 s. PER robots per error and height, SECS, VX by environment."""
 import csv, os, sys
 from dataclasses import asdict
 
@@ -66,7 +67,7 @@ s = u.scene["terrain_scan"].data; diff = (ground(s.hit_pos_w[..., 0]) - s.hit_po
 steps = [(prof[r].diff().abs() > 0.02).sum().item() for r in range(ROWS)]; H = [prof[r].diff().max().item() * 100 for r in range(ROWS)]
 print(f"MAPCHECK median {diff.median()*100:.2f} cm, share off by more than 1 cm {(diff > 0.01).float().mean():.3f}; edges per pit {steps}, step cm {[round(h, 1) for h in H]}; {N} robots")
 W = 9.81 * float(m.body_subtreemass[m.body("robot/pelvis").id]); fs = u.scene["feet_ground_contact"]
-alive = torch.ones(N, dtype=torch.bool); air = torch.zeros(N, 2); level = ground(rob.data.body_link_pos_w[:, FEET, 0]); land = []; fall = torch.full((N,), 1e9); far = torch.zeros(N)
+alive = torch.ones(N, dtype=torch.bool); air = torch.zeros(N, 2); level = ground(rob.data.body_link_pos_w[:, FEET, 0]); land = []; carry = []; wait = {}; fall = torch.full((N,), 1e9); far = torch.zeros(N)
 com = lambda: rob.data.data.subtree_com[:, rob.data.indexing.root_body_id].clone()  # whole robot
 c0 = com(); fp = torch.zeros(N, 2); last_foot = torch.full((N,), -1); idx = torch.full((N,), -1); capt = {}; flat = []  # idx: line of land that waits for the lift of the other foot
 pts = torch.arange(HEEL, TOE + 1e-6, RES)
@@ -82,17 +83,20 @@ for k in range(int(SECS / dt)):
     if hit.any():
       x = pos[:, j, :1] + ax[:, j, :1] * pts + ax[:, j, 1:] * SOLE; h = ground(x); hi = h.amax(1); first = (h >= hi[:, None] - 0.015).float().argmax(1); over = first * RES * ax[:, j, 0] * 100
       last_foot[hit] = j; idx[hit] = -1
-      for i in torch.nonzero(hit & (hi > level[:, j] + 0.02)).flatten().tolist(): idx[i] = len(land); land.append((i, round(hi[i].item(), 3), k * dt, over[i].item()))
+      for i in torch.nonzero(hit & (hi > level[:, j] + 0.02)).flatten().tolist(): idx[i] = len(land); land.append((i, round(hi[i].item(), 3), k * dt, over[i].item(), (pos[i, j, 0] + ax[i, j, 0] * HEEL).item() + over[i].item() / 100))
+      for i in [i for i in torch.nonzero(hit).flatten().tolist() if i in wait and carry[wait[i]][1] != j]: c = carry[wait.pop(i)]; c[5], c[6] = k * dt - c[2], 100 * ((pos[i, j, 0] + ax[i, j, 0] * HEEL).item() - c[4])
       level[hit, j] = hi[hit]
     air[:, j] = torch.where(f[:, j] > 0.5 * W, 0.0, torch.where(f[:, j] < 5, air[:, j] + dt, air[:, j]))
   for j in range(2):  # the other foot leaves while foot j, the last one that landed, carries
     for i in torch.nonzero(alive & (f[:, 1 - j] < 5) & (fp[:, 1 - j] >= 5) & (f[:, j] > 0.3 * W) & (last_foot == j)).flatten().tolist():
       v = 100 * (cp[i] - pos[i, j, 0] - ax[i, j, 0] * HEEL - ax[i, j, 1] * SOLE).item()
-      if idx[i] >= 0: capt.setdefault(int(idx[i]), v)
+      if idx[i] >= 0:
+        n = int(idx[i])
+        if n not in capt: capt[n] = v; wait[i] = len(carry); carry.append([i, j, k * dt, 100 * (cp[i].item() - land[n][4]), land[n][4], float("nan"), float("nan"), land[n][3], (c1[i, 2] - pos[i, j, 2] - SOLE).item()])
       else: flat.append(v)
   fp = f.clone()
 rows = []; by = {}
-for n, (i, z, tm, o) in enumerate(land): by.setdefault((i, z), []).append((tm, o, capt.get(n, float("nan"))))
+for n, (i, z, tm, o, _) in enumerate(land): by.setdefault((i, z), []).append((tm, o, capt.get(n, float("nan"))))
 for (i, z), L in by.items():
   nxt = min([tm for (a, b), M in by.items() if a == i and b > z + 0.02 for tm, *_ in M], default=1e9); last = max(l[0] for l in L)
   rows.append((LABEL, *[round(v * 100, 1) for v in err[i].tolist()], round(H[row[i]], 1), z, round(max(l[1] for l in L), 1), int(fall[i] < nxt and fall[i] - last < 3), len(L), round(L[0][2], 1)))
@@ -100,6 +104,15 @@ if OUT:
   new = not os.path.exists(OUT)
   with open(OUT, "a", newline="") as fo:
     w = csv.writer(fo); new and w.writerow("label ex_cm ez_cm step_cm level_m overhang_cm fell landings point_ahead_of_heel_cm".split()); w.writerows(rows)
+S = [(LABEL, VX, *[round(v * 100, 1) for v in err[i].tolist()], round(H[row[i]], 1), round(o, 1), round(m, 1), round(T, 2), round(w, 1), round(h, 2), int(0 < fall[i] - tk < 3)) for i, j, tk, m, _, T, w, o, h in carry]
+if OUT:
+  o2 = OUT.replace(".csv", "_supports.csv"); new = not os.path.exists(o2)
+  with open(o2, "a", newline="") as fo: w = csv.writer(fo); new and w.writerow("label vx ex_cm ez_cm step_cm overhang_cm inside_cm swing_s lands_past_edge_cm com_m fell".split()); w.writerows(S)
+Z = np.array([r[1:] for r in S], dtype=float).reshape(-1, 10)
+for lo, hi in ((-40, -12), (-12, -9), (-9, -6), (-6, -3), (-3, 0), (0, 3), (3, 6), (6, 10), (10, 40)):
+  a = Z[(Z[:, 5] >= lo) & (Z[:, 5] < hi)]
+  if len(a): print(f"G1MARGIN {LABEL} vx {VX} inside {lo}..{hi} cm: {int(a[:, 9].sum())} falls of {len(a)}, other foot put back behind the edge {int((a[:, 7] < -10).sum())}, swing {np.nanmedian(a[:, 6]):.2f} s, its heel lands {np.nanmedian(a[:, 7]):.0f} cm past the edge")
+if len(Z): print(f"G1SWING {LABEL} vx {VX} swing time median {np.nanmedian(Z[:, 6]):.2f} s (tenths {np.nanpercentile(Z[:, 6], 10):.2f} {np.nanpercentile(Z[:, 6], 90):.2f}), centre of mass {np.median(Z[:, 8]):.2f} m, exp(T/tau) {np.exp(np.nanmedian(Z[:, 6]) * np.sqrt(9.81 / np.median(Z[:, 8]))):.1f}")
 R = np.array([(*r[1:7], r[8]) for r in rows], dtype=float).reshape(-1, 7)
 for e in ERRS:
   a = R[(R[:, 0] == e[0]) & (R[:, 1] == e[1])]; me = (err * 100 - torch.tensor(e)).abs().sum(1) < 1e-3

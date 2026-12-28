@@ -79,14 +79,38 @@ class capture_outside:
     return ((short + margin).clamp(0, 0.10) / 0.05 * one).sum(-1)
 
 
+def step_cycle(env: ManagerBasedRlEnv, swing: float, both: float) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+  """Clock of the steps: phase of the cycle (two swings of `swing` s, two double supports of `both` s), feet that should be in the air, robots asked to walk. Half of the robots start with each foot."""
+  n, half = env.num_envs, swing + both
+  buf = getattr(env, "episode_length_buf", None)
+  t = torch.zeros(n, device=env.device) if buf is None else buf * env.step_dt
+  t = (t + half * (torch.arange(n, device=env.device) % 2)) % (2 * half)
+  walk = env.command_manager.get_command("twist").norm(dim=-1) > 0.05
+  return t / (2 * half), torch.stack((t < swing, (t >= half) & (t < half + swing)), -1) & walk[:, None], walk
+
+
+def step_phase(env: ManagerBasedRlEnv, swing: float, both: float) -> torch.Tensor:
+  phase, _, walk = step_cycle(env, swing, both)
+  return torch.stack((torch.sin(2 * torch.pi * phase), torch.cos(2 * torch.pi * phase)), -1) * walk[:, None]
+
+
+def step_timing(env: ManagerBasedRlEnv, swing: float, both: float) -> torch.Tensor:
+  """Share of the feet in the air or on the ground as the clock says."""
+  _, up, _ = step_cycle(env, swing, both)
+  sensor = env.scene["feet_ground_contact"].data
+  air, one = sensor.found.view(env.num_envs, 2) == 0, sensor.last_air_time.view(env.num_envs, 2)
+  env.extras["log"]["Metrics/swing_time_s"] = one[one > 0.1].mean() if (one > 0.1).any() else one.sum() * 0
+  return (air == up).float().mean(-1)
+
+
 class wrong_height_scan:
-  """Height scan with an error kept for the whole episode, in three regimes after Miki et al. 2022: right, displaced (steps up to one cell off in x and y, and up to `dz` m too high or too low
+  """Height scan with an error kept for the whole episode, in three regimes after Miki et al. 2022: right, displaced (steps up to `far` cells off in x and y, and up to `dz` m too high or too low
   above the lowest foot), unusable (`bad` m of noise per cell). `shares`: of the first two."""
 
   def __init__(self, cfg: ObservationTermCfg, env: ManagerBasedRlEnv):
     p, n = env.scene[cfg.params["sensor_name"]].cfg.pattern, env.num_envs
     self.nx, self.ny = (round(s / p.resolution) + 1 for s in p.size)
-    self.shares, self.dz = cfg.params["shares"], cfg.params["dz"]
+    self.shares, self.dz, self.far = cfg.params["shares"], cfg.params["dz"], cfg.params["far"]
     self.bad = torch.zeros(n, 1, device=env.device)
     self.ez = torch.zeros(n, 1, device=env.device)
     self.cells = torch.zeros(n, 2, dtype=torch.long, device=env.device)
@@ -98,10 +122,10 @@ class wrong_height_scan:
     off = (r >= self.shares[0]) & (r < sum(self.shares))
     self.bad[ids] = (r >= sum(self.shares)).float()
     self.ez[ids] = (2 * torch.rand_like(r) - 1) * self.dz * off
-    self.cells[ids] = torch.randint(-1, 2, self.cells[ids].shape, device=r.device) * off
+    self.cells[ids] = torch.randint(-self.far, self.far + 1, self.cells[ids].shape, device=r.device) * off
 
-  def __call__(self, env: ManagerBasedRlEnv, sensor_name: str, shares: tuple[float, float], dz: float, bad: float) -> torch.Tensor:
-    del shares, dz
+  def __call__(self, env: ManagerBasedRlEnv, sensor_name: str, shares: tuple[float, float], dz: float, far: int, bad: float) -> torch.Tensor:
+    del shares, dz, far
     frame, feet = env.scene[sensor_name].data.frame_pos_w[:, 0, 2:3], env.scene["foot_height_scan"].data
     ground = frame - envs_mdp.height_scan(env, sensor_name)
     dev, n = ground.device, len(ground)
@@ -126,12 +150,20 @@ def unitree_g1_blocks_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       s.pattern = GridPatternCfg(size=(1.2, 0.6), resolution=0.05)
       s.debug_vis = False
   cfg.observations["actor"].terms["height_scan"].noise = None if play else UniformNoiseCfg(n_min=-0.01, n_max=0.01)
-  if shares := os.environ.get("G1_MAP"):  # "right,displaced": shares of the episodes, the rest with an unusable map
-    a, b = (float(v) for v in shares.split(","))
+  if shares := os.environ.get("G1_MAP"):  # "right,displaced,cells": shares of the episodes, the rest with an unusable map; largest displacement in cells of 5 cm
+    a, b, far = (float(v) for v in shares.split(","))
     scan = cfg.observations["actor"].terms["height_scan"]
-    scan.func, scan.params = wrong_height_scan, {**scan.params, "shares": (a, b), "dz": 0.03, "bad": 0.1}
+    scan.func, scan.params = wrong_height_scan, {**scan.params, "shares": (a, b), "dz": 0.03, "far": int(far), "bad": 0.1}
   r = cfg.commands["twist"].ranges
   r.lin_vel_x, r.lin_vel_y, r.ang_vel_z = (-0.3, 0.8), (-0.3, 0.3), (-0.5, 0.5)
+  if vx := os.environ.get("G1_VX"):  # "min,max" of the forward speed, m/s, with little sideways speed: the range of the slow steps
+    r.lin_vel_x, r.lin_vel_y, r.ang_vel_z = tuple(float(v) for v in vx.split(",")), (-0.1, 0.1), (-0.3, 0.3)  # type: ignore[assignment]
+  if step := os.environ.get("G1_STEP"):  # "swing,weight": a foot stays in the air `swing` s at each step, 0.1 s on both feet in between
+    swing, w = (float(v) for v in step.split(","))
+    clock = {"swing": swing, "both": 0.1}
+    for group in ("actor", "critic"):
+      cfg.observations[group].terms["step_phase"] = ObservationTermCfg(func=step_phase, params=clock)
+    cfg.rewards["step_timing"] = RewardTermCfg(func=step_timing, weight=w, params=clock)
   if heel := os.environ.get("G1_HEEL"):  # "free,full,weight": cost of the heel over the void (m, m, per landing at 50 Hz)
     free, full, w = (float(v) for v in heel.split(","))
     cfg.scene.sensors = (cfg.scene.sensors or ()) + (
