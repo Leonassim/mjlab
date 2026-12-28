@@ -1,16 +1,17 @@
 # rhps1/stairs: 2026-12-28_09-19-10
 
-**Status: running, iteration 91000, launched 2026-12-28 09:19**
+**Status: running, iteration 92000, launched 2026-12-28 09:19**
 
 - Starts from: `2026-12-28_03-55-02/model_90000.pt`
 - Iterations: 90000 → 96001, 4096 robots in parallel
-- Code: `dcad2474`, recipe: `vt8`
+- Code: `3db888a8`, recipe: `vt8`
 
 ## Progress
 
 | Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
 |---:|---:|---:|---:|---:|---:|---:|
 | 91000 | 6.3 | 6.7 | 62 % | 46 % | 34 % | 6.6 |
+| 92000 | 6.2 | 6.5 | 58 % | 47 % | 36 % | 10.8 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
