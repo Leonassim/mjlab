@@ -1,6 +1,6 @@
 # rhps1/stairs: 2026-12-29_00-13-40
 
-**Status: running, iteration 40000, launched 2026-12-29 00:13**
+**Status: running, iteration 41000, launched 2026-12-29 00:13**
 
 - Starts from: `2026-12-28_15-14-11/model_37000.pt`
 - Iterations: 37000 → 43001, 4096 robots in parallel
@@ -13,6 +13,7 @@
 | 38000 | — | — | — | — | 37 % | -65.7 |
 | 39000 | — | — | — | — | 43 % | -178.9 |
 | 40000 | — | — | — | — | 41 % | -133.0 |
+| 41000 | — | — | — | — | 39 % | -122.9 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
