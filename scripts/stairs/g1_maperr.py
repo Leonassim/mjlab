@@ -1,0 +1,99 @@
+"""G1 climbing 50 cm wide steps with a wrong map: where the heel lands against the falls (second robot of the map error question).
+g1_maperr.py <ckpt.pt> <label> [out.csv]   each robot climbs a pit of 5 or 6 levels straight ahead with one constant error: the steps drawn EX cm too close, and what stands above its
+lowest foot drawn EZ cm too high. One csv line per level climbed: label, ex, ez, step height, level, worst overhang of the heel in cm, fall within 3 s (1/0). PER robots per error and
+height, SECS, VX by environment."""
+import csv, os, sys
+from dataclasses import asdict
+
+import mujoco
+import numpy as np
+import torch
+
+from mjlab.envs import ManagerBasedRlEnv
+from mjlab.rl import RslRlVecEnvWrapper
+from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls
+from mjlab.terrains.config import pyramid_stairs_inv
+
+CKPT, LABEL, OUT = sys.argv[1], sys.argv[2], (sys.argv[3] if len(sys.argv) > 3 else "")
+PER, SECS, VX = int(os.environ.get("PER", 12)), float(os.environ.get("SECS", 9)), float(os.environ.get("VX", 0.5))
+ERRS = [tuple(float(v) for v in e.split(",")) for e in os.environ.get("ERRS", "0,0 5,0 -5,0 0,-2 0,-1 0,1 0,2").split()]
+HEEL, TOE, SOLE, RES, ROWS = -0.064, 0.142, -0.035, 0.005, 4
+T = "Mjlab-Velocity-Blocks-Unitree-G1"
+
+torch.manual_seed(1); np.random.seed(1)
+cfg = load_env_cfg(T, play=True)
+gen = cfg.scene.terrain.terrain_generator
+gen.curriculum, gen.num_rows, gen.num_cols, gen.border_width, gen.seed = True, ROWS, 1, 5.0, 1
+gen.sub_terrains = {"up": pyramid_stairs_inv(proportion=1.0, step_height_range=(0.04, 0.12), step_width=0.5, platform_width=1.5, border_width=0.5)}
+cfg.scene.num_envs = N = len(ERRS) * ROWS * PER
+for e in ("randomize_terrain", "push_robot"): cfg.events.pop(e, None)
+cfg.events["reset_base"].params["pose_range"] = {"x": (-0.25, 0.25), "y": (-0.1, 0.1), "yaw": (-0.05, 0.05)}
+tw = cfg.commands["twist"]
+tw.rel_standing_envs, tw.rel_heading_envs, tw.resampling_time_range = 0.0, 1.0, (1e6, 1e6)
+tw.ranges.lin_vel_x, tw.ranges.lin_vel_y, tw.ranges.ang_vel_z, tw.ranges.heading = (VX, VX), (0.0, 0.0), (-0.5, 0.5), (0.0, 0.0)
+scan = cfg.observations["actor"].terms["height_scan"]; right = scan.func
+err = torch.tensor([ERRS[i // (ROWS * PER)] for i in range(N)]) / 100; row = torch.arange(N) // PER % ROWS
+prof = None
+
+def ground(x, ids=slice(None)):  # height of the terrain at world x [N, K], on the centre line of each robot's pit
+  i = ((x - u.scene.terrain.env_origins[ids, 0:1] + 4) / RES).round().long().clamp(0, prof.shape[1] - 1)
+  return torch.gather(prof[row[ids]], 1, i)
+
+def wrong(env, sensor_name, **kw):
+  if prof is None: return right(env, sensor_name=sensor_name, **kw)
+  d = env.scene[sensor_name].data; x = d.hit_pos_w[..., 0]; low = ground(env.scene["robot"].data.body_link_pos_w[:, FEET, 0]).amin(1, keepdim=True)
+  h = ground(x + err[:, :1]); h = h + err[:, 1:] * (h > low + 0.02)
+  return d.frame_pos_w[:, 0, 2:3] - h - kw.get("offset", 0.0)
+
+scan.func = wrong
+env = RslRlVecEnvWrapper(ManagerBasedRlEnv(cfg, device="cpu")); u = env.unwrapped; rob = u.scene["robot"]; dt = u.step_dt
+FEET = [rob.body_names.index(f"{s}_ankle_roll_link") for s in ("left", "right")]
+t = u.scene.terrain; t.terrain_levels[:] = row; t.terrain_types[:] = 0; t.env_origins[:] = t.terrain_origins[t.terrain_levels, t.terrain_types]
+m = u.sim.mj_model; d = mujoco.MjData(m); mujoco.mj_forward(m, d); body = m.body("terrain").id if "terrain" in [m.body(i).name for i in range(m.nbody)] else m.body("terrain/terrain").id
+geoms = [g for g in range(m.ngeom) if m.geom_bodyid[g] == body]; top = np.full((ROWS, int(8 / RES) + 1), -9.0)
+for r in range(ROWS):  # boxes only: highest top face under each point of the centre line
+  o = t.terrain_origins[r, 0].numpy(); xs = o[0] - 4 + np.arange(top.shape[1]) * RES
+  for g in geoms:
+    c, s = d.geom_xpos[g], m.geom_size[g]
+    if abs(c[1] - o[1]) <= s[1]: k = np.abs(xs - c[0]) <= s[0]; top[r, k] = np.maximum(top[r, k], c[2] + s[2])
+prof = torch.tensor(top, dtype=torch.float32)
+runner = load_runner_cls(T)(env, asdict(load_rl_cfg(T)), device="cpu")
+if CKPT != "none": runner.load(CKPT, load_cfg={"actor": True}, map_location="cpu")
+policy = runner.get_inference_policy(device="cpu")
+env.reset(); obs = env.get_observations()
+s = u.scene["terrain_scan"].data; diff = (ground(s.hit_pos_w[..., 0]) - s.hit_pos_w[..., 2]).abs()
+steps = [(prof[r].diff().abs() > 0.02).sum().item() for r in range(ROWS)]; H = [prof[r].diff().max().item() * 100 for r in range(ROWS)]
+print(f"MAPCHECK median {diff.median()*100:.2f} cm, share off by more than 1 cm {(diff > 0.01).float().mean():.3f}; edges per pit {steps}, step cm {[round(h, 1) for h in H]}; {N} robots")
+W = 9.81 * float(m.body_subtreemass[m.body("robot/pelvis").id]); fs = u.scene["feet_ground_contact"]
+alive = torch.ones(N, dtype=torch.bool); air = torch.zeros(N, 2); level = ground(rob.data.body_link_pos_w[:, FEET, 0]); land = []; fall = torch.full((N,), 1e9); far = torch.zeros(N)
+pts = torch.arange(HEEL, TOE + 1e-6, RES)
+for k in range(int(SECS / dt)):
+  with torch.inference_mode(): obs, *_ = env.step(policy(obs))
+  dead = u.termination_manager.terminated & alive; fall[dead] = k * dt; alive &= ~dead
+  f = fs.data.force.reshape(N, 2, -1).norm(dim=-1); pos, q = rob.data.body_link_pos_w[:, FEET], rob.data.body_link_quat_w[:, FEET]
+  ax = torch.stack([1 - 2 * (q[..., 2] ** 2 + q[..., 3] ** 2), 2 * (q[..., 1] * q[..., 3] + q[..., 0] * q[..., 2])], -1)  # x part of the foot's x and z axes
+  far = torch.where(alive, torch.maximum(far, rob.data.root_link_pos_w[:, 0] - t.env_origins[:, 0]), far)
+  for j in range(2):
+    hit = alive & (f[:, j] > 0.5 * W) & (air[:, j] > 0.1)
+    if hit.any():
+      x = pos[:, j, :1] + ax[:, j, :1] * pts + ax[:, j, 1:] * SOLE; h = ground(x); hi = h.amax(1); first = (h >= hi[:, None] - 0.015).float().argmax(1); over = first * RES * ax[:, j, 0] * 100
+      for i in torch.nonzero(hit & (hi > level[:, j] + 0.02)).flatten().tolist(): land.append((i, round(hi[i].item(), 3), k * dt, over[i].item()))
+      level[hit, j] = hi[hit]
+    air[:, j] = torch.where(f[:, j] > 0.5 * W, 0.0, torch.where(f[:, j] < 5, air[:, j] + dt, air[:, j]))
+rows = []; by = {}
+for i, z, tm, o in land: by.setdefault((i, z), []).append((tm, o))
+for (i, z), L in by.items():
+  nxt = min([tm for (a, b), M in by.items() if a == i and b > z + 0.02 for tm, _ in M], default=1e9); last = max(tm for tm, _ in L)
+  rows.append((LABEL, *[round(v * 100, 1) for v in err[i].tolist()], round(H[row[i]], 1), z, round(max(o for _, o in L), 1), int(fall[i] < nxt and fall[i] - last < 3), len(L)))
+if OUT:
+  new = not os.path.exists(OUT)
+  with open(OUT, "a", newline="") as fo:
+    w = csv.writer(fo); new and w.writerow("label ex_cm ez_cm step_cm level_m overhang_cm fell landings".split()); w.writerows(rows)
+R = np.array([r[1:7] for r in rows], dtype=float).reshape(-1, 6)
+for e in ERRS:
+  a = R[(R[:, 0] == e[0]) & (R[:, 1] == e[1])]; me = (err * 100 - torch.tensor(e)).abs().sum(1) < 1e-3
+  med = f"overhang median {np.median(a[:, 4]):.1f}, 90 % {np.percentile(a[:, 4], 90):.1f} cm" if len(a) else "no level climbed"
+  print(f"G1ERR {LABEL} ex {e[0]:+.0f} ez {e[1]:+.0f}: fell {int((fall[me] < 1e9).sum())} of {int(me.sum())}, climbed {len(a)} levels, went {far[me].median():.1f} m, {med}")
+for lo, hi in ((0, 2), (2, 4), (4, 6), (6, 8), (8, 10), (10, 12), (12, 15), (15, 18), (18, 21)):
+  a = R[(R[:, 4] >= lo) & (R[:, 4] < hi)]; print(f"G1HEEL {LABEL} {lo}-{hi} cm: {int(a[:, 5].sum())} falls of {len(a)}") if len(a) else None
+print("G1DONE", LABEL)
