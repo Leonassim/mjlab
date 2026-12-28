@@ -97,6 +97,8 @@ STOP_RAMP = float(_env("STOP_RAMP", "0"))  # s; >0: stop and stop-pose rewards r
 DECEL_T = float(_env("DECEL_T", "0"))  # s; >0: a stop ramps the sequence command down over this time (Leo 2026-12-17)
 SWINGH_TRK = _env("SWINGH_TRK", "0") == "1"  # swing height paid in proportion to the command tracking (stairs_otrack)
 SWINGH_V = float(_env("SWINGH_V", "0.2"))  # m/s, foot speed for full stairs_swing_h pay
+SWINGH_FWD = float(_env("SWINGH_FWD", "0"))  # m/s, > 0: stairs_swing_h and stairs_swing_knee pay the foot's speed along the direction asked, full at this, instead of |v| / SWINGH_V
+SWINGH_LOW = _env("SWINGH_LOW", "0") == "1"  # stairs_swing_h reads the lowest end of the sole, not the ankle: a heel kicked up earns nothing
 SWINGK_DEG = float(_env("SWINGK_DEG", "20"))  # deg, stairs_swing_knee saturates at this swing-over-stance flexion
 SWINGK_PROG = float(_env("SWINGK_PROG", "0"))  # m/s: stairs_swing_knee scaled by forward speed on stair tiles, full at this
 SOLEYAW_RAMP = float(_env("SOLEYAW_RAMP", "12000"))  # env steps, ramp of stairs_sole_yaw (~500 its x 24 steps)
@@ -206,7 +208,7 @@ OSEQ_ZERO = float(_env("OSEQ_ZERO", "0.25"))  # share of zero segments (stop and
 OSEQ_COMBO = float(_env("OSEQ_COMBO", "0.3"))  # share of 2- and 3-axis sign combos among the moving segments
 OSEQ_V = tuple(float(x) for x in _env("OSEQ_V", "0.12,0.08,0.08,0.3").split(","))  # fwd, back, side m/s, yaw rad/s
 # OSEQ_SPEED="0.6,2.0": each moving axis of a segment asks for this share of OSEQ_V (uniform), and the policy reads that share instead of a sign.
-# "speed_range" in AUTO opens the range from 1: the walk is learnt at one speed first.
+# "speed_range" in AUTO opens the range from 1: the walk is learnt at one speed first. Five values: lowest share, then the highest forward, back, side, yaw.
 OSEQ_SPEED = tuple(float(x) for x in _env("OSEQ_SPEED", "").split(",") if x)
 OSEQ_TAU = float(_env("OSEQ_TAU", "0.4"))  # s, body-velocity smoothing for the tracking reward
 OSEQ_STD = float(_env("OSEQ_STD", "0.7"))
@@ -718,7 +720,9 @@ class _State:
     cmd = cmd * (torch.arange(m, device=dev)[None] < nseg[:, None])[..., None]
     if OSEQ_SPEED:
       g = auto_share(env, "speed_range")
-      lo, hi = 1.0 + (OSEQ_SPEED[0] - 1.0) * g, 1.0 + (OSEQ_SPEED[1] - 1.0) * g
+      top = OSEQ_SPEED[1:] if len(OSEQ_SPEED) == 5 else OSEQ_SPEED[1:2] * 4
+      hi = torch.stack([torch.where(cmd[..., 0] > 0, top[0], top[1]), torch.full_like(cmd[..., 0], top[2]), torch.full_like(cmd[..., 0], top[3])], -1)
+      lo, hi = 1.0 + (OSEQ_SPEED[0] - 1.0) * g, 1.0 + (hi - 1.0) * g
       cmd = cmd * (lo + (hi - lo) * torch.rand(k, m, 3, device=dev))
     p_all = 1.0 if env.common_step_counter >= OSEQ_FWD_STEPS else 0.0
     if OSEQ_FWD_RAMP > 0:
@@ -1528,6 +1532,24 @@ def stairs_oprog(env) -> torch.Tensor:
   return _stairs_only(env._stairs.ogain / env.step_dt, env)
 
 
+def _foot_go(env) -> torch.Tensor:
+  """(n, 2), 0..1: how much each foot travels, min(|v_xy| / SWINGH_V, 1). SWINGH_FWD: its speed along the direction asked, nothing backwards (turning in
+  place keeps |v|). pr1rj 31000 kicked the foot 20 cm behind the pelvis (slot 1: 10): at 0.12 m/s, a 1 s swing needs a detour to stay above 0.2 m/s."""
+  st = env._stairs
+  rob = env.scene["robot"].data
+  v = rob.body_link_lin_vel_w[:, st.foot_ids, :2]
+  r = (v.norm(dim=-1) / SWINGH_V).clamp(max=1.0)
+  if SWINGH_FWD <= 0:
+    return r
+  q = rob.root_link_quat_w
+  yaw = torch.atan2(2 * (q[:, 0] * q[:, 3] + q[:, 1] * q[:, 2]), 1 - 2 * (q[:, 2] ** 2 + q[:, 3] ** 2))
+  c, s, o = torch.cos(yaw), torch.sin(yaw), st.ocmd
+  d = torch.where(st.oseq[:, None], torch.stack([c * o[:, 0] - s * o[:, 1], s * o[:, 0] + c * o[:, 1]], 1), st.face)
+  n = d.norm(dim=-1, keepdim=True)
+  f = ((v * (d / n.clamp(min=1e-6))[:, None]).sum(-1) / SWINGH_FWD).clamp(0.0, 1.0)
+  return torch.where(n > 0, f, r)
+
+
 def stairs_swing_h(env) -> torch.Tensor:
   """W_SWINGH: unloaded sole height over the ground, linear up to SWINGH_H then flat, times min(|v_xy| / SWINGH_V, 1),
   while a move is commanded (tardis: clearance while the foot travels; a per-second height pay taught rl25 to hold a
@@ -1535,12 +1557,11 @@ def stairs_swing_h(env) -> torch.Tensor:
   st = env._stairs
   robot = env.scene["robot"]
   fp = robot.data.body_link_pos_w[:, st.foot_ids]
-  h = fp[..., 2] - 0.10 - env.scene["stairs_ground"].data.hit_pos_w[:, :2, 2]
-  v = robot.data.body_link_lin_vel_w[:, st.foot_ids, :2].norm(dim=-1)
+  h = (_sole_low(env) if SWINGH_LOW else fp[..., 2] - 0.10) - env.scene["stairs_ground"].data.hit_pos_w[:, :2, 2]
   _, _, _, _, fn = _feet(env)
   swing = fn.view(fp.shape[0], 2, -1).sum(-1) <= 10.0
   on = (~st.arrived & ~st.paused & (env.episode_length_buf >= st.cmd_on))[:, None]
-  r = (h / SWINGH_H).clamp(0.0, 1.0) * (v / SWINGH_V).clamp(max=1.0) * swing * on
+  r = (h / SWINGH_H).clamp(0.0, 1.0) * _foot_go(env) * swing * on
   r = r.sum(-1)
   if SWINGH_TRK:
     # wkvlw/wkvlp lifted 5-6 cm whatever the command: otrack fell from 17 to 4/s, yaw from 0.95 to 0.3 of it.
@@ -1559,11 +1580,10 @@ def stairs_swing_knee(env) -> torch.Tensor:
     ids = env._st_knee_ids = [robot.joint_names.index(n) for n in ("L_KNEE_P", "R_KNEE_P")]
   q = robot.data.joint_pos[:, ids]
   ex = torch.stack([q[:, 0] - q[:, 1], q[:, 1] - q[:, 0]], -1)  # each leg above the other, feet ordered L, R
-  v = robot.data.body_link_lin_vel_w[:, st.foot_ids, :2].norm(dim=-1)
   _, _, _, _, fn = _feet(env)
   swing = fn.view(q.shape[0], 2, -1).sum(-1) <= 10.0
   on = (~st.arrived & ~st.paused & (env.episode_length_buf >= st.cmd_on))[:, None]
-  r = (ex / math.radians(SWINGK_DEG)).clamp(0.0, 1.0) * (v / SWINGH_V).clamp(max=1.0) * swing * on
+  r = (ex / math.radians(SWINGK_DEG)).clamp(0.0, 1.0) * _foot_go(env) * swing * on
   if SWINGK_PROG > 0:
     # stalled envs earned 113 vs 62 for arrivals by marching in place at the riser
     r = r * torch.where(st.pyr, (st.v_ema[:, 0] / SWINGK_PROG).clamp(0.0, 1.0), torch.ones_like(st.v_ema[:, 0]))[:, None]
