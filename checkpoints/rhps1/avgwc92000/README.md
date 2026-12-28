@@ -1,0 +1,1 @@
+Mean of vt9 (run 2026-12-28_13-47-49, from 2026-12-28_03-55-02 90000, vt7 with a new level paid for a flat foot with its whole sole on it) 91500, 91750 and 92000 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
