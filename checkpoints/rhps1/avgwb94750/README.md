@@ -1,0 +1,1 @@
+Mean of vt8b (run 2026-12-28_10-33-33, from 2026-12-28_09-19-10 92750, vt8 with a new level paid only for a flat foot (DEEP_FLAT)) 94250, 94500 and 94750 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
