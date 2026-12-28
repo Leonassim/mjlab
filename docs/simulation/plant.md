@@ -113,3 +113,20 @@ The link side keeps 0.03 kg.m2: with 0 the explicit springs become unstable over
 - The foot force sensor may be filtered; even with a simulated filter the new model stays closer to the robot.
 - The replay lasts 0.5 s: it checks the motors and the landings, not a whole walk.
 - Joint positions come from the motor side, so the hidden flexibility is only seen through the pelvis and the forces.
+
+## Robot and simulation with three drive settings (28 December 2026)
+
+Hand pushes, then the same walk, with the drive gains A (today), B (softer) and C (softest, with the target speed sent to the drives). The operator's commands were replayed in mc_mujoco.
+
+| robot / simulation | A | B | C |
+| --- | ---: | ---: | ---: |
+| damping of the fore-aft sway, % | 5.7 / 5.1 | 10.2 / 8.9 | 12.9 / 12.9 |
+| damping of the sideways sway, % | 4.4 / 12 | 7.5 / 12 | 9.3 / 16 |
+| action to joint read back, hip pitch, ms | 106 / 111 | 91 / 94 | 82 / 84 |
+| action to joint read back, knee, ms | 95 / 100 | 103 / 109 | 79 / 84 |
+| action to joint read back, ankle pitch, ms | 93 / 95 | 111 / 109 | 80 / 78 |
+| leg speed 2 to 3.5 Hz, walking forward, deg/s | 7.9 / 6.7 | 7.7 / 6.7 | 12.6 / 10.7 |
+
+- mc_mujoco with its nominal 10 ms has the total delay of the robot. The lag from target to encoder is 10 to 15 ms larger on the robot only because its delay comes after the QP and the simulated one before it.
+- The same random joint motion sent to both simulators (`scripts/stairs/exmj.py`): 10 ms in mc_mujoco are 18 ms of `RHPS1_ACTION_DELAY` in mjlab. The robot is at 10 to 20 ms, inside the 5 to 25 ms used in training.
+- The sideways sway is still damped two to three times too much in simulation.
