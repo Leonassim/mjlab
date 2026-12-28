@@ -1,0 +1,1 @@
+Mean of vt8 (run 2026-12-28_09-19-10, from 2026-12-28_03-55-02 90000, vt7 with stairs_commit and stairs_deep: balance kept on the back foot near an edge) 91500, 91750 and 92000 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
