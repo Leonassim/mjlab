@@ -66,7 +66,7 @@
   "agent.critic.rnn_num_layers": 1,
   "agent.experiment_name": "g1_velocity",
   "agent.logger": "wandb",
-  "agent.max_iterations": 4001,
+  "agent.max_iterations": 8001,
   "agent.num_steps_per_env": 24,
   "agent.obs_groups.actor": [
    "actor"
@@ -244,7 +244,7 @@
   "rewards.upright.std": 0.447214,
   "terminations.fell_over.limit_angle": 1.22173
  },
- "run": "2026-12-28_18-02-34",
+ "run": "2026-12-29_06-26-10",
  "settings": {
   "G1_TAG": "/g1b_lvl"
  },
