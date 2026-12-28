@@ -1,16 +1,23 @@
-# g1/velocity: 2026-12-28_18-02-34
+# g1/velocity: 2026-12-29_06-26-10
 
-**Status: running, iteration 1000, launched 2026-12-28 18:02**
+**Status: finished at iteration 8000 (launched 2026-12-29 06:26, ended 2026-12-29 08:20)**
 
 - Starts from: scratch
-- Iterations: 0 → 4001, 4096 robots in parallel
-- Code: `946f9f9f`, recipe: `g1_blocks`
+- Iterations: 0 → 8001, 4096 robots in parallel
+- Code: `611a490b`, recipe: `g1_blocks`
 
 ## Progress
 
 | Iteration | terrain levels/down | terrain levels/flat | terrain levels/max | terrain levels/mean | terrain levels/up | angular momentum mean | landing force mean | Early end | Mean reward |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | 0.000176 | 0 | 0.258 | 7.04e-05 | 0 | 1.09 | 168 | 100 % | 4.7 |
+| 1000 | 0 | 0 | 0.0708 | 1.73e-05 | 4.32e-05 | 1.08 | 169 | 100 % | 4.6 |
+| 2000 | 0.0122 | 0.0148 | 1.68 | 0.0125 | 0.0116 | 1.06 | 177 | 91 % | 10.4 |
+| 3000 | 1.01 | 2.32 | 8.92 | 1.57 | 1.75 | 1.16 | 184 | 31 % | 29.3 |
+| 4000 | 3.93 | 5.86 | 9 | 4.99 | 5.63 | 1.1 | 197 | 22 % | 36.1 |
+| 5000 | 5.37 | 5.9 | 9 | 5.38 | 5.12 | 1.08 | 199 | 19 % | 39.9 |
+| 6000 | 5.56 | 5.93 | 9 | 5.48 | 5.16 | 1.02 | 199 | 12 % | 47.4 |
+| 7000 | 5.26 | 6.01 | 9 | 5.32 | 5.03 | 1.04 | 202 | 16 % | 44.0 |
+| 8000 | 5.26 | 5.89 | 9 | 5.39 | 5.26 | 0.994 | 200 | 12 % | 49.5 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
@@ -24,6 +31,14 @@ task and nothing about edges. It is the second robot of the article: where its h
 Success: it climbs 12 cm steps at 0.5 m/s with a correct map (at least 9 robots of 10 out of the pit); 4000 iterations should do, 6000 at most.
 Launch: MJLAB_RECIPE=scripts/stairs/g1_blocks.env uv run train Mjlab-Velocity-Blocks-Unitree-G1 --env.scene.num-envs 4096 --agent.max-iterations 4000 --agent.seed 1 --agent.logger wandb
 --agent.upload-model False --agent.save-interval 250 --video True --video-interval 6000 ; then push model_4000 (and 3000) as checkpoints/g1/blocks_s1_<iteration>.pt
+
+<details><summary>Differences from the previous run (`2026-12-28_18-02-34`): 1</summary>
+
+| Name | Before | Now |
+|---|---|---|
+| agent.max_iterations | 4001 | 8001 |
+
+</details>
 
 ## Rewards (what to do)
 
@@ -138,7 +153,7 @@ agent.critic.rnn_hidden_dim: 256
 agent.critic.rnn_num_layers: 1
 agent.experiment_name: g1_velocity
 agent.logger: wandb
-agent.max_iterations: 4001
+agent.max_iterations: 8001
 agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']

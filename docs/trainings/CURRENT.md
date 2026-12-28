@@ -1,22 +1,10 @@
-# rhps1/stairs: 2026-12-29_00-13-40
+# rhps1/stairs: 2026-12-29_08-21-34
 
-**Status: running, iteration 42000, launched 2026-12-29 00:13**
+**Status: running, launched 2026-12-29 08:21**
 
-- Starts from: `2026-12-28_15-14-11/model_37000.pt`
-- Iterations: 37000 → 43001, 4096 robots in parallel
-- Code: `19453875`, recipe: `pr1rl`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 38000 | — | — | — | — | 37 % | -65.7 |
-| 39000 | — | — | — | — | 43 % | -178.9 |
-| 40000 | — | — | — | — | 41 % | -133.0 |
-| 41000 | — | — | — | — | 39 % | -122.9 |
-| 42000 | — | — | — | — | 43 % | -174.7 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Starts from: `2026-12-29_00-13-40/model_43000.pt`
+- Iterations: 43000 → 47001, 4096 robots in parallel
+- Code: `a43e49b6`, recipe: `pr1rm`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -42,27 +30,24 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-pr1rl: pr1rk with its two faults priced (2026-12-28). pr1rk 37000 walks at the speed asked without a fall, but bends the knee alone when a foot leaves the ground and leaves it there
-while the body moves on: 19 cm behind the body, heel 12 cm up. And after a walk it rocks fore-aft at 1.6 Hz: 1.7 deg/s in mjlab, up to 8 in mc_mujoco with 10 ms of delay or a stiff ankle.
-New: W_FOOTBACK, the distance of the unloaded foot beyond 12 cm behind its hip; W_RESTV, the speed of the leg joints while the command is off; ankle springs up to 4500 N.m/rad
-(the standing robot matches 4000, the training stopped at 1700).
-Starts from pr1rk 37000. Pass: that of pr1rk, above all foot at most 14 cm behind the body and heel at most 10 cm up; at rest, legs at most 0.5 deg/s, also with 20 ms and with 4000.
-Builds on recipe `pr1rk`.
+pr1rm: pr1rl on the corrected simulated robot (2026-12-29). The standing sway and the landing peaks measured on the robot gave harder soles, soles that no longer creep sideways and a stiffer
+ankle: vt12 has them, the walker does not yet. Nothing else changes; the contact solver gets the 10 and 20 iterations that this friction needs.
+Starts from pr1rl 43000, 4000 iterations. Pass: that of pr1rl, above all legs at most 0.5 deg/s at rest, also with 20 ms of delay (pr1rl 41000: 3.2) and with the ankle at 4000.
+Builds on recipe `pr1rl`.
 
 | Recipe setting | Value |
 |---|---|
-| W_FOOTBACK | -150 |
-| W_RESTV | -30 |
-| SERIES_K_ANKLE_P | 1100,4500 |
+| FOOT_SOLREF | -1500,-20 |
+| IMPRATIO | 100 |
+| SOLVER | 10,20 |
 
-<details><summary>Differences from the previous run (`2026-12-28_18-24-52`): 116</summary>
+<details><summary>Differences from the previous run (`2026-12-29_03-03-05`): 108</summary>
 
 | Name | Before | Now |
 |---|---|---|
 | stairs_capture_point | 0.0 | -2.0 |
-| stairs_deep | 40.0 | — |
 | stairs_edgest | -20.0 | — |
-| stairs_edgesw | -30.0 | — |
+| stairs_edgesw | -100.0 | — |
 | stairs_fclear | -10.0 | -40.0 |
 | stairs_footback | — | -150.0 |
 | stairs_inpl | -3.0 | — |
@@ -73,8 +58,7 @@ Builds on recipe `pr1rk`.
 | stairs_skim | — | -400.0 |
 | stairs_soleflat | -6.0 | -12.0 |
 | stairs_static_balance | 0.0 | 1.0 |
-| stairs_swing_clearance | 25.0 | 6.0 |
-| stairs_swingh | — | 40.0 |
+| stairs_swing_clearance | 100.0 | 6.0 |
 | stairs_touchdown | -10.0 | -8.0 |
 | stairs_trunk | -120.0 | -1200.0 |
 | stairs_upright | 0.0 | -2.0 |
@@ -91,7 +75,6 @@ Builds on recipe `pr1rk`.
 | LEG_VIB_RAMP_OFF | — | 24000 |
 | PUSH_XY | 0.15 | 0.5 |
 | REWARD_FLOOR | -30 | -100 |
-| SERIES_K_ANKLE_P | 1100,1700 | 1100,4500 |
 | AUTO | — | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0:0.6;lean_robot:0.6:1.0;speed_range:0.6:1.0 |
 | AUTO_DOWN | — | 0.45 |
 | AUTO_IT | — | 3000 |
@@ -99,11 +82,8 @@ Builds on recipe `pr1rk`.
 | AUTO_UP | — | 0.6 |
 | BWC_RAMP | 0 | 72000 |
 | CLEAR_H | — | 0.08 |
+| CLEAR_ONCE | 1 | — |
 | CLEAR_TOE | 0.04 | — |
-| DEEP_COMMIT | 10 | — |
-| DEEP_FLAT | 5,12 | — |
-| DEEP_OUT | 0.02,0.12 | — |
-| DEEP_STEP | 0.24,0.32 | — |
 | EDGE_M | 0.04 | — |
 | EDGE_UP | 1 | — |
 | FRAC | 0.5 | 0 |
@@ -147,10 +127,7 @@ Builds on recipe `pr1rk`.
 | SOLEFLAT_LOAD_ST | 0.6 | — |
 | SOLEFLAT_REL | 1 | — |
 | STRIDE_MIN | 0.05 | — |
-| SWINGH_FWD | — | 0.6 |
-| SWINGH_H | — | 0.07 |
-| SWINGH_LOW | — | 1 |
-| SWINGH_TRK | — | 1 |
+| SWINGH_H | 0.08 | 0.07 |
 | SWINGK_PROG | 0.1 | — |
 | TD_VMAX | 0.13 | 0.06 |
 | TREADS | 0.27,0.30,0.33,0.36 | — |
@@ -169,6 +146,7 @@ Builds on recipe `pr1rk`.
 | agent.actor.distribution_cfg.class_name | GaussianDistribution | mjlab.tasks.tracking.config.rhps1.learner:LegsGaussian |
 | agent.algorithm.entropy_coef | 0.0 | 0.002 |
 | agent.algorithm.use_clipped_value_loss | True | False |
+| agent.max_iterations | 6001 | 4001 |
 | commands.motion.stairs_kinds | ['up', 'up', 'up', 'up', 'flat', 'obst'] | — |
 | commands.motion.stairs_treads | [0.27, 0.3, 0.33, 0.36, 0.0, 0.0] | — |
 | events.lean_robot.newtons | — | 60.0 |
@@ -337,11 +315,13 @@ RHPS1_DRIVE_SCALE=0.35,0.8
 RHPS1_FEET_HEIGHT_STD=0.015
 RHPS1_FEET_HEIGHT_W=5
 RHPS1_FOOT_FRICTION=1.0
+RHPS1_FOOT_SOLREF=-1500,-20
 RHPS1_FRICTION_RANGE=0.3,1.2
 RHPS1_FULL_HISTORY=10
 RHPS1_FUSE_ACT=1
 RHPS1_HEADING_W=1
 RHPS1_HOLD_LAST_ACTION=1
+RHPS1_IMPRATIO=100
 RHPS1_KL_CLIP=10
 RHPS1_LEAN_FREE=25
 RHPS1_LEAN_N=60
@@ -377,7 +357,7 @@ RHPS1_SERIES_K_CROTCH_R=5800,8500
 RHPS1_SERIES_K_CROTCH_Y=1800,2600
 RHPS1_SERIES_K_KNEE=7000,10300
 RHPS1_SLIP_SPEED_W=-20
-RHPS1_SOLVER=5,10
+RHPS1_SOLVER=10,20
 RHPS1_STAIRS=1
 RHPS1_STAIRS_AIR_WIN=0.3,1.2
 RHPS1_STAIRS_AIR_WIN0=0.05,0.6
@@ -618,7 +598,7 @@ agent.critic.rnn_hidden_dim: 256
 agent.critic.rnn_num_layers: 1
 agent.experiment_name: rhps1_tracking
 agent.logger: wandb
-agent.max_iterations: 6001
+agent.max_iterations: 4001
 agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
