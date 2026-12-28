@@ -1,0 +1,5 @@
+# Runs of the rtx4080, in order. The next one starts as soon as the one before ends (finished, stopped or crashed); recipes are read from main at launch time.
+# 4096 robots, gamma 0.99, lam 0.95. stairs: entropy 0, fixed lr 1e-4. Stops only on NaN, crash, disk < 2 GB.
+# task  recipe  start                                        from   to      means  at                   level_file  DS_IT  seed
+stairs  vt14    checkpoints/rhps1/avgwf94000/model_94000.pt  94000  100000  avgwh  96000,98000,100000   vt12        47006  7
+stairs  vt13    checkpoints/rhps1/avgwf94000/model_94000.pt  94000  100000  avgwg  96000,98000,100000   vt12        47006  7
