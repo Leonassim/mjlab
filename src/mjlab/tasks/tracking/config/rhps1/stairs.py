@@ -246,6 +246,9 @@ OMNI_R = float(_env("OMNI_R", "0.4"))  # m per rad of turn in the progress ratch
 # Léo 2026-11-30 (mc_mujoco tSeA 24000): 8 steps of 2-7 cm before the first riser, the cadence pay only asked
 # for a 1 cm record per step; descents put 10-18 cm of the 23.5 cm sole past the nosing.
 STRIDE_MIN = float(_env("STRIDE_MIN", "0"))  # m of new progress record a step must add to earn stairs_cadence
+STEEP_H = float(_env("STEEP_H", "0.02"))  # m: stairs_steep looks at how far the foot travels while it comes down this last part
+STEEP_FREE = float(_env("STEEP_FREE", "0.01"))  # m of that travel for free
+STEEP_ALL = _env("STEEP_ALL", "0") == "1"  # every landing, not only those on another level
 RETR_WIN = float(_env("RETR_WIN", "0.15"))  # s before touchdown scanned for pull-back (stairs_retract)
 RETR_FREE = float(_env("RETR_FREE", "0.005"))  # m of pull-back allowed for free
 OVERHANG_FREE = float(_env("OVERHANG_FREE", "0.03"))  # m of sole past its level's edge allowed (stairs_overhang)
@@ -1330,6 +1333,28 @@ def stairs_retract(env) -> torch.Tensor:
   st = env._stairs
   e = torch.relu(st.retr - RETR_FREE) / 0.01
   return (st.land.float() * e).sum(-1) / env.step_dt * _not_pushed(env)
+
+
+def stairs_steep(env) -> torch.Tensor:
+  """W_STEEP (< 0): per landing on another level, cm the foot still travels while its lowest end comes down the last STEEP_H, beyond STEEP_FREE, linear. An obstacle that much higher than
+  the map takes this travel off the landing: 3 cm less sole on the block per cm of height in mc_mujoco (680 pairs), and the falls follow the sole left on the block."""
+  st = env._stairs
+  rob = env.scene["robot"].data
+  p = torch.cat([rob.body_link_pos_w[:, st.foot_ids, :2], _sole_low(env)[..., None]], -1)
+  buf = getattr(env, "_steep_buf", None)
+  if buf is None:
+    buf = p[:, None].repeat(1, int(round(0.6 / env.step_dt)) + 1, 1, 1)
+    env._steep_z = p[..., 2].clone()  # height of each foot's previous landing
+  fresh = env.episode_length_buf <= 1
+  buf = env._steep_buf = torch.where(fresh[:, None, None, None], p[:, None].expand_as(buf), torch.cat([buf[:, 1:], p[:, None]], 1))
+  above = buf[..., 2] > p[:, None, :, 2] + STEEP_H
+  last = torch.where(above, torch.arange(buf.shape[1], device=buf.device)[None, :, None], -1).max(1).values  # -1: never that high
+  at = buf.gather(1, last.clamp(min=0)[:, None, :, None].expand(-1, 1, -1, 3))[:, 0]
+  d = (p[..., :2] - at[..., :2]).norm(dim=-1)
+  new = st.land & (last >= 0) & (STEEP_ALL | ((p[..., 2] - env._steep_z).abs() > 0.01))
+  env._steep_z = torch.where(st.land | fresh[:, None], p[..., 2], env._steep_z)
+  env._steep_d = torch.where(new, d, torch.full_like(d, float("nan")))  # read by the probes
+  return _stairs_only((torch.relu(d - STEEP_FREE) / 0.01 * new).sum(-1), env) / env.step_dt * _not_pushed(env)
 
 
 def stairs_touchdown(env) -> torch.Tensor:
@@ -3102,7 +3127,7 @@ def apply(cfg, play: bool = False) -> None:
                  ("STEP", stairs_step), ("INPL", stairs_inplace), ("OPROG", stairs_oprog), ("SWINGH", stairs_swing_h),
                  ("VRATE", stairs_vrate), ("EDGEST", stairs_edge_stance), ("EDGESW", stairs_edge_swing), ("DEEP", stairs_deep), ("COMMIT", stairs_commit), ("SWINGK", stairs_swing_knee), ("PDRIFT", stairs_posture_drift),
                  ("SOLEYAW", stairs_sole_yaw), ("HEADHOLD", stairs_headhold), ("SOLEFLAT", stairs_sole_flat), ("SKIM", stairs_skim),
-                 ("RETR", stairs_retract), ("EVENFEET", stairs_even_feet)):
+                 ("RETR", stairs_retract), ("EVENFEET", stairs_even_feet), ("STEEP", stairs_steep)):
       if w(k, "0") != 0:
         cfg.rewards["stairs_" + k.lower()] = RewardTermCfg(func=f, weight=w(k, "0"))
     if FLIGHT_RELAX != 1.0:

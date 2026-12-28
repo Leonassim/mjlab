@@ -95,6 +95,7 @@ MEANING = {
   "stairs_foothold": "foot placed with more than half of the sole over the void",
   "stairs_overhang": "sole sticking out over the edge of the step",
   "stairs_deep": "first foot placed deep on a higher step (paid once per step)",
+  "stairs_steep": "foot still travelling forward during the last 2 cm of its descent onto another level",
 }
 TERMINATIONS = {
   "time_out": "normal end of the episode",
