@@ -2218,6 +2218,12 @@ def stairs_deep(env) -> torch.Tensor:
   if DEEP_COMMIT > 0:
     d = _capture_ahead(env).flip(1)  # of the foot that carried until now
     hold = (1.0 - d / DEEP_COMMIT).clamp(0.0, 1.0)
+    if DEEP_FLAT[1] > 0:  # vt8 reached far ahead with the foot pitched by 12 deg to be paid at the first touch
+      pit, rol = _foot_tilt(env)
+      rp, rr, ok = _sole_ground_tilt(env)
+      ok = ok & st.obst[:, None]
+      tilt = torch.maximum(torch.where(ok, rp, pit).abs(), torch.where(ok, rr, rol).abs())
+      hold = hold * ((DEEP_FLAT[1] - tilt) / (DEEP_FLAT[1] - DEEP_FLAT[0])).clamp(0.0, 1.0)
     # The way down pays too, once per level left: the whole sole on lower ground (top is then the lower level).
     gmin = torch.where(fresh, top.max(-1).values, st.gmin) if hasattr(st, "gmin") else top.max(-1).values
     down = st.land & (top < gmin[:, None] - 0.01) & (top > -100) & ~fresh[:, None]
@@ -2230,6 +2236,7 @@ def stairs_deep(env) -> torch.Tensor:
 # The bench (2026-12-28, vt7's 90000): at the landing the capture point is 3 to 6 cm past the toe of the carrying foot on the flat, 11 cm on the way up a 6.5 cm block and 16 cm on the way down.
 # The robot is committed before the ground confirms the map: a block missing, unseen or 2 cm off makes it fall.
 DEEP_COMMIT = float(_env("DEEP_COMMIT", "0"))  # m, > 0: stairs_deep times 1 with the capture point behind that toe, 0 this far past it, and also paid on the way down
+DEEP_FLAT = tuple(math.radians(float(x)) for x in _env("DEEP_FLAT", "0,0").split(","))  # deg, with DEEP_COMMIT: full pay for a foot landing up to the first tilt, nothing from the second. 0,0: off
 COMMIT_CAP = float(_env("COMMIT_CAP", "0.15"))  # m, stairs_commit saturates
 
 
