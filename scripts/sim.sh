@@ -27,6 +27,6 @@ if [ "$mode" != camera ]; then
 else
   d=${A[1]:-60} h=${A[2]:-6.5}; export RLQP_VISION=1 RLQP_BENCH_POLICY_INDEX=0  # as on the robot: slot 0 until the vision is ticked
   RLQP_BOXES=$(python3 -c "x = .108 + $d / 100; print(round(x, 3), round(x + .4, 3), -.2, .2, $h / 100)"); export RLQP_BOXES
-  echo "sim.sh: block of $h cm, $d cm from the toes, simulated camera"
+  echo "sim.sh: block of $h cm, $d cm from the toes, simulated camera. Tick NewRLQPController > Vision BEFORE arming: until then the robot has slot 0, which does not see the block"
 fi
 exec "$HOME/src/rl_controller/scripts/mc_mujoco_stairs.sh" 0.04 0.27 -- --sync "$@"  # --sync: real time, or it runs 3 times faster and the simulated camera is late
