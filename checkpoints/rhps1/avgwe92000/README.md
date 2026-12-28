@@ -1,0 +1,1 @@
+Mean of vt11 (run 2026-12-28_18-24-52, from 2026-12-28_03-55-02 90000, vt9 with a new level paid only for a step of ordinary length) 91500, 91750 and 92000 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
