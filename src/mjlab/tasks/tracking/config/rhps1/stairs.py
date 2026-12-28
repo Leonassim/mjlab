@@ -132,6 +132,7 @@ OBST_FRAC = float(_env("OBST_FRAC", "0"))
 OBST_H = tuple(float(x) for x in _env("OBST_H", "0.03,0.12").split(","))  # riser height at level 0 and at the top level
 OBST_N = int(_env("OBST_N", "14"))  # obstacles per tile
 OBST_P = tuple(float(x) for x in _env("OBST_P", "0.35,0.15,0.25,0.25").split(","))  # shares: box, round, two-step, flight
+OBST_BOXW = tuple(float(x) for x in _env("OBST_BOXW", "0.3,1.5").split(","))  # m, width of the boxes; the soles take 32 cm side by side
 OBST_TILT = math.radians(float(_env("OBST_TILT", "0")))  # tilted tops: up to this slope whatever the riser (0: ob1's, 40 % of the riser)
 OBST_TILT_P = float(_env("OBST_TILT_P", "0.4"))  # share of the boxes (and rounds when OBST_TILT > 0) with a tilted top
 # Share of the obstacle tiles that hold one gable (a slope up then down, no riser) instead of the field; its slope and the
@@ -153,6 +154,10 @@ OBST_LVL_MAX = int(_env("OBST_LVL_MAX", "-1"))  # level cap on obstacle tiles; -
 SOLEFLAT_REL = _env("SOLEFLAT_REL", "0") == "1"
 OBST_R = float(_env("OBST_R", "1.65"))  # obstacles fill the disk of this radius around the tile centre, m
 OBST_SPAWN = float(_env("OBST_SPAWN", "2.0"))  # spawn this far from the centre facing it, m
+OBST_LAT = float(_env("OBST_LAT", "0.3"))  # m, half width of the band of spawns across the path on obstacle tiles
+# Sides the obstacle tiles are entered from when OBST_SLOPE > 0. 4: the fields from all their sides, the gables still from
+# two; needs OBST_COLS > 0, the only case where the gables are known.
+OBST_SIDES = int(_env("OBST_SIDES", "2"))
 OBST_PAST = float(_env("OBST_PAST", "0.5"))  # goal: this far past the centre (arrival = crossed the field), m  # climb spawn distance from the first riser, m
 # Leo 2026-11-14: approach from flat ground at an angle, place the feet before the first step. Spawn heading
 # spread around the stairs axis (+-, deg) and a yaw command (sign, as the direction command) toward that axis.
@@ -427,7 +432,7 @@ class ObstacleFieldCfg(SubTerrainCfg):
       if OBST_YAW0 >= 0:
         yaw = (yaw / np.pi - 0.5) * 2 * np.radians(OBST_YAW0 + (90 - OBST_YAW0) * ease)
       if kind == 0:
-        L, W = rng.uniform(0.3, 1.2), max(wide, rng.uniform(0.3, 1.5))
+        L, W = rng.uniform(0.3, 1.2), max(wide, rng.uniform(*OBST_BOXW))
         R = 0.5 * np.hypot(L, W)
       elif kind == 1:
         rad = rng.uniform(0.2, 0.7)
@@ -686,9 +691,10 @@ class _State:
       o = self.obst[ids]
       s_o = OBST_SPAWN + torch.rand(k, device=dev) * 0.2
       if OBST_SLOPE > 0:  # from +-x only: a gable is met on its slopes, never on its flank
-        u = torch.where(o[:, None], torch.stack([torch.where(quarter < 2, 1.0, -1.0), torch.zeros_like(s_o)], 1), u)
+        two = o & self.gable[ids] if OBST_SIDES == 4 and OBST_COLS > 0 else o
+        u = torch.where(two[:, None], torch.stack([torch.where(quarter < 2, 1.0, -1.0), torch.zeros_like(s_o)], 1), u)
         self.u[ids] = u
-      lat_o = torch.stack([-u[:, 1], u[:, 0]], 1) * (torch.rand(k, 1, device=dev) - 0.5) * 0.6
+      lat_o = torch.stack([-u[:, 1], u[:, 0]], 1) * (torch.rand(k, 1, device=dev) - 0.5) * 2 * OBST_LAT
       xy = torch.where(o[:, None], c + u * s_o[:, None] + lat_o, xy)
       ground = torch.where(o, torch.zeros_like(ground), ground)
       self.face[ids] = torch.where(o[:, None], -u, self.face[ids])
@@ -2383,6 +2389,35 @@ def stairs_commit(env) -> torch.Tensor:
   return _stairs_only(d * one * _edge_near(env) * (env.episode_length_buf >= st.cmd_on) * ~st.gable, env)
 
 
+# CAPT_IN: m, how far inside the carried part of the sole the capture point must be when a single foot is on the ground. mc_mujoco, 6.5 cm block, right map, 503 single supports on the block and
+# just behind it (2026-12-29), lost within 1.5 s: 18 of the 20 where the point is more than 2 cm outside when the other foot leaves, 7 of 13 from 1 to 2 cm, 3 of the 470 others.
+# On the way down the feet land 4 cm closer to each other than on flat ground and the point is 4 to 8 cm outside of the ankle: 8 falls of 10 beyond 6.5 (the sole ends at 5), 2 of 33 below.
+CAPT_IN = float(_env("CAPT_IN", "0.02"))
+CAPT_CAP = float(_env("CAPT_CAP", "0.10"))
+
+
+def stairs_capture_single(env) -> torch.Tensor:
+  """W_CAPT (< 0): on one foot, capture point behind the ground that carries the sole or on its outer side, where no step of the other foot can catch the robot, from CAPT_IN inside, per 5 cm."""
+  st, rob = env._stairs, env.scene["robot"].data
+  d = env.scene["stairs_carry"].data
+  p, q = rob.body_link_pos_w[:, st.foot_ids], rob.body_link_quat_w[:, st.foot_ids]
+  n, r = p.shape[0], d.distances.shape[1] // 2
+  ok = ((d.distances >= 0) & (d.distances < SOLE_RAY_DEPTH)).view(n, 2, r)
+  ax = [_rotate(q, torch.tensor(v, device=p.device).expand_as(p))[..., :2] for v in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0))]
+  fwd, out = (a / a.norm(dim=-1, keepdim=True).clamp(min=1e-3) for a in ax)
+  out = out * torch.tensor((1.0, -1.0), device=p.device)[None, :, None]  # foot_ids = (left, right)
+  pts = d.hit_pos_w[..., :2].view(n, 2, r, 2) - p[:, :, None, :2]
+  back = torch.where(ok, (pts * fwd[:, :, None]).sum(-1), torch.full_like(pts[..., 0], 1e3)).min(-1).values
+  side = torch.where(ok, (pts * out[:, :, None]).sum(-1), torch.full_like(pts[..., 0], -1e3)).max(-1).values
+  com = _com(env)
+  h = (com[:, None, 2] - p[..., 2] + 0.10).clamp(min=0.3)
+  cp = com[:, None, :2] + st.com_vel[:, None, :2] / torch.sqrt(9.81 / h)[..., None] - p[..., :2]
+  short = torch.maximum(back - (cp * fwd).sum(-1), (cp * out).sum(-1) - side) + CAPT_IN
+  on = st.load > 10.0
+  one = (on.sum(-1) == 1) & (env.episode_length_buf >= st.cmd_on)
+  return _stairs_only((short.clamp(0.0, CAPT_CAP) / 0.05 * on * ok.any(-1)).sum(-1) * one, env)
+
+
 def stairs_edge_swing(env) -> torch.Tensor:
   """W_EDGESW (< 0): foot in the air that passes an edge with less than EDGE_M of height, times its horizontal speed: the cost of a crossing does not depend on its pace. Off on ramps."""
   st = env._stairs
@@ -3067,6 +3102,10 @@ def apply(cfg, play: bool = False) -> None:
   stage = int(_env("STAGE", "9"))  # bisection: 1 terrain, 2 + sensors, 3 + command, 9 all
   if stage < 2:
     return
+  if float(_env("W_CAPT", "0")) != 0:  # the whole sole, 11 x 5 rays
+    cfg.scene.sensors = cfg.scene.sensors + (RayCastSensorCfg(
+      name="stairs_carry", frame=tuple(ObjRef(type="body", name=b, entity="robot") for b in ("L_ANKLE_P_LINK", "R_ANKLE_P_LINK")),
+      pattern=GridPatternCfg(size=(0.235, 0.10), resolution=(0.0235, 0.025), offset=(0.015, 0.0)), ray_alignment="base", max_distance=0.4, include_geom_groups=(0,)),)
   feet = r"^(L_ANKLE_P_LINK|R_ANKLE_P_LINK)$"
   cfg.scene.sensors = cfg.scene.sensors + (
     RayCastSensorCfg(
@@ -3184,7 +3223,7 @@ def apply(cfg, play: bool = False) -> None:
                  ("SAMETREAD", stairs_same_tread), ("HEADERR", stairs_heading_err), ("ROLL", stairs_roll),
                  ("STOPPOSE", stairs_stop_pose), ("RESTV", stairs_rest_speed), ("STILLSLIP", stairs_still_slip), ("OTRACK", stairs_otrack), ("HIKE", stairs_hike),
                  ("STEP", stairs_step), ("INPL", stairs_inplace), ("OPROG", stairs_oprog), ("SWINGH", stairs_swing_h),
-                 ("VRATE", stairs_vrate), ("EDGEST", stairs_edge_stance), ("EDGESW", stairs_edge_swing), ("DEEP", stairs_deep), ("COMMIT", stairs_commit), ("SWINGK", stairs_swing_knee), ("FOOTBACK", stairs_foot_back), ("PDRIFT", stairs_posture_drift),
+                 ("VRATE", stairs_vrate), ("EDGEST", stairs_edge_stance), ("EDGESW", stairs_edge_swing), ("DEEP", stairs_deep), ("COMMIT", stairs_commit), ("CAPT", stairs_capture_single), ("SWINGK", stairs_swing_knee), ("FOOTBACK", stairs_foot_back), ("PDRIFT", stairs_posture_drift),
                  ("SOLEYAW", stairs_sole_yaw), ("HEADHOLD", stairs_headhold), ("SOLEFLAT", stairs_sole_flat), ("SKIM", stairs_skim),
                  ("RETR", stairs_retract), ("EVENFEET", stairs_even_feet), ("STEEP", stairs_steep)):
       if w(k, "0") != 0:

@@ -1,7 +1,8 @@
 """G1 climbing 50 cm wide steps with a wrong map: where the heel lands against the falls (second robot of the map error question).
 g1_maperr.py <ckpt.pt> <label> [out.csv]   each robot climbs a pit of 5 or 6 levels straight ahead with one constant error: the steps drawn EX cm too close, and what stands above its
-lowest foot drawn EZ cm too high. One csv line per level climbed: label, ex, ez, step height, level, worst overhang of the heel in cm, fall within 3 s (1/0). PER robots per error and
-height, SECS, VX by environment."""
+lowest foot drawn EZ cm too high. One csv line per level climbed: label, ex, ez, step height, level, worst overhang of the heel in cm, fall within 3 s (1/0), landings, capture point ahead
+of the heel (cm) when the other foot leaves the ground after the first of them. The median of the last figure with a right map is the overhang expected to cost half of the landings.
+PER robots per error and height, SECS, VX by environment."""
 import csv, os, sys
 from dataclasses import asdict
 
@@ -66,6 +67,8 @@ steps = [(prof[r].diff().abs() > 0.02).sum().item() for r in range(ROWS)]; H = [
 print(f"MAPCHECK median {diff.median()*100:.2f} cm, share off by more than 1 cm {(diff > 0.01).float().mean():.3f}; edges per pit {steps}, step cm {[round(h, 1) for h in H]}; {N} robots")
 W = 9.81 * float(m.body_subtreemass[m.body("robot/pelvis").id]); fs = u.scene["feet_ground_contact"]
 alive = torch.ones(N, dtype=torch.bool); air = torch.zeros(N, 2); level = ground(rob.data.body_link_pos_w[:, FEET, 0]); land = []; fall = torch.full((N,), 1e9); far = torch.zeros(N)
+com = lambda: rob.data.data.subtree_com[:, rob.data.indexing.root_body_id].clone()  # whole robot
+c0 = com(); fp = torch.zeros(N, 2); last_foot = torch.full((N,), -1); idx = torch.full((N,), -1); capt = {}; flat = []  # idx: line of land that waits for the lift of the other foot
 pts = torch.arange(HEEL, TOE + 1e-6, RES)
 for k in range(int(SECS / dt)):
   with torch.inference_mode(): obs, *_ = env.step(policy(obs))
@@ -73,27 +76,42 @@ for k in range(int(SECS / dt)):
   f = fs.data.force.reshape(N, 2, -1).norm(dim=-1); pos, q = rob.data.body_link_pos_w[:, FEET], rob.data.body_link_quat_w[:, FEET]
   ax = torch.stack([1 - 2 * (q[..., 2] ** 2 + q[..., 3] ** 2), 2 * (q[..., 1] * q[..., 3] + q[..., 0] * q[..., 2])], -1)  # x part of the foot's x and z axes
   far = torch.where(alive, torch.maximum(far, rob.data.root_link_pos_w[:, 0] - t.env_origins[:, 0]), far)
+  c1 = com(); cp = c1[:, 0] + (c1[:, 0] - c0[:, 0]) / dt / torch.sqrt(9.81 / (c1[:, 2] - pos[..., 2].amin(1)).clamp(min=0.3)); c0 = c1
   for j in range(2):
     hit = alive & (f[:, j] > 0.5 * W) & (air[:, j] > 0.1)
     if hit.any():
       x = pos[:, j, :1] + ax[:, j, :1] * pts + ax[:, j, 1:] * SOLE; h = ground(x); hi = h.amax(1); first = (h >= hi[:, None] - 0.015).float().argmax(1); over = first * RES * ax[:, j, 0] * 100
-      for i in torch.nonzero(hit & (hi > level[:, j] + 0.02)).flatten().tolist(): land.append((i, round(hi[i].item(), 3), k * dt, over[i].item()))
+      last_foot[hit] = j; idx[hit] = -1
+      for i in torch.nonzero(hit & (hi > level[:, j] + 0.02)).flatten().tolist(): idx[i] = len(land); land.append((i, round(hi[i].item(), 3), k * dt, over[i].item()))
       level[hit, j] = hi[hit]
     air[:, j] = torch.where(f[:, j] > 0.5 * W, 0.0, torch.where(f[:, j] < 5, air[:, j] + dt, air[:, j]))
+  for j in range(2):  # the other foot leaves while foot j, the last one that landed, carries
+    for i in torch.nonzero(alive & (f[:, 1 - j] < 5) & (fp[:, 1 - j] >= 5) & (f[:, j] > 0.3 * W) & (last_foot == j)).flatten().tolist():
+      v = 100 * (cp[i] - pos[i, j, 0] - ax[i, j, 0] * HEEL - ax[i, j, 1] * SOLE).item()
+      if idx[i] >= 0: capt.setdefault(int(idx[i]), v)
+      else: flat.append(v)
+  fp = f.clone()
 rows = []; by = {}
-for i, z, tm, o in land: by.setdefault((i, z), []).append((tm, o))
+for n, (i, z, tm, o) in enumerate(land): by.setdefault((i, z), []).append((tm, o, capt.get(n, float("nan"))))
 for (i, z), L in by.items():
-  nxt = min([tm for (a, b), M in by.items() if a == i and b > z + 0.02 for tm, _ in M], default=1e9); last = max(tm for tm, _ in L)
-  rows.append((LABEL, *[round(v * 100, 1) for v in err[i].tolist()], round(H[row[i]], 1), z, round(max(o for _, o in L), 1), int(fall[i] < nxt and fall[i] - last < 3), len(L)))
+  nxt = min([tm for (a, b), M in by.items() if a == i and b > z + 0.02 for tm, *_ in M], default=1e9); last = max(l[0] for l in L)
+  rows.append((LABEL, *[round(v * 100, 1) for v in err[i].tolist()], round(H[row[i]], 1), z, round(max(l[1] for l in L), 1), int(fall[i] < nxt and fall[i] - last < 3), len(L), round(L[0][2], 1)))
 if OUT:
   new = not os.path.exists(OUT)
   with open(OUT, "a", newline="") as fo:
-    w = csv.writer(fo); new and w.writerow("label ex_cm ez_cm step_cm level_m overhang_cm fell landings".split()); w.writerows(rows)
-R = np.array([r[1:7] for r in rows], dtype=float).reshape(-1, 6)
+    w = csv.writer(fo); new and w.writerow("label ex_cm ez_cm step_cm level_m overhang_cm fell landings point_ahead_of_heel_cm".split()); w.writerows(rows)
+R = np.array([(*r[1:7], r[8]) for r in rows], dtype=float).reshape(-1, 7)
 for e in ERRS:
   a = R[(R[:, 0] == e[0]) & (R[:, 1] == e[1])]; me = (err * 100 - torch.tensor(e)).abs().sum(1) < 1e-3
   med = f"overhang median {np.median(a[:, 4]):.1f}, 90 % {np.percentile(a[:, 4], 90):.1f} cm" if len(a) else "no level climbed"
   print(f"G1ERR {LABEL} ex {e[0]:+.0f} ez {e[1]:+.0f}: fell {int((fall[me] < 1e9).sum())} of {int(me.sum())}, climbed {len(a)} levels, went {far[me].median():.1f} m, {med}")
 for lo, hi in ((0, 2), (2, 4), (4, 6), (6, 8), (8, 10), (10, 12), (12, 15), (15, 18), (18, 21)):
   a = R[(R[:, 4] >= lo) & (R[:, 4] < hi)]; print(f"G1HEEL {LABEL} {lo}-{hi} cm: {int(a[:, 5].sum())} falls of {len(a)}") if len(a) else None
+ok = R[(R[:, 0] == 0) & (R[:, 1] == 0) & np.isfinite(R[:, 6])]
+if len(ok): print(f"G1POINT {LABEL} capture point ahead of the heel at the lift of the other foot, right map: on a higher level {np.median(ok[:, 6]):.1f} cm (tenths {np.percentile(ok[:, 6], 10):.1f} {np.percentile(ok[:, 6], 90):.1f}, n {len(ok)}), " + " ".join(f"step {h:.0f}: {np.median(ok[ok[:, 2] == h, 6]):.1f}" for h in np.unique(ok[:, 2])) + f"; level steps {np.median(flat):.1f} (n {len(flat)})")
+y, h = R[:, 5], R[:, 4]
+if 5 < y.sum() < len(y) - 5:  # overhang that costs half of the landings, logistic fit
+  X = np.c_[np.ones(len(y)), h]; w = np.zeros(2)
+  for _ in range(60): p = 1 / (1 + np.exp(-np.clip(X @ w, -30, 30))); w += np.linalg.solve(X.T @ (X * (p * (1 - p))[:, None]) + 1e-6 * np.eye(2), X.T @ (y - p))
+  print(f"G1HALF {LABEL} half of the landings end in a fall at {-w[0] / w[1]:.1f} cm of overhang (slope {w[1]:.2f} per cm)")
 print("G1DONE", LABEL)

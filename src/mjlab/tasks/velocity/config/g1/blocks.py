@@ -8,6 +8,8 @@ import os
 import torch
 
 from mjlab.envs import ManagerBasedRlEnv, ManagerBasedRlEnvCfg
+from mjlab.envs import mdp as envs_mdp
+from mjlab.managers.observation_manager import ObservationTermCfg
 from mjlab.managers.reward_manager import RewardTermCfg
 from mjlab.sensor import GridPatternCfg, ObjRef, TerrainHeightSensorCfg
 from mjlab.terrains.config import flat, pyramid_stairs, pyramid_stairs_inv
@@ -17,11 +19,11 @@ from mjlab.utils.noise import UniformNoiseCfg
 from .env_cfgs import unitree_g1_rough_env_cfg
 
 
-RAY = 0.02  # m between the rays under the sole, from the heel to the toe
+RAY, SOLE, BACK = 0.02, 0.2, 0.06  # m: between the rays, length of the sole, rays behind the heel
 
 
 class heel_over_void:
-  """Landing on a higher level with the heel outside its edge: 0 up to `free` m of sole over the void, 1 from `full`, once per landing."""
+  """Landing on a higher level: length of sole outside its edge, from the heel; negative when the edge is behind the heel, seen up to 6 cm. 0 up to `free` m, 1 from `full`, once per landing."""
 
   def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRlEnv):
     del cfg
@@ -32,15 +34,83 @@ class heel_over_void:
 
   def __call__(self, env: ManagerBasedRlEnv, free: float, full: float) -> torch.Tensor:
     d, feet = env.scene["sole_scan"].data, env.scene["feet_ground_contact"]
-    clear = d.heights.view(env.num_envs, 2, -1)  # rays ordered from heel to toe
-    top = clear.amin(-1)
-    over = (clear > top[..., None] + 0.015).float().cumprod(-1).sum(-1) * RAY
+    clear = d.heights.view(env.num_envs, 2, -1)  # rays ordered from behind the heel to the toe
+    top = clear[..., round(BACK / RAY):].amin(-1)
+    over = (clear > top[..., None] + 0.015).float().cumprod(-1).sum(-1) * RAY - BACK
     z, land = d.frame_pos_w[:, :, 2] - top, feet.compute_first_contact(dt=env.step_dt)
     up = land & (z > self.level + 0.02)
     self.level = torch.where(feet.data.found.view(env.num_envs, 2) > 0, z, self.level)
     if up.any():
       env.extras["log"]["Metrics/heel_over_void_cm"] = 100 * over[up].mean()
     return (((over - free) / (full - free)).clamp(0, 1) * up).sum(-1)
+
+
+class capture_outside:
+  """On one foot: capture point (centre of mass + speed / sqrt(g / height)) behind the ground that carries the sole or past its outer side, where no step of the other foot can catch the robot.
+  Counted from `margin` m inside, per 5 cm, up to 10 cm."""
+
+  def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRlEnv):
+    del cfg
+    self.com = torch.full((env.num_envs, 2), float("nan"), device=env.device)
+    self.left = torch.tensor((1.0, -1.0), device=env.device)[None, :, None]  # outer side of the left and of the right foot
+
+  def reset(self, env_ids: torch.Tensor | slice | None = None):
+    self.com[env_ids if env_ids is not None else slice(None)] = float("nan")
+
+  def __call__(self, env: ManagerBasedRlEnv, margin: float) -> torch.Tensor:
+    d, rob, n = env.scene["carry_scan"].data, env.scene["robot"].data, env.num_envs
+    com = rob.data.subtree_com[:, rob.indexing.root_body_id]
+    v = torch.nan_to_num((com[:, :2] - self.com) / env.step_dt)
+    self.com = com[:, :2].clone()
+    p, q = d.frame_pos_w, d.frame_quat_w
+    fwd = torch.stack((1 - 2 * (q[..., 2] ** 2 + q[..., 3] ** 2), 2 * (q[..., 1] * q[..., 2] + q[..., 0] * q[..., 3])), -1)
+    fwd = fwd / fwd.norm(dim=-1, keepdim=True).clamp(min=1e-3)
+    out = torch.stack((-fwd[..., 1], fwd[..., 0]), -1) * self.left
+    pts, far = d.hit_pos_w[..., :2].view(n, 2, -1, 2) - p[:, :, None, :2], ~(d.heights <= d.heights.amin(-1, keepdim=True) + 0.015)  # far: no ground under this part of the sole
+    back = (pts * fwd[:, :, None]).sum(-1).masked_fill(far, 1e3).amin(-1)
+    side = (pts * out[:, :, None]).sum(-1).masked_fill(far, -1e3).amax(-1)
+    h = (com[:, None, 2] - p[..., 2]).clamp(min=0.3)
+    point = com[:, None, :2] + v[:, None] / torch.sqrt(9.81 / h)[..., None] - p[..., :2]
+    short = torch.maximum(back - (point * fwd).sum(-1), (point * out).sum(-1) - side)
+    on = env.scene["feet_ground_contact"].data.found.view(n, 2) > 0
+    one = on & (on.sum(-1, keepdim=True) == 1)
+    if one.any():
+      env.extras["log"]["Metrics/capture_inside_cm"] = -100 * short[one].mean()
+    return ((short + margin).clamp(0, 0.10) / 0.05 * one).sum(-1)
+
+
+class wrong_height_scan:
+  """Height scan with an error kept for the whole episode, in three regimes after Miki et al. 2022: right, displaced (steps up to one cell off in x and y, and up to `dz` m too high or too low
+  above the lowest foot), unusable (`bad` m of noise per cell). `shares`: of the first two."""
+
+  def __init__(self, cfg: ObservationTermCfg, env: ManagerBasedRlEnv):
+    p, n = env.scene[cfg.params["sensor_name"]].cfg.pattern, env.num_envs
+    self.nx, self.ny = (round(s / p.resolution) + 1 for s in p.size)
+    self.shares, self.dz = cfg.params["shares"], cfg.params["dz"]
+    self.bad = torch.zeros(n, 1, device=env.device)
+    self.ez = torch.zeros(n, 1, device=env.device)
+    self.cells = torch.zeros(n, 2, dtype=torch.long, device=env.device)
+    self.reset()
+
+  def reset(self, env_ids: torch.Tensor | slice | None = None):
+    ids = env_ids if env_ids is not None else slice(None)
+    r = torch.rand_like(self.ez[ids])
+    off = (r >= self.shares[0]) & (r < sum(self.shares))
+    self.bad[ids] = (r >= sum(self.shares)).float()
+    self.ez[ids] = (2 * torch.rand_like(r) - 1) * self.dz * off
+    self.cells[ids] = torch.randint(-1, 2, self.cells[ids].shape, device=r.device) * off
+
+  def __call__(self, env: ManagerBasedRlEnv, sensor_name: str, shares: tuple[float, float], dz: float, bad: float) -> torch.Tensor:
+    del shares, dz
+    frame, feet = env.scene[sensor_name].data.frame_pos_w[:, 0, 2:3], env.scene["foot_height_scan"].data
+    ground = frame - envs_mdp.height_scan(env, sensor_name)
+    dev, n = ground.device, len(ground)
+    i = (torch.arange(self.nx, device=dev) + self.cells[:, :1]).clamp(0, self.nx - 1)
+    j = (torch.arange(self.ny, device=dev) + self.cells[:, 1:]).clamp(0, self.ny - 1)
+    ground = ground.view(n, self.ny, self.nx)[torch.arange(n, device=dev)[:, None, None], j[:, :, None], i[:, None]].flatten(1)
+    low = (feet.frame_pos_w[:, :, 2] - feet.heights).amin(1, keepdim=True)
+    ground = ground + self.ez * (ground > low + 0.02) + self.bad * bad * (2 * torch.rand_like(ground) - 1)
+    return frame - ground
 
 
 def unitree_g1_blocks_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
@@ -56,6 +126,10 @@ def unitree_g1_blocks_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
       s.pattern = GridPatternCfg(size=(1.2, 0.6), resolution=0.05)
       s.debug_vis = False
   cfg.observations["actor"].terms["height_scan"].noise = None if play else UniformNoiseCfg(n_min=-0.01, n_max=0.01)
+  if shares := os.environ.get("G1_MAP"):  # "right,displaced": shares of the episodes, the rest with an unusable map
+    a, b = (float(v) for v in shares.split(","))
+    scan = cfg.observations["actor"].terms["height_scan"]
+    scan.func, scan.params = wrong_height_scan, {**scan.params, "shares": (a, b), "dz": 0.03, "bad": 0.1}
   r = cfg.commands["twist"].ranges
   r.lin_vel_x, r.lin_vel_y, r.ang_vel_z = (-0.3, 0.8), (-0.3, 0.3), (-0.5, 0.5)
   if heel := os.environ.get("G1_HEEL"):  # "free,full,weight": cost of the heel over the void (m, m, per landing at 50 Hz)
@@ -63,10 +137,19 @@ def unitree_g1_blocks_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     cfg.scene.sensors = (cfg.scene.sensors or ()) + (
       TerrainHeightSensorCfg(
         name="sole_scan", frame=tuple(ObjRef(type="site", name=f"{s}_foot", entity="robot") for s in ("left", "right")), ray_alignment="yaw",
-        pattern=GridPatternCfg(size=(0.2, 0.0), resolution=RAY), max_distance=1.0, exclude_parent_body=True, include_geom_groups=(0,), reduction="none",
+        pattern=GridPatternCfg(size=(SOLE + BACK, 0.0), resolution=RAY, offset=(-BACK / 2, 0.0)), max_distance=1.0, exclude_parent_body=True, include_geom_groups=(0,), reduction="none",
       ),
     )
     cfg.rewards["heel_over_void"] = RewardTermCfg(func=heel_over_void, weight=w, params={"free": free, "full": full})
+  if capt := os.environ.get("G1_CAPT"):  # "margin,weight": capture point at least margin m inside the ground that carries the sole, on one foot (per 5 cm and per second)
+    margin, w = (float(v) for v in capt.split(","))
+    cfg.scene.sensors = (cfg.scene.sensors or ()) + (
+      TerrainHeightSensorCfg(
+        name="carry_scan", frame=tuple(ObjRef(type="site", name=f"{s}_foot", entity="robot") for s in ("left", "right")), ray_alignment="yaw",
+        pattern=GridPatternCfg(size=(SOLE, 0.05), resolution=(RAY, 0.025)), max_distance=1.0, exclude_parent_body=True, include_geom_groups=(0,), reduction="none",
+      ),
+    )
+    cfg.rewards["capture_outside"] = RewardTermCfg(func=capture_outside, weight=w, params={"margin": margin})
   if "command_vel" in cfg.curriculum:
     cfg.curriculum.pop("command_vel")
   return cfg
