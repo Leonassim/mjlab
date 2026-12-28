@@ -1,0 +1,1 @@
+Mean of pr1rl (run 2026-12-29_00-13-40, pr1rk with the foot behind the body and the speed of the legs at rest priced, continued from pr1rk 37000) 40500, 40750 and 41000 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
