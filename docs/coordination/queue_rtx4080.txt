@@ -16,3 +16,7 @@ g1      g1_t90    -  0  8000  raw  4000,6000,8000  -  -  2
 g1      g1_t30    -  0  8000  raw  4000,6000,8000  -  -  2
 g1      g1_t90m   -  0  8000  raw  4000,6000,8000  -  -  2
 g1      g1_t90mc  -  0  8000  raw  4000,6000,8000  -  -  2
+# vt16 against its control vt13c (vt13 unchanged), two seeds of each, from the same start and the same level file. Changed or dropped after the first verdict on vt16.
+stairs  vt13c   checkpoints/rhps1/avgwg100000/model_100000.pt  100000  106000  avgwk  102000,104000,106000  vt13  47006  7
+stairs  vt16    checkpoints/rhps1/avgwg100000/model_100000.pt  100000  106000  avgwl  102000,104000,106000  vt13  47006  8
+stairs  vt13c   checkpoints/rhps1/avgwg100000/model_100000.pt  100000  106000  avgwm  102000,104000,106000  vt13  47006  8
