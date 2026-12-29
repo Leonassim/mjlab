@@ -46,8 +46,10 @@ class heel_over_void:
 
 
 class capture_outside:
-  """On one foot: capture point (centre of mass + speed / sqrt(g / height)) behind the ground that carries the sole or past its outer side, where no step of the other foot can catch the robot.
-  Counted from `margin` m inside, per 5 cm, up to 10 cm."""
+  """On one foot: capture point (centre of mass + speed / sqrt(g / height)) behind the ground that carries the sole or past its outer side, where no step of the other foot can catch the robot;
+  `ahead`: also past its front, while the toe of the other foot is still behind the point. Only for slow steps: with quick ones the point passes the toe at every step and the next one catches it
+  (0.22 s in the air: a cost at 58 % of the instants of a good walk, 3 % without the front). Counted from `margin` m inside, per 5 cm, up to 10 cm; nothing before control step `ramp[0]`, all
+  from `ramp[1]`: the robot learns to walk first."""
 
   def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRlEnv):
     del cfg
@@ -57,7 +59,7 @@ class capture_outside:
   def reset(self, env_ids: torch.Tensor | slice | None = None):
     self.com[env_ids if env_ids is not None else slice(None)] = float("nan")
 
-  def __call__(self, env: ManagerBasedRlEnv, margin: float) -> torch.Tensor:
+  def __call__(self, env: ManagerBasedRlEnv, margin: float, ahead: bool, ramp: tuple[int, int]) -> torch.Tensor:
     d, rob, n = env.scene["carry_scan"].data, env.scene["robot"].data, env.num_envs
     com = rob.data.subtree_com[:, rob.indexing.root_body_id]
     v = torch.nan_to_num((com[:, :2] - self.com) / env.step_dt)
@@ -72,11 +74,15 @@ class capture_outside:
     h = (com[:, None, 2] - p[..., 2]).clamp(min=0.3)
     point = com[:, None, :2] + v[:, None] / torch.sqrt(9.81 / h)[..., None] - p[..., :2]
     short = torch.maximum(back - (point * fwd).sum(-1), (point * out).sum(-1) - side)
+    if ahead:
+      front = torch.maximum((pts * fwd[:, :, None]).sum(-1).masked_fill(far, -1e3).amax(-1), ((p.flip(1) - p)[..., :2] * fwd).sum(-1) + SOLE / 2)  # ground under the sole, or toe of the other foot
+      short = torch.maximum(short, (point * fwd).sum(-1) - front)
     on = env.scene["feet_ground_contact"].data.found.view(n, 2) > 0
     one = on & (on.sum(-1, keepdim=True) == 1)
     if one.any():
       env.extras["log"]["Metrics/capture_inside_cm"] = -100 * short[one].mean()
-    return ((short + margin).clamp(0, 0.10) / 0.05 * one).sum(-1)
+    share = min(max((env.common_step_counter - ramp[0]) / (ramp[1] - ramp[0]), 0.0), 1.0)
+    return share * ((short + margin).clamp(0, 0.10) / 0.05 * one).sum(-1)
 
 
 def step_cycle(env: ManagerBasedRlEnv, swing: float, both: float) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -181,7 +187,7 @@ def unitree_g1_blocks_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
         pattern=GridPatternCfg(size=(SOLE, 0.05), resolution=(RAY, 0.025)), max_distance=1.0, exclude_parent_body=True, include_geom_groups=(0,), reduction="none",
       ),
     )
-    cfg.rewards["capture_outside"] = RewardTermCfg(func=capture_outside, weight=w, params={"margin": margin})
+    cfg.rewards["capture_outside"] = RewardTermCfg(func=capture_outside, weight=w, params={"margin": margin, "ahead": float(os.environ.get("G1_STEP", "0").split(",")[0]) >= 0.5, "ramp": (48000, 96000)})  # iterations 2000 to 4000
   if "command_vel" in cfg.curriculum:
     cfg.curriculum.pop("command_vel")
   return cfg
