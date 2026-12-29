@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-29_14-21-37
+# rhps1/stairs: 2026-12-29_21-48-08
 
-**Status: finished at iteration 100000 (launched 2026-12-29 14:21, ended 2026-12-29 17:55)**
+**Status: running, launched 2026-12-29 21:48**
 
-- Starts from: `vt13_start/model_94000.pt`
-- Iterations: 94000 → 100001, 4096 robots in parallel
-- Code: `a5a26618`, recipe: `vt13`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 95000 | 5.5 | 6.6 | 51 % | 43 % | 48 % | -221.7 |
-| 96000 | 5.6 | 6.8 | 53 % | 42 % | 48 % | -215.5 |
-| 97000 | 5.6 | 6.7 | 50 % | 44 % | 50 % | -210.5 |
-| 98000 | 5.6 | 6.6 | 50 % | 40 % | 50 % | -211.0 |
-| 99000 | 5.6 | 6.5 | 41 % | 36 % | 52 % | -270.2 |
-| 100000 | 6.0 | 6.7 | 52 % | 34 % | 49 % | -217.8 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Starts from: `vt15_start/model_100000.pt`
+- Iterations: 100000 → 106001, 4096 robots in parallel
+- Code: `45b2af45`, recipe: `vt15`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,39 +30,28 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-vt13: vt12 continued on many different obstacles instead of a few. On the corrected bench, set F, map raised 1.5 cm, vt12's 94000 crosses a block 1 m wide 53 times of 56 whatever the error of
-its map, but a block 40 cm wide only 38 times of 56, and with a right map 37 of 72 when that block is moved up to 12 cm sideways.
-Up to vt12 there was a single obstacle tile per level, half of them slopes, entered from two sides in a band of 60 cm: about a dozen blocks for the whole training, and 4 % of the robots on a narrow one.
-One change, the mix of terrains (spawnprobe.py shows what the robots really get):
-- OBST_COLS=8, OBST_SLOPE_COLS=4: eight fields and four slopes per level, drawn again at every episode. OBST_SIDES=4, OBST_LAT=0.6: fields entered from their four sides, over a band of 1.2 m.
-- 35 % of the robots on fields (15), 15 % on slopes (15), 30 % on stairs (50), 20 % on flat ground (20).
-- more single boxes, 35 to 70 cm wide (30 to 150): half of the crossings of a field meet a narrow box (a quarter).
-Trial on the CPU (climb_pay.py, 64 robots, 20 s, start policy): climbing pays -8.0 per second, waiting in front of an obstacle -28.3, walking +15.9; no fall, 19 arrivals, 37 feet put on a higher
-level, toe 5.1 cm over the edge; contact solver 2.3 iterations, 99 % under 7.
-Start: avgwf94000's model_94000 (mean of vt12, the best on the wide block; 96000 is worse there), vt12's level file, DS_IT=47006, 94000 -> 100000. Means avgwg 96000, 98000, 100000.
-Runs after vt14 (this recipe plus the price on the capture point), to know what that price brings. Same pass numbers as vt14.
-Builds on recipe `vt12`.
+vt15: vt13 continued with one more kind of wrong map, the robot's own leg. On the four real climbs of 2026-12-24 the head camera saw the raised knee and the height map kept it as a wall, 23 to 58 cm high,
+1 to 6 cells, for 1.2 to 3.1 s, each time a knee came more than 22 cm ahead of the pelvis. On the bench with the legs drawn in the camera, vt13's mean 100000 falls 16 times of 16, 8 of them on the
+block 1 m wide that it always crosses without them (0 falls of 24). The vision program now leaves the legs out of the map; this recipe is the second barrier, for whatever that filter misses.
+One change: WRONG_SET gets "leg" and WRONG_P goes from 0.5 to 0.6, so that every other kind keeps its 10 % of the episodes. The actor sees the wall, the critic the exact map.
+Start: avgwg100000's model_100000, vt13's level file, DS_IT=47006, 100000 -> 106000. Means avgwi 102000, 104000, 106000.
+Before the run (legwall_probe.py, 48 robots, 16 s): 6 walls per robot and minute, one stands 8 % of the time, 17 to 52 cm high, 3 to 9 cells, 0.6 to 2.8 s, as the real ones;
+vt13's policy falls 2.7 times per robot and minute with them, 0.9 without. climb_pay.py: climbing -11.5 per second, waiting -22.9, walking +21.2.
+To show, set F, map raised 1.5 cm, no landing check: legs drawn and not filtered, block 1 m wide, at most 1 fall of 24; without the legs, the figures of vt13's 100000 kept (right map 1 fall of 8,
+wrong maps 12 of 48, 1 m block 3 of 56, 40 cm block moved sideways 22 of 72, feet lifted 10.5 cm).
+Builds on recipe `vt13`.
 
 | Recipe setting | Value |
 |---|---|
-| FRAC | 0.3 |
-| OBST_FRAC | 0.5 |
-| OBST_SLOPE | 0.3 |
-| OBST_COLS | 8 |
-| OBST_SLOPE_COLS | 4 |
-| OBST_SIDES | 4 |
-| OBST_LAT | 0.6 |
-| OBST_P | 0.5,0.15,0.175,0.175 |
-| OBST_BOXW | 0.35,0.7 |
+| WRONG_P | 0.6 |
+| WRONG_SET | moved,height,relief,blind,ghost,leg |
 
-<details><summary>Differences from the previous run (`2026-12-29_10-45-57`): 4</summary>
+<details><summary>Differences from the previous run (`2026-12-29_14-21-37`): 2</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_capt | -30.0 | — |
-| CAPT_AHEAD | 1 | — |
-| CAPT_IN | 0.02 | — |
-| agent.upload_last_only | — | True |
+| WRONG_P | 0.5 | 0.6 |
+| WRONG_SET | moved,height,relief,blind,ghost | moved,height,relief,blind,ghost,leg |
 
 </details>
 
@@ -173,7 +149,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - hip roll stiffness (N·m/rad): 5800 to 8500
 - height map error (m): 0.018
 - height map noise (m): 0
-- share of the episodes whose height map turns wrong: 0.5
+- share of the episodes whose height map turns wrong: 0.6
 - posture task stiffness: 1000
 
 | What | When | Name | Values |
@@ -383,8 +359,8 @@ RHPS1_STAIRS_VCAP=0.12
 RHPS1_STAIRS_VEL_TAU=1.0
 RHPS1_STAIRS_VMAX=0.15
 RHPS1_STAIRS_WRONG_CHECK=0.03
-RHPS1_STAIRS_WRONG_P=0.5
-RHPS1_STAIRS_WRONG_SET=moved,height,relief,blind,ghost
+RHPS1_STAIRS_WRONG_P=0.6
+RHPS1_STAIRS_WRONG_SET=moved,height,relief,blind,ghost,leg
 RHPS1_STAIRS_WSCHED=stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000;push_robot:80011:2000
 RHPS1_STAIRS_W_AIR=1
 RHPS1_STAIRS_W_ALIVE=2
