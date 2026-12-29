@@ -483,7 +483,7 @@ def _push(files: dict[str, str], message: str) -> None:
       for path, text in files.items():
         blob = _git("hash-object", "-w", "--stdin", stdin=text)
         _git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", env=idx)
-      tree = _git("write-tree", env=idx)
+      tree = _git("write-tree", "--missing-ok", env=idx)  # partial clone
     commit = _git("commit-tree", tree, "-p", "origin/main", "-m", message)
     try:
       _git("push", "-q", "origin", f"{commit}:refs/heads/main")
