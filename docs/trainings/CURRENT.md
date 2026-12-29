@@ -1,10 +1,18 @@
 # rhps1/stairs: 2026-12-29_23-02-35
 
-**Status: running, launched 2026-12-29 23:02**
+**Status: running, iteration 102000, launched 2026-12-29 23:02**
 
 - Starts from: `2026-12-29_21-48-08/model_101750.pt`
 - Iterations: 101750 → 106001, 4096 robots in parallel
-- Code: `d0193ba8`, recipe: `vt15`
+- Code: `7547d0d8`, recipe: `vt15`
+
+## Progress
+
+| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
+|---:|---:|---:|---:|---:|---:|---:|
+| 102000 | 5.3 | 6.5 | 45 % | 39 % | 50 % | -256.4 |
+
+Early end: share of the episodes that did not last until the end, mostly falls.
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
