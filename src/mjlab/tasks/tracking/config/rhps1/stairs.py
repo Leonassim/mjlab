@@ -2905,11 +2905,14 @@ WRONG_DZ = float(_env("WRONG_DZ", "0.04"))  # m, up or down
 WRONG_H = tuple(float(x) for x in _env("WRONG_H", "0.02,0.10").split(","))  # m, height of the obstacle that is not there; a hole 3 times in 10
 WRONG_T = float(_env("WRONG_T", "10"))  # s, latest start
 WRONG_BRIEF = float(_env("WRONG_BRIEF", "0.5"))  # share of the errors that last 1 to 4 s only
-WRONG_KINDS = ("right", "moved", "height", "blind", "ghost", "relief")
+WRONG_KINDS = ("right", "moved", "height", "blind", "ghost", "relief", "leg")
+# leg: the camera takes the raised knee of the robot for a wall, and the map keeps it once the leg is gone. Four real climbs of 2026-12-24: each time a knee came more than 22 cm ahead of the
+# pelvis (15 on flat ground), 1 to 6 cells, 23 to 58 cm high, for 1.2 to 3.1 s. On the bench the climber then falls 16 times of 16. Whole episodes, never given up by the feet check.
 # relief: every height counted from the foot that carries the robot is multiplied by 1 +- WRONG_RELIEF: a 6.5 cm block read 2.6 to 10.4 cm. "height" moves the whole map, floor
 # included, which hardly matters; a block drawn 2 cm too low with a right floor topples 7 runs of 8 and was never trained before 2026-12-26.
 WRONG_RELIEF = float(_env("WRONG_RELIEF", "0.6"))
 WRONG_SET = [WRONG_KINDS.index(x) for x in _env("WRONG_SET", "moved,height,blind,ghost").split(",")]
+LEG = WRONG_KINDS.index("leg")
 # The feet check the map, as src/touch_check.h of the controller: an error lasts until the first landing on it. Up to WRONG_CHECK (m, 0: off) the map becomes right again,
 # beyond, or with a foot in the air that far under the shown ground, the robot is told to stop until the end of the episode (the wrong map stays, as on the robot).
 WRONG_CHECK = float(_env("WRONG_CHECK", "0"))
@@ -2937,7 +2940,7 @@ def _feet_check(env, st: dict, h: torch.Tensor, out: torch.Tensor, xy: torch.Ten
   sole = pos[..., 2] + _SOLE_PTS[0][2]
   gap = lambda m: bottom[:, None] - m - sole  # shown ground above each sole
   sunk = (st["air"] > 0.08) & (g.load.flip(1) > 60.0) & (gap(top(out, mid)) - gap(seen).flip(1) > WRONG_CHECK)
-  on = (st["kind"] > 0) & st["on"] & known & ~new & ~st["lost"]  # a map given up once is not read again before the next episode
+  on = (st["kind"] > 0) & (st["kind"] != LEG) & st["on"] & known & ~new & ~st["lost"]  # a map given up once is not read again before the next episode
   small = on & (landed & (err.abs() > 0.01) & (err.abs() <= WRONG_CHECK)).any(-1)
   big = on & ((landed & (err.abs() > WRONG_CHECK)) | sunk).any(-1)
   st["kind"] = torch.where(small & ~big, torch.zeros_like(st["kind"]), st["kind"])
@@ -2945,6 +2948,29 @@ def _feet_check(env, st: dict, h: torch.Tensor, out: torch.Tensor, xy: torch.Ten
   if PUSH_FREE_MAP and TD_PUSH_FREE > 0:
     _mark_push(env, small | big)
   st["found"] = st.get("found", 0) + torch.stack((small.sum(), big.sum())).float()
+
+
+def _leg_wall(env, st: dict, on: torch.Tensor, new: torch.Tensor, data, yaw: torch.Tensor, sole: torch.Tensor, offset: float, out: torch.Tensor) -> torch.Tensor:
+  """A knee that comes forward leaves a narrow wall where it is, for 0.3 to 3 s."""
+  rob, (n, dev) = env.scene["robot"], (out.shape[0], out.device)
+  if "leg" not in st:
+    st["knees"] = [rob.body_names.index(f"{s}_KNEE_P_LINK") for s in "LR"]
+    st["leg"], st["fwd"] = torch.zeros(n, 2, 6, device=dev), torch.zeros(n, 2, dtype=torch.bool, device=dev)  # x, y, half sizes, height of the top, time left
+  base, knee = data.frame_pos_w[:, 0], rob.data.body_link_pos_w[:, st["knees"]]
+  d = knee[..., :2] - base[:, None, :2]
+  fwd = torch.cos(yaw)[:, None] * d[..., 0] + torch.sin(yaw)[:, None] * d[..., 1] > 0.14 + 0.08 * st["u"][:, 6:7]
+  start = on[:, None] & fwd & ~st["fwd"]
+  st["fwd"] = fwd
+  st["leg"][..., 5] = torch.where((on & ~new)[:, None], st["leg"][..., 5] - env.step_dt, 0.0)
+  if start.any():
+    r = torch.rand(n, 2, 6, device=dev)
+    wall = torch.stack((knee[..., 0] + 0.06 * r[..., 0] - 0.03, knee[..., 1] + 0.06 * r[..., 1] - 0.03, 0.03 + 0.06 * r[..., 2], 0.03 + 0.06 * r[..., 3],
+                        sole[:, None] + 0.15 + 0.45 * r[..., 4], 0.3 + 2.7 * r[..., 5]), -1)
+    st["leg"] = torch.where(start[..., None], wall, st["leg"])
+  w = st["leg"][:, :, None]  # (n, 2, 1, 6)
+  p = (data.hit_pos_w[:, None, :, :2] - w[..., :2]).abs()
+  top = torch.where((w[..., 5] > 0) & (p[..., 0] < w[..., 2]) & (p[..., 1] < w[..., 3]), w[..., 4], -1e3).amax(1)
+  return torch.minimum(out, base[:, 2:3] - top - offset)
 
 
 def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
@@ -2965,6 +2991,7 @@ def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
     st["kind"][new] = torch.where(r[:, 0] < WRONG_P, torch.tensor(WRONG_SET, device=dev)[torch.randint(0, len(WRONG_SET), (k,), device=dev)], 0)
     end = torch.where(torch.rand(k, device=dev) < WRONG_BRIEF, r[:, 1] * WRONG_T + 1.0 + 3.0 * r[:, 2], torch.full((k,), 1e9, device=dev))
     st["t"][new] = torch.stack((r[:, 1] * WRONG_T, end), -1)
+    st["t"][new & (st["kind"] == LEG)] = torch.tensor((0.0, 1e9), device=dev)
     st["u"][new] = torch.rand(k, 8, device=dev)
   t = env.episode_length_buf * env.step_dt
   on = (st["kind"] > 0) & (t >= st["t"][:, 0]) & (t < st["t"][:, 1])
@@ -2974,9 +3001,9 @@ def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
     return h
   kind, u = st["kind"] * on, st["u"]
   s = u * 2 - 1
+  q = data.frame_quat_w[:, 0]
+  yaw = torch.atan2(2 * (q[:, 0] * q[:, 3] + q[:, 1] * q[:, 2]), 1 - 2 * (q[:, 2] ** 2 + q[:, 3] ** 2))
   if start.any():  # the obstacle that is not there stays where it appeared: x, y, yaw, half length, half width, height
-    q = data.frame_quat_w[:, 0]
-    yaw = torch.atan2(2 * (q[:, 0] * q[:, 3] + q[:, 1] * q[:, 2]), 1 - 2 * (q[:, 2] ** 2 + q[:, 3] ** 2))
     a, hl, hw = yaw + s[:, 0] * 0.8, 0.125 + 0.475 * u[:, 1], 0.15 + 0.6 * u[:, 2]
     d = 0.1 + 0.5 * u[:, 3] + hl
     z = (WRONG_H[0] + (WRONG_H[1] - WRONG_H[0]) * u[:, 4]) * torch.where(u[:, 5] < 0.3, -1.0, 1.0)
@@ -3004,6 +3031,8 @@ def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
   out = torch.where((kind == 4)[:, None] & inside, h - b[:, 5:6], out)
   flat = (base[:, 2] - sole - offset)[:, None]
   out = torch.where((kind == 5)[:, None], flat + (1 + s[:, 0:1] * WRONG_RELIEF) * (h - flat), out)
+  if LEG in WRONG_SET:
+    out = _leg_wall(env, st, kind == LEG, new, data, yaw, sole, offset, out)
   if WRONG_CHECK > 0:
     _feet_check(env, st, h, out, xy, base[:, 2] - offset)
   return out

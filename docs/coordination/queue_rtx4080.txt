@@ -3,6 +3,7 @@
 # task  recipe  start                                        from   to      means  at                   level_file  DS_IT  seed
 stairs  vt14    checkpoints/rhps1/avgwf94000/model_94000.pt  94000  100000  avgwh  96000,98000,100000   vt12        47006  7
 stairs  vt13    checkpoints/rhps1/avgwf94000/model_94000.pt  94000  100000  avgwg  96000,98000,100000   vt12        47006  7
+stairs  vt15    checkpoints/rhps1/avgwg100000/model_100000.pt  100000  106000  avgwi  102000,104000,106000  vt13  47006  7
 # g1: Mjlab-Velocity-Blocks-Unitree-G1 from scratch, launched like g1_blocks.env with the variables of the recipe exported (set -a; source; set +a). Raw models to checkpoints/g1/<recipe>_s<seed>_<iteration>.pt.
 g1      g1_t90    -  0  8000  raw  4000,6000,8000  -  -  1
 g1      g1_t30    -  0  8000  raw  4000,6000,8000  -  -  1
