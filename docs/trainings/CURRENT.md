@@ -1,6 +1,6 @@
 # g1/velocity: 2026-12-29_19-51-32
 
-**Status: running, iteration 1000, launched 2026-12-29 19:51**
+**Status: running, iteration 2000, launched 2026-12-29 19:51**
 
 - Starts from: scratch
 - Iterations: 0 → 8001, 4096 robots in parallel
@@ -11,6 +11,7 @@
 | Iteration | terrain levels/down | terrain levels/flat | terrain levels/max | terrain levels/mean | terrain levels/up | angular momentum mean | landing force mean | Early end | Mean reward |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1000 | 2.22 | 5.35 | 9 | 3.88 | 4.8 | 1.51 | 226 | 26 % | 43.7 |
+| 2000 | 5.03 | 6.05 | 9 | 5.37 | 5.37 | 1.31 | 234 | 13 % | 59.5 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
