@@ -4,7 +4,7 @@ Newest first. "Slot" is the number a policy had in the controller between 2026-1
 
 ## Walking and climbing on the robot
 
-Since 2026-12-24 the controller keeps three policies: 0 = imitation (old 18), 1 = RL from scratch (old 32), 2 = vision (old 23). This repository uses the old numbers. The other policies and how to get one back: `docs/slots.md` of rl_controller.
+Since 2026-12-24 the controller keeps three policies: 0 = imitation (old 18), 1 = RL from scratch (old 32), 2 = vision (old 23). Since 2026-12-29 a fourth one: 3 = the walk learnt with the soft drive gains (`pr1rm`), for these gains only. This repository uses the old numbers. The other policies and how to get one back: `docs/slots.md` of rl_controller.
 
 | Date | Policy | Result on the robot |
 |---|---|---|
