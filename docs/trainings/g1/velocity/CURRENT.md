@@ -1,42 +1,41 @@
-# g1/velocity: 2026-12-29_06-26-10
+# g1/velocity: 2026-12-29_17-56-51
 
-**Status: finished at iteration 8000 (launched 2026-12-29 06:26, ended 2026-12-29 08:20)**
+**Status: running, launched 2026-12-29 17:56**
 
 - Starts from: scratch
 - Iterations: 0 → 8001, 4096 robots in parallel
-- Code: `611a490b`, recipe: `g1_blocks`
-
-## Progress
-
-| Iteration | terrain levels/down | terrain levels/flat | terrain levels/max | terrain levels/mean | terrain levels/up | angular momentum mean | landing force mean | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | 0 | 0 | 0.0708 | 1.73e-05 | 4.32e-05 | 1.08 | 169 | 100 % | 4.6 |
-| 2000 | 0.0122 | 0.0148 | 1.68 | 0.0125 | 0.0116 | 1.06 | 177 | 91 % | 10.4 |
-| 3000 | 1.01 | 2.32 | 8.92 | 1.57 | 1.75 | 1.16 | 184 | 31 % | 29.3 |
-| 4000 | 3.93 | 5.86 | 9 | 4.99 | 5.63 | 1.1 | 197 | 22 % | 36.1 |
-| 5000 | 5.37 | 5.9 | 9 | 5.38 | 5.12 | 1.08 | 199 | 19 % | 39.9 |
-| 6000 | 5.56 | 5.93 | 9 | 5.48 | 5.16 | 1.02 | 199 | 12 % | 47.4 |
-| 7000 | 5.26 | 6.01 | 9 | 5.32 | 5.03 | 1.04 | 202 | 16 % | 44.0 |
-| 8000 | 5.26 | 5.89 | 9 | 5.39 | 5.26 | 0.994 | 200 | 12 % | 49.5 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `5041252f`, recipe: `g1_t90`
 
 <!-- bench -->
 <!-- /bench -->
 
 ## What changes
 
-G1 (public humanoid, 35 kg) learns to climb and descend steps of 0 to 12 cm on 50 cm treads from an accurate map (5 cm cells, 1 cm of noise), with the ordinary rewards of the G1
-task and nothing about edges. It is the second robot of the article: where its heel lands when the map is wrong, and from which overhang it falls (scripts/stairs/g1_maperr.py).
-Success: it climbs 12 cm steps at 0.5 m/s with a correct map (at least 9 robots of 10 out of the pit); 4000 iterations should do, 6000 at most.
-Launch: MJLAB_RECIPE=scripts/stairs/g1_blocks.env uv run train Mjlab-Velocity-Blocks-Unitree-G1 --env.scene.num-envs 4096 --agent.max-iterations 4000 --agent.seed 1 --agent.logger wandb
---agent.upload-model False --agent.save-interval 250 --video True --video-interval 6000 ; then push model_4000 (and 3000) as checkpoints/g1/blocks_s1_<iteration>.pt
+G1 with slow steps, light map noise: each foot stays in the air 0.9 s, as on a heavy robot with geared drives. g1_t60 and g1_t30 are the same with 0.6 and 0.3 s.
+Question: is the map error a robot survives set by the time of a step? Once the other foot is in the air, a capture point that lies d outside the ground carrying the sole moves away as exp(T / tau),
+tau = sqrt(height of the centre of mass / g) = 0.27 s here; the next foot catches it if d exp(T / tau) is less than its reach, about 35 cm.
+Expected, written before the training: robots lost from 1.2 cm outside at 0.9 s, 4 cm at 0.6 s, 11 cm at 0.3 s (half of them, scripts/stairs/g1_maperr.py with G1_STEP set as here).
+From scratch, 8000 iterations, about 2 h. Launch as g1_blocks.env, with the variables of this file exported.
 
-<details><summary>Differences from the previous run (`2026-12-28_18-02-34`): 1</summary>
+| Recipe setting | Value |
+|---|---|
+| G1_STEP | 0.9,2 |
+| G1_VX | 0.1,0.5 |
+
+<details><summary>Differences from the previous run (`2026-12-29_06-26-10`): 10</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| agent.max_iterations | 4001 | 8001 |
+| step_timing | — | 2.0 |
+| G1_STEP | — | 0.9,2 |
+| G1_TAG | /g1b_lvl | /g1q_g1_t90_s1_lvl |
+| G1_VX | — | 0.1,0.5 |
+| agent.upload_last_only | — | False |
+| commands.twist.ranges.ang_vel_z | [-0.5, 0.5] | [-0.3, 0.3] |
+| commands.twist.ranges.lin_vel_x | [-0.3, 0.8] | [0.1, 0.5] |
+| commands.twist.ranges.lin_vel_y | [-0.3, 0.3] | [-0.1, 0.1] |
+| rewards.step_timing.both | — | 0.1 |
+| rewards.step_timing.swing | — | 0.9 |
 
 </details>
 
@@ -46,6 +45,7 @@ Launch: MJLAB_RECIPE=scripts/stairs/g1_blocks.env uv run train Mjlab-Velocity-Bl
 |---:|---|---|---|
 | 2 | Reward for tracking the commanded base linear velocity. | `track_linear_velocity` | fixed |
 | 2 | Reward heading error for heading-controlled envs, angular velocity for others. | `track_angular_velocity` | fixed |
+| 2 | Share of the feet in the air or on the ground as the clock says. | `step_timing` | fixed |
 | 1 | Reward for keeping the base upright. | `upright` | fixed |
 | 1 | Penalize deviation from default pose with speed-dependent tolerance. | `pose` | fixed |
 
@@ -71,7 +71,7 @@ Launch: MJLAB_RECIPE=scripts/stairs/g1_blocks.env uv run train Mjlab-Velocity-Bl
 
 ## Commands
 
-- `twist`: resampling_time_range [3.0, 8.0], ranges.lin_vel_x [-0.3, 0.8], ranges.lin_vel_y [-0.3, 0.3], ranges.ang_vel_z [-0.5, 0.5], ranges.heading [-3.141593, 3.141593]
+- `twist`: resampling_time_range [3.0, 8.0], ranges.lin_vel_x [0.1, 0.5], ranges.lin_vel_y [-0.1, 0.1], ranges.ang_vel_z [-0.3, 0.3], ranges.heading [-3.141593, 3.141593]
 
 ## Randomised
 
@@ -96,7 +96,9 @@ Launch: MJLAB_RECIPE=scripts/stairs/g1_blocks.env uv run train Mjlab-Velocity-Bl
 Learning: gamma 0.99, lambda 0.95, entropy 0.01, seed 1, 20 s episodes.
 
 ```
-G1_TAG=/g1b_lvl
+G1_STEP=0.9,2
+G1_TAG=/g1q_g1_t90_s1_lvl
+G1_VX=0.1,0.5
 actions.joint_pos.actuator_names: ['.*']
 actions.joint_pos.entity_name: robot
 actions.joint_pos.offset: 0.0
@@ -159,6 +161,7 @@ agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
 agent.save_interval: 250
 agent.seed: 1
+agent.upload_last_only: False
 agent.upload_model: False
 agent.wandb_project: mjlab
 agent.wandb_tags: []
@@ -166,10 +169,10 @@ commands.twist.entity_name: robot
 commands.twist.heading_command: True
 commands.twist.heading_control_stiffness: 0.5
 commands.twist.init_velocity_prob: 0.0
-commands.twist.ranges.ang_vel_z: [-0.5, 0.5]
+commands.twist.ranges.ang_vel_z: [-0.3, 0.3]
 commands.twist.ranges.heading: [-3.141593, 3.141593]
-commands.twist.ranges.lin_vel_x: [-0.3, 0.8]
-commands.twist.ranges.lin_vel_y: [-0.3, 0.3]
+commands.twist.ranges.lin_vel_x: [0.1, 0.5]
+commands.twist.ranges.lin_vel_y: [-0.1, 0.1]
 commands.twist.rel_forward_envs: 0.2
 commands.twist.rel_heading_envs: 0.3
 commands.twist.rel_standing_envs: 0.1
@@ -254,6 +257,8 @@ rewards.self_collisions.sensor_name: self_collision
 rewards.soft_landing.command_name: twist
 rewards.soft_landing.command_threshold: 0.05
 rewards.soft_landing.sensor_name: feet_ground_contact
+rewards.step_timing.both: 0.1
+rewards.step_timing.swing: 0.9
 rewards.track_angular_velocity.command_name: twist
 rewards.track_angular_velocity.std: 0.707107
 rewards.track_linear_velocity.command_name: twist

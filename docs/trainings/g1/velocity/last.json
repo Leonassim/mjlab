@@ -76,6 +76,7 @@
   ],
   "agent.save_interval": 250,
   "agent.seed": 1,
+  "agent.upload_last_only": false,
   "agent.upload_model": false,
   "agent.wandb_project": "mjlab",
   "agent.wandb_tags": [],
@@ -84,20 +85,20 @@
   "commands.twist.heading_control_stiffness": 0.5,
   "commands.twist.init_velocity_prob": 0.0,
   "commands.twist.ranges.ang_vel_z": [
-   -0.5,
-   0.5
+   -0.3,
+   0.3
   ],
   "commands.twist.ranges.heading": [
    -3.141593,
    3.141593
   ],
   "commands.twist.ranges.lin_vel_x": [
-   -0.3,
-   0.8
+   0.1,
+   0.5
   ],
   "commands.twist.ranges.lin_vel_y": [
-   -0.3,
-   0.3
+   -0.1,
+   0.1
   ],
   "commands.twist.rel_forward_envs": 0.2,
   "commands.twist.rel_heading_envs": 0.3,
@@ -237,6 +238,8 @@
   "rewards.soft_landing.command_name": "twist",
   "rewards.soft_landing.command_threshold": 0.05,
   "rewards.soft_landing.sensor_name": "feet_ground_contact",
+  "rewards.step_timing.both": 0.1,
+  "rewards.step_timing.swing": 0.9,
   "rewards.track_angular_velocity.command_name": "twist",
   "rewards.track_angular_velocity.std": 0.707107,
   "rewards.track_linear_velocity.command_name": "twist",
@@ -244,9 +247,11 @@
   "rewards.upright.std": 0.447214,
   "terminations.fell_over.limit_angle": 1.22173
  },
- "run": "2026-12-29_06-26-10",
+ "run": "2026-12-29_17-56-51",
  "settings": {
-  "G1_TAG": "/g1b_lvl"
+  "G1_STEP": "0.9,2",
+  "G1_TAG": "/g1q_g1_t90_s1_lvl",
+  "G1_VX": "0.1,0.5"
  },
  "weights": {
   "action_acc_l2": -0.02,
@@ -262,6 +267,7 @@
   "pose": 1.0,
   "self_collisions": -1.0,
   "soft_landing": -1e-05,
+  "step_timing": 2.0,
   "track_angular_velocity": 2.0,
   "track_linear_velocity": 2.0,
   "upright": 1.0
