@@ -1,10 +1,10 @@
 # g1/velocity: 2026-12-29_17-56-51
 
-**Status: running, iteration 5000, launched 2026-12-29 17:56**
+**Status: running, iteration 6000, launched 2026-12-29 17:56**
 
 - Starts from: scratch
 - Iterations: 0 → 8001, 4096 robots in parallel
-- Code: `4a52ac1c`, recipe: `g1_t90`
+- Code: `0e540afc`, recipe: `g1_t90`
 
 ## Progress
 
@@ -15,6 +15,7 @@
 | 3000 | 0.385 | 4.13 | 9 | 1.39 | 1.02 | 1.12 | 205 | 15 % | 49.4 |
 | 4000 | 1.15 | 5.06 | 9 | 2.43 | 2.39 | 1.12 | 211 | 12 % | 55.2 |
 | 5000 | 1.95 | 5.63 | 9 | 3.11 | 3 | 1.09 | 216 | 6 % | 61.3 |
+| 6000 | 2.99 | 5.72 | 9 | 3.73 | 3.48 | 1.09 | 223 | 5 % | 67.5 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
