@@ -8,6 +8,8 @@ cd "$HOME/mjlab-rhps1"; R=logs/rsl_rl/rhps1_tracking/$RUN
 W=$(grep -m1 -oE "wandb/run-[0-9]{8}_[0-9]{6}-[a-z0-9]+" "$LOG" 2>/dev/null)
 [ -n "$W" ] && rm -rf "wandb/${W#wandb/}"
 if [ -n "$KEEP" ]; then
-  find "$R" -mindepth 1 -maxdepth 1 ! -name "$KEEP" ! -name params ! -name git -exec rm -rf {} +
+  # last.pt: wandb holds a single checkpoint of this run, so every local model is kept.
+  ALL=(); [ -e "$R/last.pt" ] && ALL=(! -name "model_*.pt" ! -name last.pt)
+  find "$R" -mindepth 1 -maxdepth 1 ! -name "$KEEP" ! -name params ! -name git "${ALL[@]}" -exec rm -rf {} +
 else rm -rf "$R"; fi
 rm -f "$LOG"
