@@ -2394,10 +2394,14 @@ def stairs_commit(env) -> torch.Tensor:
 # On the way down the feet land 4 cm closer to each other than on flat ground and the point is 4 to 8 cm outside of the ankle: 8 falls of 10 beyond 6.5 (the sole ends at 5), 2 of 33 below.
 CAPT_IN = float(_env("CAPT_IN", "0.02"))
 CAPT_CAP = float(_env("CAPT_CAP", "0.10"))
+# CAPT_AHEAD=1: also a point past the front of that ground (toe, or far edge of a block) while the toe of the other foot is still behind it. Same bench, vt12's 96000 on a block 1 m wide: past the
+# far edge by more than 4 cm when the other foot leaves, 13 lost of 13, all forwards; otherwise 1 of 89. A normal step costs nothing: the other foot is there before the point leaves the ground.
+CAPT_AHEAD = _env("CAPT_AHEAD", "0") == "1"
 
 
 def stairs_capture_single(env) -> torch.Tensor:
-  """W_CAPT (< 0): on one foot, capture point behind the ground that carries the sole or on its outer side, where no step of the other foot can catch the robot, from CAPT_IN inside, per 5 cm."""
+  """W_CAPT (< 0): on one foot, capture point behind the ground that carries the sole or on its outer side, where no step of the other foot can catch the robot, from CAPT_IN inside, per 5 cm.
+  CAPT_AHEAD: also past its front, as long as the other foot is not there."""
   st, rob = env._stairs, env.scene["robot"].data
   d = env.scene["stairs_carry"].data
   p, q = rob.body_link_pos_w[:, st.foot_ids], rob.body_link_quat_w[:, st.foot_ids]
@@ -2413,6 +2417,10 @@ def stairs_capture_single(env) -> torch.Tensor:
   h = (com[:, None, 2] - p[..., 2] + 0.10).clamp(min=0.3)
   cp = com[:, None, :2] + st.com_vel[:, None, :2] / torch.sqrt(9.81 / h)[..., None] - p[..., :2]
   short = torch.maximum(back - (cp * fwd).sum(-1), (cp * out).sum(-1) - side) + CAPT_IN
+  if CAPT_AHEAD:
+    front = torch.where(ok, (pts * fwd[:, :, None]).sum(-1), torch.full_like(pts[..., 0], -1e3)).max(-1).values
+    other = ((p.flip(1) - p)[..., :2] * fwd).sum(-1) + _SOLE_PTS[1][0]
+    short = torch.maximum(short, (cp * fwd).sum(-1) - torch.maximum(front, other))
   on = st.load > 10.0
   one = (on.sum(-1) == 1) & (env.episode_length_buf >= st.cmd_on)
   return _stairs_only((short.clamp(0.0, CAPT_CAP) / 0.05 * on * ok.any(-1)).sum(-1) * one, env)
