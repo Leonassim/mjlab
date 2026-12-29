@@ -1,21 +1,10 @@
-# rhps1/stairs: 2026-12-29_10-45-57
+# rhps1/stairs: 2026-12-29_14-21-37
 
-**Status: running, iteration 98000, launched 2026-12-29 10:45**
+**Status: running, launched 2026-12-29 14:21**
 
-- Starts from: `vt14_start/model_94000.pt`
+- Starts from: `vt13_start/model_94000.pt`
 - Iterations: 94000 → 100001, 4096 robots in parallel
-- Code: `9c978cf1`, recipe: `vt14`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 95000 | 5.5 | 6.9 | 52 % | 43 % | 46 % | -186.7 |
-| 96000 | 5.8 | 6.5 | 44 % | 43 % | 48 % | -264.8 |
-| 97000 | 5.9 | 6.7 | 52 % | 39 % | 49 % | -237.3 |
-| 98000 | 5.8 | 6.4 | 51 % | 44 % | 47 % | -220.8 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `79c872db`, recipe: `vt13`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -41,147 +30,39 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-vt14: vt13 (vt12 continued on many different obstacles) plus a price on the weight leaving the ground that carries the robot.
-On the corrected bench, set F, right map, vt12's 94000 falls 35 times of 72 on a block 40 cm wide moved up to 12 cm sideways: 28 times just after its first foot has landed behind the block.
-One rule explains the falls on the block, at its sides and on the way down (503 single supports). Read the capture point (centre of mass + speed / sqrt(g / height)) when the other foot leaves the
-ground: more than 2 cm outside the ground that carries the sole, behind it or on its outer side, 18 lost of 20; 1 to 2 cm, 7 of 13; otherwise 3 of 470. On every step down the foot lands 4 to 5 cm
-closer to the other one than on flat ground, and the point comes to the outer edge of the sole. On flat ground it is 12 cm ahead of the heel and 6 cm inside the outer edge: nothing to pay there.
-Same defect in the training simulator (128 robots, 81 steps down, 43 falls): point more than 9 cm outside of the ankle 26 falls of 26, 6 to 9 cm 6 of 9, under 6 cm 8 of 43; on flat ground it is 1.4 cm inside.
-The third side is the front: past the toe or the far edge of the block when the other foot leaves, the robot falls forwards (vt12's 96000). With the three sides, 292 supports of 123 runs of three policies
-on a block 1 m wide: more than 2 cm outside 79 lost of 79; 1 to 2 cm 7 of 9; 0 to 1 cm 1 of 8; inside 0 of 196.
-One change from vt13: W_CAPT=-30, per 5 cm and per second, while a single foot carries, for a capture point less than 2 cm (CAPT_IN) inside the carried part of the sole at the back and on the outer side,
-or past its front while the toe of the other foot is not there yet (CAPT_AHEAD=1), up to 10 cm.
-Start: avgwf94000's model_94000, vt12's level file, DS_IT=47006, 94000 -> 100000. Means avgwh 96000, 98000, 100000. Runs before vt13, the same recipe without the price.
-CPU trial (64 robots, 20 s, policy 94000): no fall, no error; the price takes 1.5 per second from climbing, 0.3 from walking, 0 from waiting; in all climb -9.5, wait -28.3, walk +15.6: climbing still pays.
-The front side adds 0.1 to climbing and nothing to walking. Same trial with the policy 96000: climb -0.5, wait -26.2, walk +16.1.
-To show, set F, map raised 1.5 cm, no landing check, corrected bench: block 40 cm wide moved up to 12 cm sideways at most 7 falls of 72; centred, right map, 7 of 8 crossed and at most 1 fall;
-wrong maps at most 12 falls of 48; 1 m block at most 3 falls of 56; feet lifted at least 6.5 cm.
-Builds on recipe `vt13`.
+vt13: vt12 continued on many different obstacles instead of a few. On the corrected bench, set F, map raised 1.5 cm, vt12's 94000 crosses a block 1 m wide 53 times of 56 whatever the error of
+its map, but a block 40 cm wide only 38 times of 56, and with a right map 37 of 72 when that block is moved up to 12 cm sideways.
+Up to vt12 there was a single obstacle tile per level, half of them slopes, entered from two sides in a band of 60 cm: about a dozen blocks for the whole training, and 4 % of the robots on a narrow one.
+One change, the mix of terrains (spawnprobe.py shows what the robots really get):
+- OBST_COLS=8, OBST_SLOPE_COLS=4: eight fields and four slopes per level, drawn again at every episode. OBST_SIDES=4, OBST_LAT=0.6: fields entered from their four sides, over a band of 1.2 m.
+- 35 % of the robots on fields (15), 15 % on slopes (15), 30 % on stairs (50), 20 % on flat ground (20).
+- more single boxes, 35 to 70 cm wide (30 to 150): half of the crossings of a field meet a narrow box (a quarter).
+Trial on the CPU (climb_pay.py, 64 robots, 20 s, start policy): climbing pays -8.0 per second, waiting in front of an obstacle -28.3, walking +15.9; no fall, 19 arrivals, 37 feet put on a higher
+level, toe 5.1 cm over the edge; contact solver 2.3 iterations, 99 % under 7.
+Start: avgwf94000's model_94000 (mean of vt12, the best on the wide block; 96000 is worse there), vt12's level file, DS_IT=47006, 94000 -> 100000. Means avgwg 96000, 98000, 100000.
+Runs after vt14 (this recipe plus the price on the capture point), to know what that price brings. Same pass numbers as vt14.
+Builds on recipe `vt12`.
 
 | Recipe setting | Value |
 |---|---|
-| W_CAPT | -30 |
-| CAPT_IN | 0.02 |
-| CAPT_AHEAD | 1 |
+| FRAC | 0.3 |
+| OBST_FRAC | 0.5 |
+| OBST_SLOPE | 0.3 |
+| OBST_COLS | 8 |
+| OBST_SLOPE_COLS | 4 |
+| OBST_SIDES | 4 |
+| OBST_LAT | 0.6 |
+| OBST_P | 0.5,0.15,0.175,0.175 |
+| OBST_BOXW | 0.35,0.7 |
 
-<details><summary>Differences from the previous run (`2026-12-29_08-21-34`): 114</summary>
+<details><summary>Differences from the previous run (`2026-12-29_10-45-57`): 4</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_capt | — | -30.0 |
-| stairs_capture_point | -2.0 | 0.0 |
-| stairs_edgest | — | -20.0 |
-| stairs_edgesw | — | -100.0 |
-| stairs_fclear | -40.0 | -10.0 |
-| stairs_footback | -150.0 | — |
-| stairs_inpl | — | -3.0 |
-| stairs_joint_vel | -0.005 | 0.0 |
-| stairs_overhang | — | -4.0 |
-| stairs_restv | -30.0 | — |
-| stairs_retr | — | -3.0 |
-| stairs_skim | -400.0 | — |
-| stairs_soleflat | -12.0 | -6.0 |
-| stairs_static_balance | 1.0 | 0.0 |
-| stairs_swing_clearance | 6.0 | 100.0 |
-| stairs_touchdown | -8.0 | -10.0 |
-| stairs_trunk | -1200.0 | -120.0 |
-| stairs_upright | -2.0 | 0.0 |
-| MJLAB_RESUME_LR | 0 | 1e-4 |
-| MJLAB_RESUME_STD | 0 | — |
-| AUTO_STD | 1.0,0.6:0.1:0.4 | — |
-| CRITIC_STATE | 1 | — |
-| DRIVE_SCALE | 0.35,0.8 | 0.6,0.85 |
-| FULL_HISTORY | 10 | — |
-| LEAN_FREE | 25 | — |
-| LEAN_N | 60 | — |
-| LEGS_ONLY | 1 | — |
-| LEG_TERRAIN | — | KNEE_P,ANKLE_R |
-| LEG_VIB_RAMP_OFF | 24000 | — |
-| PUSH_XY | 0.5 | 0.15 |
-| REWARD_FLOOR | -100 | -30 |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0:0.6;lean_robot:0.6:1.0;speed_range:0.6:1.0 | — |
-| AUTO_DOWN | 0.45 | — |
-| AUTO_IT | 3000 | — |
-| AUTO_P0 | 0.6 | — |
-| AUTO_UP | 0.6 | — |
-| BWC_RAMP | 72000 | 0 |
-| CAPT_AHEAD | — | 1 |
-| CAPT_IN | — | 0.02 |
-| CLEAR_H | 0.08 | — |
-| CLEAR_ONCE | — | 1 |
-| CLEAR_TOE | — | 0.04 |
-| EDGE_M | — | 0.04 |
-| EDGE_UP | — | 1 |
-| FRAC | 0 | 0.3 |
-| INIT_LEVEL | 0 | 4 |
-| KNEE_FLEX_DESC | — | 45 |
-| KNEE_FLEX_H_DESC | — | 2.5 |
-| LAND_CAP | 20 | 3 |
-| LAND_RAMP | 144000 | 72000 |
-| LAND_RAMP_OFF | 0 | 72000 |
-| LAND_SHAPE | log | lin |
-| LVL_MAX | 6 | 10 |
-| OBST_BOXW | — | 0.35,0.7 |
-| OBST_FRAC | 0.3 | 0.5 |
-| OBST_H | 0.005,0.03 | — |
-| OBST_LAT | — | 0.6 |
-| OBST_N0 | 2 | — |
-| OBST_P | — | 0.5,0.15,0.175,0.175 |
-| OBST_SIDES | — | 4 |
-| OBST_SLOPE | — | 0.3 |
-| OBST_SLOPE_COLS | — | 4 |
-| OBST_TILT | — | 4 |
-| OBST_TILT_P | — | 0.5 |
-| OSEQ_FWD_STEPS | — | 0 |
-| OSEQ_GRACE | 0.8 | — |
-| OSEQ_SPEED | 0.6,2.0,1.3,1.3,1.3 | — |
-| OSEQ_STALL | 0.5 | 0.3 |
-| OSEQ_V | 0.12,0.12,0.12,0.3 | — |
-| OSEQ_WIN | 1.8 | 1.0 |
-| OVERHANG_FREE | — | -0.015 |
-| PDRIFT_FREE_H | — | 1.5 |
-| PDRIFT_STAIRS | — | 0 |
-| PDRIFT_TAU | 3 | — |
-| PUSH_FREE_MAP | — | 1 |
-| PUSH_FREE_TERMS | stairs_trunk,stairs_roll,stairs_hike,stairs_stillslip,stairs_stance,stairs_overspeed,stairs_skim,stairs_fclear,stairs_vinst,stairs_vz,stairs_soleflat,stairs_pdrift,roll_rate,stairs_bwc_swing_foot | stairs_trunk,stairs_roll,stairs_hike,stairs_stillslip,stairs_stance,stairs_overspeed,stairs_soleflat,stairs_pdrift,roll_rate |
-| PUSH_START_P | 0.5 | — |
-| REPLAY_P | 0.2 | 0.5 |
-| SAT_RAMP | 72000 | 0 |
-| SAT_T0 | 1.0 | 0 |
-| SCAN_DX | — | 0.01 |
-| SCAN_FIELD | — | 0.018 |
-| SCAN_FIELD_L | — | 0.25 |
-| SCAN_UNC_RAMP | — | 0 |
-| SKIM_STOP | 1 | — |
-| SKIM_T | 2.0 | — |
-| SOLEFLAT_LEAD | — | 1 |
-| SOLEFLAT_LOAD_ST | — | 0.6 |
-| SOLEFLAT_REL | — | 1 |
-| STRIDE_MIN | — | 0.05 |
-| SWINGH_H | 0.07 | 0.08 |
-| SWINGK_PROG | — | 0.1 |
-| TD_VMAX | 0.06 | 0.13 |
-| TREADS | — | 0.27,0.30,0.33,0.36 |
-| TRUNK_DEAD | 4 | 5 |
-| TRUNK_FWD | — | 15 |
-| TRUNK_FWD_DESC | — | 15 |
-| T_STEP | 0.8 | 1.0 |
-| WRONG_BRIEF | 0 | — |
-| WRONG_CHECK | — | 0.03 |
-| WRONG_P | 1 | 0.5 |
-| WRONG_SET | blind | moved,height,relief,blind,ghost |
-| WRONG_T | 0 | — |
-| WSCHED |  | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000;push_robot:80011:2000 |
-| TGT_VIB_RAMP | 0 | 1 |
-| VALUE_CLIP | 0 | — |
-| agent.actor.distribution_cfg.class_name | mjlab.tasks.tracking.config.rhps1.learner:LegsGaussian | GaussianDistribution |
-| agent.algorithm.entropy_coef | 0.002 | 0.0 |
-| agent.algorithm.use_clipped_value_loss | False | True |
-| agent.max_iterations | 4001 | 6001 |
-| events.lean_robot.newtons | 60.0 | — |
-| events.push_robot.velocity_range.x | [-0.5, 0.5] | [-0.15, 0.15] |
-| events.push_robot.velocity_range.y | [-0.5, 0.5] | [-0.15, 0.15] |
-| rewards.leg_vibration.ramp_off | 24000 | 0 |
+| stairs_capt | -30.0 | — |
+| CAPT_AHEAD | 1 | — |
+| CAPT_IN | 0.02 | — |
+| agent.upload_last_only | — | True |
 
 </details>
 
@@ -220,7 +101,6 @@ Builds on recipe `vt13`.
 | -30 | leg vibration | `leg_vibration` | 0 to 100 % from iteration 47006 to 49006 |
 | -30 | going faster than asked | `stairs_overspeed` | fixed |
 | -30 | landing force too high | `stairs_impact` | 0 to 100 % from iteration 47006 to 49006 |
-| -30 | W_CAPT (< 0): on one foot, capture point behind the ground that carries the sole or on its outer side, where no step of  | `stairs_capt` | fixed |
 | -20 | foot sliding on the ground | `slip_speed` | fixed |
 | -20 | pelvis vibration | `torso_vibration` | 0 to 100 % from iteration 47006 to 49006 |
 | -20 | standing still while asked to move | `stairs_stall` | fixed |
@@ -384,8 +264,6 @@ RHPS1_STAIRS_ARRIVE_LOADED=1
 RHPS1_STAIRS_BWC_RAMP=0
 RHPS1_STAIRS_CAD_C=0.45
 RHPS1_STAIRS_CAD_RAMP=72000
-RHPS1_STAIRS_CAPT_AHEAD=1
-RHPS1_STAIRS_CAPT_IN=0.02
 RHPS1_STAIRS_CLEAR_FWD=1
 RHPS1_STAIRS_CLEAR_ONCE=1
 RHPS1_STAIRS_CLEAR_TOE=0.04
@@ -502,7 +380,6 @@ RHPS1_STAIRS_W_BWC_ANKLE=-2
 RHPS1_STAIRS_W_BWC_JV=-8
 RHPS1_STAIRS_W_BWC_SWING=-20
 RHPS1_STAIRS_W_CAD=20
-RHPS1_STAIRS_W_CAPT=-30
 RHPS1_STAIRS_W_CLEAR=100
 RHPS1_STAIRS_W_CP=0
 RHPS1_STAIRS_W_DS=0
@@ -641,6 +518,7 @@ agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
 agent.save_interval: 250
 agent.seed: 7
+agent.upload_last_only: True
 agent.upload_model: True
 agent.wandb_project: mjlab
 agent.wandb_tags: []

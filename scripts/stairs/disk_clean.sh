@@ -4,7 +4,7 @@
 #  - checkpoints/rhps1/*/*.{pt,onnx} committed, unmodified and on origin/main: the local copy only. They are marked
 #    skip-worktree, so git status stays clean; ckpt_get.sh brings them back. Those named in scripts/ or src/ are kept;
 #  - run dirs of logs/rsl_rl/rhps1_tracking: all but the last checkpoint, params and git; every checkpoint
-#    is kept if last.pt is there (wandb then holds a single one);
+#    is kept if last.pt is there (wandb then holds a single one), until two later runs are finished: then one per 1000;
 #  - wandb/run-* (synced online).
 set -u
 DRY=0; [ "${1:-}" = -n ] && DRY=1
@@ -32,6 +32,19 @@ for R in logs/rsl_rl/rhps1_tracking/20*/; do
   ALL=(); [ -e "$R/last.pt" ] && ALL=(! -name "model_*.pt" ! -name last.pt)
   find "$R" -mindepth 1 -maxdepth 1 ! -name "${LAST:-none}" ! -name params ! -name git "${ALL[@]}" -print0 |
     while IFS= read -r -d '' f; do del "$f"; done
+done
+# Runs that keep every model (last.pt) and are finished (no file written for 30 min): but for the last two, one model per
+# 1000 iterations, the last one and those a later run started from ("from <run> <it>" in the driver logs).
+N=0
+for R in $(ls -1dr logs/rsl_rl/rhps1_tracking/20*/); do
+  [ -e "$R/last.pt" ] && [ -z "$(find "$R" -type f -mmin -30 -print -quit)" ] || continue
+  N=$((N + 1)); [ $N -le 2 ] && continue
+  LAST=$(ls -1v "$R" | grep -oE '^model_[0-9]+' | tail -1 | grep -oE '[0-9]+')
+  FROM=$(grep -hoE "from $(basename "$R") [0-9]+" logs/stairs_runs/night/driver*.log 2>/dev/null | awk '{print $3}' | sort -u)
+  for f in "$R"model_*.pt; do
+    i=$(basename "$f" .pt); i=${i#model_}; [[ $i =~ ^[0-9]+$ ]] || continue
+    [ $((i % 1000)) = 0 ] || [ "$i" = "$LAST" ] || grep -qx "$i" <<< "$FROM" || del "$f"
+  done
 done
 for W in wandb/run-*/; do [ -d "$W" ] && stale "$W" && del "$W"; done
 echo "$(date '+%F %H:%M') disk_clean: $(df -h --output=avail,pcent / | tail -1)"
