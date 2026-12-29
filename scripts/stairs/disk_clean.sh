@@ -3,7 +3,8 @@
 # or left over by a run with no file written for DAYS (default 2) days:
 #  - checkpoints/rhps1/*/*.{pt,onnx} committed, unmodified and on origin/main: the local copy only. They are marked
 #    skip-worktree, so git status stays clean; ckpt_get.sh brings them back. Those named in scripts/ or src/ are kept;
-#  - run dirs of logs/rsl_rl/rhps1_tracking: all but the last checkpoint, params and git;
+#  - run dirs of logs/rsl_rl/rhps1_tracking: all but the last checkpoint, params and git; every checkpoint
+#    is kept if last.pt is there (wandb then holds a single one);
 #  - wandb/run-* (synced online).
 set -u
 DRY=0; [ "${1:-}" = -n ] && DRY=1
@@ -28,7 +29,8 @@ stale() { [ -z "$(find "$1" -type f -mmin -$MIN -print -quit)" ]; }
 for R in logs/rsl_rl/rhps1_tracking/20*/; do
   [ -d "$R" ] && stale "$R" || continue
   LAST=$(ls -1v "$R" | grep -E '^model_[0-9]+\.pt$' | tail -1)
-  find "$R" -mindepth 1 -maxdepth 1 ! -name "${LAST:-none}" ! -name params ! -name git -print0 |
+  ALL=(); [ -e "$R/last.pt" ] && ALL=(! -name "model_*.pt" ! -name last.pt)
+  find "$R" -mindepth 1 -maxdepth 1 ! -name "${LAST:-none}" ! -name params ! -name git "${ALL[@]}" -print0 |
     while IFS= read -r -d '' f; do del "$f"; done
 done
 for W in wandb/run-*/; do [ -d "$W" ] && stale "$W" && del "$W"; done
