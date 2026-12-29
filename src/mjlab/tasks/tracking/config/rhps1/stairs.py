@@ -68,6 +68,7 @@ STANCE_TOL = float(_env("STANCE_TOL", "0.03"))  # m, free band around it
 T_STEP = float(_env("T_STEP", "2.0"))  # s, minimum time between two landings (Leo: ~2 s per step on stairs)
 CAD_RAMP = int(_env("CAD_RAMP", "24000"))  # env steps from this launch to the full cadence cost
 SWING_MAX = float(_env("SWING_MAX", "0"))  # s, >0: longer swings lose the cadence pay and pay stairs_long_swing
+SWING_SOFT = float(_env("SWING_SOFT", "0"))  # s, >0: the cadence pay fades linearly over this time beyond SWING_MAX instead of stopping there
 UP_LOAD = float(_env("UP_LOAD", "0"))  # BW fraction, >0: a foot counts as down only above it for UP_T (taps do not)
 UP_T = float(_env("UP_T", "0.1"))
 MID_DESC_P = float(_env("MID_DESC_P", "0"))  # share of descents spawned on an inner tread, facing down
@@ -1325,8 +1326,12 @@ def stairs_cadence(env) -> torch.Tensor:
       adv = adv & ((st.stride >= STRIDE_MIN) | st.oseq)
     if SWING_MAX > 0:
       # The gap must be spent in double support: rl25 held one leg up 2 s for it.
-      adv = adv & (st.swing_land <= SWING_MAX).all(-1)
-    e = torch.where(g >= 0, g * (on & adv), g * r)
+      adv = adv & (st.swing_land <= SWING_MAX + SWING_SOFT).all(-1)
+    pay = g * (on & adv)
+    if SWING_MAX > 0 and SWING_SOFT > 0:
+      # Around a block nearly no swing is under 0.7 s (median 1.03): with a hard limit nothing says that 0.9 s is better than 1.1.
+      pay = pay * ((SWING_MAX + SWING_SOFT - st.swing_land.max(-1).values) / SWING_SOFT).clamp(0.0, 1.0)
+    e = torch.where(g >= 0, pay, g * r)
     return _stairs_only(st.land.any(-1).float() * e / env.step_dt, env)
   e = torch.relu(T_STEP - st.land_gap) / T_STEP
   return _stairs_only(st.land.any(-1).float() * e / env.step_dt * r, env)
