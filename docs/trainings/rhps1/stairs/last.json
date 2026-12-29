@@ -80,7 +80,7 @@
   "agent.critic.rnn_num_layers": 1,
   "agent.experiment_name": "rhps1_tracking",
   "agent.logger": "wandb",
-  "agent.max_iterations": 6001,
+  "agent.max_iterations": 4251,
   "agent.num_steps_per_env": 24,
   "agent.obs_groups.actor": [
    "actor"
@@ -257,7 +257,7 @@
   "rewards.wrist_thigh_proximity.min_dist": 0.05,
   "rewards.wrist_thigh_proximity.sensor_name": "wrist_thigh_proximity"
  },
- "run": "2026-12-29_21-48-08",
+ "run": "2026-12-29_23-02-35",
  "settings": {
   "MJLAB_MOTION_FILE": "docs/bwc_motion_v3.npz",
   "MJLAB_RESUME_LR": "1e-4",

@@ -1,18 +1,10 @@
-# rhps1/stairs: 2026-12-29_21-48-08
+# rhps1/stairs: 2026-12-29_23-02-35
 
-**Status: running, iteration 101000, launched 2026-12-29 21:48**
+**Status: running, launched 2026-12-29 23:02**
 
-- Starts from: `vt15_start/model_100000.pt`
-- Iterations: 100000 → 106001, 4096 robots in parallel
-- Code: `50db2884`, recipe: `vt15`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 101000 | 5.5 | 6.6 | 47 % | 43 % | 49 % | -241.5 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Starts from: `2026-12-29_21-48-08/model_101750.pt`
+- Iterations: 101750 → 106001, 4096 robots in parallel
+- Code: `d0193ba8`, recipe: `vt15`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -54,12 +46,11 @@ Builds on recipe `vt13`.
 | WRONG_P | 0.6 |
 | WRONG_SET | moved,height,relief,blind,ghost,leg |
 
-<details><summary>Differences from the previous run (`2026-12-29_14-21-37`): 2</summary>
+<details><summary>Differences from the previous run (`2026-12-29_21-48-08`): 1</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| WRONG_P | 0.5 | 0.6 |
-| WRONG_SET | moved,height,relief,blind,ghost | moved,height,relief,blind,ghost,leg |
+| agent.max_iterations | 6001 | 4251 |
 
 </details>
 
@@ -509,7 +500,7 @@ agent.critic.rnn_hidden_dim: 256
 agent.critic.rnn_num_layers: 1
 agent.experiment_name: rhps1_tracking
 agent.logger: wandb
-agent.max_iterations: 6001
+agent.max_iterations: 4251
 agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
