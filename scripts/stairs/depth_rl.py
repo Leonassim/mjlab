@@ -67,7 +67,6 @@ from mjlab.rl import RslRlVecEnvWrapper  # noqa: E402
 from mjlab.tasks.registry import load_env_cfg, load_rl_cfg  # noqa: E402
 from mjlab.tasks.tracking.config.rhps1 import depth_student as D  # noqa: E402
 from mjlab.rl.runner import MjlabOnPolicyRunner  # noqa: E402
-from rsl_rl.runners import OnPolicyRunner  # noqa: E402
 
 assert D.DEPTH and os.environ.get("RHPS1_MIRROR", "0") == "0", "RHPS1_DEPTH=1 and RHPS1_MIRROR=0 required"
 TASK = "Mjlab-Tracking-Flat-RHPS1-Copy-V3-Start"
@@ -103,10 +102,11 @@ d = asdict(rl)
 
 
 class _Runner(MjlabOnPolicyRunner):
-  """mjlab's config handling and wandb, rsl_rl's plain save (the ONNX export is done by --export)."""
+  """mjlab's config handling and wandb, plain save (the ONNX export is done by --export)."""
 
   def save(self, path, infos=None):
-    OnPolicyRunner.save(self, path, infos)
+    torch.save({**self.alg.save(), "iter": self.current_learning_iteration, "infos": infos}, path)
+    self._upload_checkpoint(path)
 
 
 runner = _Runner(env, d, str(log_dir), device=dev)

@@ -635,6 +635,25 @@ def test_onnx_export_uploads_through_logger(upload_model, monkeypatch, tmp_path)
     runner.logger.save_model.assert_not_called()
 
 
+def test_upload_last_only_keeps_one_name(tmp_path):
+  """Every checkpoint goes up as last.pt, which holds the newest one."""
+  runner = MjlabOnPolicyRunner.__new__(MjlabOnPolicyRunner)
+  runner.cfg = {"upload_model": True, "upload_last_only": True}
+  runner.current_learning_iteration = 0
+  runner.logger = _make_logger_mock(is_wandb=False)
+  last = tmp_path / "last.pt"
+
+  for it in (500, 1000, 1000):
+    path = tmp_path / f"model_{it}.pt"
+    path.write_text(str(it))
+    runner._upload_checkpoint(str(path))
+    assert last.read_text() == str(it)
+
+  assert {c.args[0] for c in runner.logger.save_model.call_args_list} == {str(last)}
+  names = sorted(p.name for p in tmp_path.iterdir())
+  assert names == ["last.pt", "model_1000.pt", "model_500.pt"]
+
+
 def _make_tracking_runner_shell(registry_name, is_wandb, upload_model=True):
   """Build a MotionTrackingOnPolicyRunner with all heavy parts mocked out."""
   from mjlab.tasks.tracking.rl.runner import MotionTrackingOnPolicyRunner

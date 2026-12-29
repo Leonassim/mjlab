@@ -92,6 +92,7 @@ def rhps1_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
     ),
     experiment_name="rhps1_velocity",
     save_interval=150,
+    upload_last_only=True,
     num_steps_per_env=48,
     max_iterations=15_000,
   )

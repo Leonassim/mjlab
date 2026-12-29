@@ -84,6 +84,7 @@ def rhps1_tracking_ppo_runner_cfg() -> RslRlOnPolicyRunnerCfg:
     ),
     experiment_name="rhps1_tracking",
     save_interval=500,
+    upload_last_only=True,
     num_steps_per_env=24,
     max_iterations=30_000,
   )

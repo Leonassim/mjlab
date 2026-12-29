@@ -79,11 +79,14 @@ def get_wandb_checkpoint_path(
   wandb_run = api.run(str(run_path))
   files = [
     file.name
-    for file in wandb_run.files(pattern="model_%.pt")
-    if re.match(r"^model_\d+\.pt$", file.name)
+    for file in wandb_run.files(pattern="%.pt")
+    if re.match(r"^(model_\d+|last)\.pt$", file.name)
   ]
   if checkpoint_name is None:
-    checkpoint_file = max(files, key=lambda x: int(x.split("_")[1].split(".")[0]))
+    # last.pt: the only file of the runs that upload one checkpoint.
+    checkpoint_file = max(
+      files, key=lambda x: int(re.sub(r"\D", "", x) or -1), default="last.pt"
+    )
   else:
     if checkpoint_name not in files:
       raise ValueError(
@@ -95,7 +98,7 @@ def get_wandb_checkpoint_path(
   checkpoint_path = download_dir / checkpoint_file
 
   # If this checkpoint is not cached locally, download it.
-  was_cached = checkpoint_path.exists()
+  was_cached = checkpoint_file != "last.pt" and checkpoint_path.exists()
   if not was_cached:
     download_dir.mkdir(parents=True, exist_ok=True)
     wandb_file = wandb_run.file(str(checkpoint_file))

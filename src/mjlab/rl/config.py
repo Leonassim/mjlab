@@ -127,6 +127,9 @@ class RslRlBaseRunnerCfg:
   upload_model: bool = True
   """Whether to upload model files (.pt, .onnx) through the log writer on save.
   Set to False to keep metric logging but avoid storage usage. Default is True."""
+  upload_last_only: bool = False
+  """Upload every checkpoint under one name (last.pt), so that the log server keeps a
+  single file per run. All the checkpoints stay on disk. Default is False."""
 
 
 @dataclass

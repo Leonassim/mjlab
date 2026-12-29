@@ -1,4 +1,5 @@
 import os
+import shutil
 from pathlib import Path
 
 import torch
@@ -85,6 +86,21 @@ class MjlabOnPolicyRunner(OnPolicyRunner):
     if self.cfg["upload_model"]:
       self.logger.save_model(path, self.current_learning_iteration)
 
+  def _upload_checkpoint(self, path: str) -> None:
+    """Upload a checkpoint; with ``upload_last_only`` it replaces the one before."""
+    if self.cfg["upload_model"] and self.cfg.get("upload_last_only"):
+      last = Path(path).with_name("last.pt")
+      tmp = last.with_name("last.pt.tmp")
+      tmp.unlink(missing_ok=True)
+      try:
+        os.link(path, tmp)
+      except OSError:  # no hard links on this disk
+        shutil.copyfile(path, tmp)
+      os.replace(tmp, last)
+      tmp.unlink(missing_ok=True)  # still there when both were the same file
+      path = str(last)
+    self._upload_model(path)
+
   def get_export_metadata(self, run_name: str) -> dict[str, list | str | float]:
     """Return the metadata attached to the exported ONNX policy.
 
@@ -121,7 +137,7 @@ class MjlabOnPolicyRunner(OnPolicyRunner):
     saved_dict["iter"] = self.current_learning_iteration
     saved_dict["infos"] = infos
     torch.save(saved_dict, path)
-    self._upload_model(path)
+    self._upload_checkpoint(path)
     if self.export_onnx_on_save:
       self._export_onnx_with_metadata(path)
 
