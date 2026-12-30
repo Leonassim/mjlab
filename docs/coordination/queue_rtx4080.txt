@@ -15,6 +15,8 @@ stairs  vt16    checkpoints/rhps1/avgwg100000/model_100000.pt  100000  106000  a
 # cm0: common start of the comparison of training methods for a wrong height map (scripts/stairs/cm0.env). The methods follow once its mean at 83000 passes.
 stairs  cm0     checkpoints/rhps1/avgvc77000/model_77000.pt  77000  83000  avgwn  79000,81000,83000  vt13  47006  7
 stairs  vt13c   checkpoints/rhps1/avgwg100000/model_100000.pt  100000  106000  avgwm  102000,104000,106000  vt13  47006  8
+# cm0 passed on the bench (11 falls of 72 shifted starts, its start never crossed; weak with wrong maps). First method: wrong maps in training, one seed.
+stairs  cmw     checkpoints/rhps1/avgwn83000/model_83000.pt  83000  89000  avgwo  85000,87000,89000  vt13  47006  7
 g1      g1_t90m   -  0  8000  raw  4000,6000,8000  -  -  1
 g1      g1_t90mc  -  0  8000  raw  4000,6000,8000  -  -  1
 g1      g1_t60    -  0  8000  raw  4000,6000,8000  -  -  1
