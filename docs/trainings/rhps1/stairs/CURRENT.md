@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-30_17-38-39
+# rhps1/stairs: 2026-12-30_21-29-01
 
-**Status: finished at iteration 106000 (launched 2026-12-30 17:38, ended 2026-12-30 21:27)**
+**Status: running, launched 2026-12-30 21:29**
 
-- Starts from: `vt16_s8_start/model_100000.pt`
-- Iterations: 100000 → 106001, 4096 robots in parallel
-- Code: `bc8646ed`, recipe: `vt16`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 101000 | 5.9 | 6.6 | 48 % | 44 % | 47 % | -222.9 |
-| 102000 | 6.1 | 6.7 | 43 % | 42 % | 48 % | -240.8 |
-| 103000 | 6.1 | 6.8 | 55 % | 43 % | 46 % | -220.3 |
-| 104000 | 6.1 | 6.9 | 49 % | 44 % | 45 % | -211.6 |
-| 105000 | 6.3 | 7.2 | 54 % | 43 % | 45 % | -184.7 |
-| 106000 | 6.2 | 7.1 | 56 % | 41 % | 44 % | -164.7 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Starts from: `cm0_start/model_77000.pt`
+- Iterations: 77000 → 83001, 4096 robots in parallel
+- Code: `71623afe`, recipe: `cm0`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,35 +30,38 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-vt16: vt13 continued with a foot that stays in the air 0.7 s at most instead of 1.2. Around the block vt13's mean 100000 keeps a foot up 1.0 s (median of 214 steps, 0.7 to 1.3), 1.1 s when it steps down, right
-under the limit of the recipe. The capture point leaves the carrying foot as exp(t / 0.30 s): the error that a step still forgives is 35 cm / (exp(T / 0.30) - 1), 0.9 cm for 1.1 s, 3.8 cm for 0.7 s.
-What is left of the falls fits: with the measured errors of the camera, 1 m block, no fall of 48 with the right distance, 11 of 96 with 3 cm of error, nearly all after the step down.
-One change: SWING_MAX 1.2 -> 0.7, with the window of the air time pay (0.3 to 0.7). T_STEP stays at 1.0 s, so the time saved goes to both feet on the ground, about 0.3 s per step.
-The cadence pay fades from 0.7 to 1.2 s (SWING_SOFT 0.5) instead of stopping at 0.7: around the block one swing in ten is under 0.8 s, a hard limit would not tell 0.9 s from 1.1 s there.
-Rates of vt13's mean 100000, noise on: cadence +5.4/s under vt13, +1.0 with the hard limit, +3.7 with the fading one; price of the long swings -0.8/s.
-The pay of the lifted foot does not hold it back: it is per metre travelled as long as the foot is slower than 0.6 m/s. The robot itself climbed with 0.58 to 0.64 s on 2026-12-24.
-Pass, set F, map raised 1.5 cm, no landing check: foot in the air at most 0.75 s around the block (median), wrong maps at most 6 falls of 48 (vt13: 12), 40 cm block with the camera's errors at most 3 of
-24 (vt13: 10), 1 m block at most 1 of 24, landing no harder than vt13's (0.17 m/s on the block, 0.23 for one landing in ten), feet lifted at least 6.5 cm.
-Start: avgwg100000's model_100000, vt13's level file, DS_IT=47006, 100000 -> 106000. Means avgwj 102000, 104000, 106000.
-Not built on vt15: the robot's own leg drawn as a wall in the map made the climber worse (1 m block 12 to 32 falls of 56, vt13 4) and did not teach it to ignore the leg (19 to 23 falls of 24).
-The heights have a spread of 2 to 5 cm in the policy's input, so a wall of 50 cm drowns the real steps; the vision program leaves the legs out instead.
+cm0: common start of the comparison of training methods for a wrong height map. The climbers' recipe (vt13) without anything that prepares for an error of the map:
+no wrong map, no landing check, no room kept around the edges. What is left is the light noise of the depth camera (smooth error of 1.8 cm, shift of 1 cm).
+Start: avgvc_77000 (vs0), which never met more than that noise; it learnt with other drives and a softer ground, hence 6000 iterations on the robot of 2026-12-29.
+To show at 83000: at least 7 of 8 crossed, 1 fall at most, on the 1 m block with a right map. The methods then start from it, 6000 iterations each, three seeds:
+published noise: cmk Miki 2022, cmn Sun 2025; cmw wrong maps, cmm room around the edges, cmwm both, cmp price on the margin of the capture point, cms shorter swings; cm0 itself is the control.
 Builds on recipe `vt13`.
 
 | Recipe setting | Value |
 |---|---|
-| SWING_MAX | 0.7 |
-| SWING_SOFT | 0.5 |
-| AIR_WIN | 0.3,0.7 |
+| WRONG_P | 0 |
+| WRONG_CHECK | 0 |
+| W_EDGEST | 0 |
+| W_EDGESW | 0 |
+| CLEAR_TOE | 0 |
+| CLEAR_ONCE | 0 |
+| W_CLEAR | 6 |
 
-<details><summary>Differences from the previous run (`2026-12-30_17-27-32`): 5</summary>
+<details><summary>Differences from the previous run (`2026-12-30_17-38-39`): 11</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| AIR_WIN | 0.3,1.2 | 0.3,0.7 |
-| SWING_MAX | 1.2 | 0.7 |
-| SWING_SOFT | — | 0.5 |
-| agent.max_iterations | 251 | 6001 |
-| agent.seed | 7 | 8 |
+| stairs_edgest | -20.0 | — |
+| stairs_edgesw | -100.0 | — |
+| stairs_swing_clearance | 100.0 | 6.0 |
+| AIR_WIN | 0.3,0.7 | 0.3,1.2 |
+| CLEAR_ONCE | 1 | 0 |
+| CLEAR_TOE | 0.04 | 0 |
+| SWING_MAX | 0.7 | 1.2 |
+| SWING_SOFT | 0.5 | — |
+| WRONG_CHECK | 0.03 | 0 |
+| WRONG_P | 0.5 | 0 |
+| agent.seed | 8 | 7 |
 
 </details>
 
@@ -79,7 +69,6 @@ Builds on recipe `vt13`.
 
 | Weight | What | Name | Ramp |
 |---:|---|---|---|
-| 100 | lifting the foot high enough above the step | `stairs_swing_clearance` | fixed |
 | 60 | getting closer to the goal (each distance gained is paid once) | `stairs_progress` | fixed |
 | 60 | on flat ground, moving in the commanded direction | `stairs_oprog` | fixed |
 | 50 | reaching the end of the stairs (paid once) | `stairs_arrival` | fixed |
@@ -90,6 +79,7 @@ Builds on recipe `vt13`.
 | 10 | putting a foot on a new step | `stairs_tread` | fixed |
 | 10 | when stopped, going back to the rest posture | `stairs_stoppose` | fixed |
 | 8 | bending the knee of the leg in the air | `stairs_swingk` | fixed |
+| 6 | lifting the foot high enough above the step | `stairs_swing_clearance` | fixed |
 | 2 | when stopped, both feet on the same step | `stairs_sametread` | fixed |
 | 2 | staying up | `stairs_alive` | fixed |
 | 1 | taking real steps (each foot in the air for a normal time) | `stairs_air` | fixed |
@@ -105,7 +95,6 @@ Builds on recipe `vt13`.
 | -120 | pelvis rocking quickly from side to side | `roll_rate` | 0 to 100 % from iteration 47006 to 49006 |
 | -120 | leaning trunk | `stairs_trunk` | fixed |
 | -100 | knee bent too much under load | `stairs_knee` | fixed |
-| -100 | W_EDGESW (< 0): foot in the air that passes an edge with less than EDGE_M of height, times its horizontal speed: the cos | `stairs_edgesw` | fixed |
 | -60 | feet sliding while stopped | `stairs_stillslip` | fixed |
 | -30 | leg vibration | `leg_vibration` | 0 to 100 % from iteration 47006 to 49006 |
 | -30 | going faster than asked | `stairs_overspeed` | fixed |
@@ -115,7 +104,6 @@ Builds on recipe `vt13`.
 | -20 | standing still while asked to move | `stairs_stall` | fixed |
 | -20 | foot in the air tilted too much | `stairs_bwc_swing_foot` | fixed |
 | -20 | foot staying in the air too long | `stairs_long_swing` | fixed |
-| -20 | W_EDGEST (< 0): loaded sole with an edge within EDGE_M of its outline: share of the cells there that are not at its leve | `stairs_edgest` | fixed |
 | -10 | joint close to its limit | `joint_limit` | fixed |
 | -10 | the robot touches itself | `self_collisions` | fixed |
 | -10 | foot landing too fast | `stairs_touchdown` | fixed |
@@ -169,7 +157,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - hip roll stiffness (N·m/rad): 5800 to 8500
 - height map error (m): 0.018
 - height map noise (m): 0
-- share of the episodes whose height map turns wrong: 0.5
+- share of the episodes whose height map turns wrong: 0
 - posture task stiffness: 1000
 
 | What | When | Name | Values |
@@ -191,7 +179,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 
 <details><summary>All settings</summary>
 
-Learning: gamma 0.99, lambda 0.95, entropy 0.0, seed 8, 10 s episodes.
+Learning: gamma 0.99, lambda 0.95, entropy 0.0, seed 7, 10 s episodes.
 - running reward never below -30 per second, the fall cost apart
 
 ```
@@ -263,7 +251,7 @@ RHPS1_SERIES_K_KNEE=7000,10300
 RHPS1_SLIP_SPEED_W=-20
 RHPS1_SOLVER=10,20
 RHPS1_STAIRS=1
-RHPS1_STAIRS_AIR_WIN=0.3,0.7
+RHPS1_STAIRS_AIR_WIN=0.3,1.2
 RHPS1_STAIRS_AIR_WIN0=0.05,0.6
 RHPS1_STAIRS_APPROACH_OFF=72000
 RHPS1_STAIRS_APPROACH_RAMP=72000
@@ -274,8 +262,8 @@ RHPS1_STAIRS_BWC_RAMP=0
 RHPS1_STAIRS_CAD_C=0.45
 RHPS1_STAIRS_CAD_RAMP=72000
 RHPS1_STAIRS_CLEAR_FWD=1
-RHPS1_STAIRS_CLEAR_ONCE=1
-RHPS1_STAIRS_CLEAR_TOE=0.04
+RHPS1_STAIRS_CLEAR_ONCE=0
+RHPS1_STAIRS_CLEAR_TOE=0
 RHPS1_STAIRS_CLIMB_FRAC=0.6
 RHPS1_STAIRS_CRITIC_CMD=1
 RHPS1_STAIRS_DESC_EDGE=0.2,0.8
@@ -364,8 +352,7 @@ RHPS1_STAIRS_SWINGH_H=0.08
 RHPS1_STAIRS_SWINGH_LOW=1
 RHPS1_STAIRS_SWINGH_TRK=1
 RHPS1_STAIRS_SWINGK_PROG=0.1
-RHPS1_STAIRS_SWING_MAX=0.7
-RHPS1_STAIRS_SWING_SOFT=0.5
+RHPS1_STAIRS_SWING_MAX=1.2
 RHPS1_STAIRS_TD_PUSH_FREE=1.5
 RHPS1_STAIRS_TD_VMAX=0.13
 RHPS1_STAIRS_TREADS=0.27,0.30,0.33,0.36
@@ -379,8 +366,8 @@ RHPS1_STAIRS_UP_LOAD=0.15
 RHPS1_STAIRS_VCAP=0.12
 RHPS1_STAIRS_VEL_TAU=1.0
 RHPS1_STAIRS_VMAX=0.15
-RHPS1_STAIRS_WRONG_CHECK=0.03
-RHPS1_STAIRS_WRONG_P=0.5
+RHPS1_STAIRS_WRONG_CHECK=0
+RHPS1_STAIRS_WRONG_P=0
 RHPS1_STAIRS_WRONG_SET=moved,height,relief,blind,ghost
 RHPS1_STAIRS_WSCHED=stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000;push_robot:80011:2000
 RHPS1_STAIRS_W_AIR=1
@@ -390,11 +377,11 @@ RHPS1_STAIRS_W_BWC_ANKLE=-2
 RHPS1_STAIRS_W_BWC_JV=-8
 RHPS1_STAIRS_W_BWC_SWING=-20
 RHPS1_STAIRS_W_CAD=20
-RHPS1_STAIRS_W_CLEAR=100
+RHPS1_STAIRS_W_CLEAR=6
 RHPS1_STAIRS_W_CP=0
 RHPS1_STAIRS_W_DS=0
-RHPS1_STAIRS_W_EDGEST=-20
-RHPS1_STAIRS_W_EDGESW=-100
+RHPS1_STAIRS_W_EDGEST=0
+RHPS1_STAIRS_W_EDGESW=0
 RHPS1_STAIRS_W_FALL=-200
 RHPS1_STAIRS_W_FCLEAR=-10
 RHPS1_STAIRS_W_FOOTHOLD=-10
@@ -527,7 +514,7 @@ agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
 agent.save_interval: 250
-agent.seed: 8
+agent.seed: 7
 agent.upload_last_only: True
 agent.upload_model: True
 agent.wandb_project: mjlab
