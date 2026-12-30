@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-30_09-23-15
+# rhps1/stairs: 2026-12-30_12-59-21
 
-**Status: finished at iteration 106000 (launched 2026-12-30 09:23, ended 2026-12-30 12:57)**
+**Status: running, launched 2026-12-30 12:59**
 
-- Starts from: `vt16_start/model_100000.pt`
+- Starts from: `vt13c_start/model_100000.pt`
 - Iterations: 100000 → 106001, 4096 robots in parallel
-- Code: `22e6f941`, recipe: `vt16`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 101000 | 5.9 | 6.8 | 54 % | 44 % | 45 % | -232.0 |
-| 102000 | 5.8 | 6.7 | 56 % | 50 % | 45 % | -214.5 |
-| 103000 | 5.9 | 6.5 | 56 % | 48 % | 43 % | -210.7 |
-| 104000 | 6.0 | 6.6 | 53 % | 48 % | 44 % | -202.2 |
-| 105000 | 6.2 | 6.7 | 54 % | 43 % | 46 % | -210.7 |
-| 106000 | 6.3 | 6.9 | 50 % | 48 % | 44 % | -230.8 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `4302310d`, recipe: `vt13c`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,141 +30,17 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-vt16: vt13 continued with a foot that stays in the air 0.7 s at most instead of 1.2. Around the block vt13's mean 100000 keeps a foot up 1.0 s (median of 214 steps, 0.7 to 1.3), 1.1 s when it steps down, right
-under the limit of the recipe. The capture point leaves the carrying foot as exp(t / 0.30 s): the error that a step still forgives is 35 cm / (exp(T / 0.30) - 1), 0.9 cm for 1.1 s, 3.8 cm for 0.7 s.
-What is left of the falls fits: with the measured errors of the camera, 1 m block, no fall of 48 with the right distance, 11 of 96 with 3 cm of error, nearly all after the step down.
-One change: SWING_MAX 1.2 -> 0.7, with the window of the air time pay (0.3 to 0.7). T_STEP stays at 1.0 s, so the time saved goes to both feet on the ground, about 0.3 s per step.
-The cadence pay fades from 0.7 to 1.2 s (SWING_SOFT 0.5) instead of stopping at 0.7: around the block one swing in ten is under 0.8 s, a hard limit would not tell 0.9 s from 1.1 s there.
-Rates of vt13's mean 100000, noise on: cadence +5.4/s under vt13, +1.0 with the hard limit, +3.7 with the fading one; price of the long swings -0.8/s.
-The pay of the lifted foot does not hold it back: it is per metre travelled as long as the foot is slower than 0.6 m/s. The robot itself climbed with 0.58 to 0.64 s on 2026-12-24.
-Pass, set F, map raised 1.5 cm, no landing check: foot in the air at most 0.75 s around the block (median), wrong maps at most 6 falls of 48 (vt13: 12), 40 cm block with the camera's errors at most 3 of
-24 (vt13: 10), 1 m block at most 1 of 24, landing no harder than vt13's (0.17 m/s on the block, 0.23 for one landing in ten), feet lifted at least 6.5 cm.
-Start: avgwg100000's model_100000, vt13's level file, DS_IT=47006, 100000 -> 106000. Means avgwj 102000, 104000, 106000.
-Not built on vt15: the robot's own leg drawn as a wall in the map made the climber worse (1 m block 12 to 32 falls of 56, vt13 4) and did not teach it to ignore the leg (19 to 23 falls of 24).
-The heights have a spread of 2 to 5 cm in the policy's input, so a wall of 50 cm drowns the real steps; the vision program leaves the legs out instead.
+vt13c: vt13 continued unchanged, the control of vt16. Same start, same level file, same iterations: what differs between the two runs is the time in the air only.
+Needed because two means of one run, 2000 iterations apart, already differ by 4 to 32 falls of 56 (vt12, vt15): one run against its own parent proves nothing. Two seeds of each.
 Builds on recipe `vt13`.
 
-| Recipe setting | Value |
-|---|---|
-| SWING_MAX | 0.7 |
-| SWING_SOFT | 0.5 |
-| AIR_WIN | 0.3,0.7 |
-
-<details><summary>Differences from the previous run (`2026-12-30_06-57-56`): 111</summary>
+<details><summary>Differences from the previous run (`2026-12-30_09-23-15`): 3</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_capture_point | -2.0 | 0.0 |
-| stairs_edgest | — | -20.0 |
-| stairs_edgesw | — | -100.0 |
-| stairs_fclear | -40.0 | -10.0 |
-| stairs_footback | -150.0 | — |
-| stairs_inpl | — | -3.0 |
-| stairs_joint_vel | -0.005 | 0.0 |
-| stairs_overhang | — | -4.0 |
-| stairs_restv | -30.0 | — |
-| stairs_retr | — | -3.0 |
-| stairs_skim | -400.0 | — |
-| stairs_soleflat | -12.0 | -6.0 |
-| stairs_static_balance | 1.0 | 0.0 |
-| stairs_swing_clearance | 6.0 | 100.0 |
-| stairs_touchdown | -8.0 | -10.0 |
-| stairs_trunk | -1200.0 | -120.0 |
-| stairs_upright | -2.0 | 0.0 |
-| MJLAB_RESUME_STD | 0 | — |
-| AUTO_STD | 1.0,0.6:0.1:0.4 | — |
-| CRITIC_STATE | 1 | — |
-| DRIVE_SCALE | 0.35,0.8 | 0.6,0.85 |
-| FULL_HISTORY | 10 | — |
-| LEAN_FREE | 25 | — |
-| LEAN_N | 60 | — |
-| LEGS_ONLY | 1 | — |
-| LEG_TERRAIN | — | KNEE_P,ANKLE_R |
-| LEG_VIB_RAMP_OFF | 24000 | — |
-| PUSH_XY | 0.5 | 0.15 |
-| REWARD_FLOOR | -100 | -30 |
-| AUTO | stairs_touchdown,stairs_impact,stairs_vz,stairs_vinst,stairs_fclear:0:0.25;action_rate_l2,ankle_vibration,leg_vibration,torso_vibration,roll_rate,target_vibration:0.15:0.4;stairs_trunk:0:0.7;stairs_pdrift,stairs_soleflat,stairs_roll,stairs_hike,stairs_skim,stairs_stop,stairs_stoppose,stairs_stillslip:0.35:0.6;push_robot:0:0.6;lean_robot:0.6:1.0;speed_range:0.6:1.0 | — |
-| AUTO_DOWN | 0.45 | — |
-| AUTO_IT | 3000 | — |
-| AUTO_P0 | 0.9 | — |
-| AUTO_UP | 0.6 | — |
-| BWC_RAMP | 72000 | 0 |
-| CLEAR_H | 0.08 | — |
-| CLEAR_ONCE | — | 1 |
-| CLEAR_TOE | — | 0.04 |
-| EDGE_M | — | 0.04 |
-| EDGE_UP | — | 1 |
-| FRAC | 0 | 0.3 |
-| INIT_LEVEL | 0 | 4 |
-| KNEE_FLEX_DESC | — | 45 |
-| KNEE_FLEX_H_DESC | — | 2.5 |
-| LAND_CAP | 20 | 3 |
-| LAND_RAMP | 144000 | 72000 |
-| LAND_RAMP_OFF | 0 | 72000 |
-| LAND_SHAPE | log | lin |
-| LVL_MAX | 6 | 10 |
-| OBST_BOXW | — | 0.35,0.7 |
-| OBST_FRAC | 0.3 | 0.5 |
-| OBST_H | 0.005,0.03 | — |
-| OBST_LAT | — | 0.6 |
-| OBST_N0 | 2 | — |
-| OBST_P | — | 0.5,0.15,0.175,0.175 |
-| OBST_SIDES | — | 4 |
-| OBST_SLOPE | — | 0.3 |
-| OBST_SLOPE_COLS | — | 4 |
-| OBST_TILT | — | 4 |
-| OBST_TILT_P | — | 0.5 |
-| OSEQ_FWD_STEPS | — | 0 |
-| OSEQ_GRACE | 0.8 | — |
-| OSEQ_SPEED | 0.6,2.0,1.3,1.3,1.3 | — |
-| OSEQ_STALL | 0.5 | 0.3 |
-| OSEQ_V | 0.12,0.12,0.12,0.3 | — |
-| OSEQ_WIN | 1.8 | 1.0 |
-| OVERHANG_FREE | — | -0.015 |
-| PDRIFT_FREE_H | — | 1.5 |
-| PDRIFT_STAIRS | — | 0 |
-| PDRIFT_TAU | 3 | — |
-| PUSH_FREE_MAP | — | 1 |
-| PUSH_FREE_TERMS | stairs_trunk,stairs_roll,stairs_hike,stairs_stillslip,stairs_stance,stairs_overspeed,stairs_skim,stairs_fclear,stairs_vinst,stairs_vz,stairs_soleflat,stairs_pdrift,roll_rate,stairs_bwc_swing_foot | stairs_trunk,stairs_roll,stairs_hike,stairs_stillslip,stairs_stance,stairs_overspeed,stairs_soleflat,stairs_pdrift,roll_rate |
-| PUSH_START_P | 0.5 | — |
-| REPLAY_P | 0.2 | 0.5 |
-| SAT_RAMP | 72000 | 0 |
-| SAT_T0 | 1.0 | 0 |
-| SCAN_DX | — | 0.01 |
-| SCAN_FIELD | — | 0.018 |
-| SCAN_FIELD_L | — | 0.25 |
-| SCAN_UNC_RAMP | — | 0 |
-| SKIM_STOP | 1 | — |
-| SKIM_T | 2.0 | — |
-| SOLEFLAT_LEAD | — | 1 |
-| SOLEFLAT_LOAD_ST | — | 0.6 |
-| SOLEFLAT_REL | — | 1 |
-| STRIDE_MIN | — | 0.05 |
-| SWINGH_H | 0.07 | 0.08 |
-| SWINGK_PROG | — | 0.1 |
-| SWING_SOFT | — | 0.5 |
-| TD_VMAX | 0.06 | 0.13 |
-| TREADS | — | 0.27,0.30,0.33,0.36 |
-| TRUNK_DEAD | 4 | 5 |
-| TRUNK_FWD | — | 15 |
-| TRUNK_FWD_DESC | — | 15 |
-| T_STEP | 0.8 | 1.0 |
-| WRONG_BRIEF | 0 | — |
-| WRONG_CHECK | — | 0.03 |
-| WRONG_P | 1 | 0.5 |
-| WRONG_SET | blind | moved,height,relief,blind,ghost |
-| WRONG_T | 0 | — |
-| WSCHED |  | stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000;push_robot:80011:2000 |
-| TGT_VIB_RAMP | 0 | 1 |
-| VALUE_CLIP | 0 | — |
-| agent.actor.distribution_cfg.class_name | mjlab.tasks.tracking.config.rhps1.learner:LegsGaussian | GaussianDistribution |
-| agent.algorithm.entropy_coef | 0.002 | 0.0 |
-| agent.algorithm.use_clipped_value_loss | False | True |
-| agent.max_iterations | 4001 | 6001 |
-| events.lean_robot.newtons | 60.0 | — |
-| events.push_robot.velocity_range.x | [-0.5, 0.5] | [-0.15, 0.15] |
-| events.push_robot.velocity_range.y | [-0.5, 0.5] | [-0.15, 0.15] |
-| rewards.leg_vibration.ramp_off | 24000 | 0 |
+| AIR_WIN | 0.3,0.7 | 0.3,1.2 |
+| SWING_MAX | 0.7 | 1.2 |
+| SWING_SOFT | 0.5 | — |
 
 </details>
 
@@ -369,7 +232,7 @@ RHPS1_SERIES_K_KNEE=7000,10300
 RHPS1_SLIP_SPEED_W=-20
 RHPS1_SOLVER=10,20
 RHPS1_STAIRS=1
-RHPS1_STAIRS_AIR_WIN=0.3,0.7
+RHPS1_STAIRS_AIR_WIN=0.3,1.2
 RHPS1_STAIRS_AIR_WIN0=0.05,0.6
 RHPS1_STAIRS_APPROACH_OFF=72000
 RHPS1_STAIRS_APPROACH_RAMP=72000
@@ -470,8 +333,7 @@ RHPS1_STAIRS_SWINGH_H=0.08
 RHPS1_STAIRS_SWINGH_LOW=1
 RHPS1_STAIRS_SWINGH_TRK=1
 RHPS1_STAIRS_SWINGK_PROG=0.1
-RHPS1_STAIRS_SWING_MAX=0.7
-RHPS1_STAIRS_SWING_SOFT=0.5
+RHPS1_STAIRS_SWING_MAX=1.2
 RHPS1_STAIRS_TD_PUSH_FREE=1.5
 RHPS1_STAIRS_TD_VMAX=0.13
 RHPS1_STAIRS_TREADS=0.27,0.30,0.33,0.36
