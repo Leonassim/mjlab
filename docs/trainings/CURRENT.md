@@ -1,10 +1,10 @@
 # rhps1/stairs: 2026-12-30_21-29-01
 
-**Status: running, iteration 81000, launched 2026-12-30 21:29**
+**Status: running, iteration 82000, launched 2026-12-30 21:29**
 
 - Starts from: `cm0_start/model_77000.pt`
 - Iterations: 77000 → 83001, 4096 robots in parallel
-- Code: `94dd35d1`, recipe: `cm0`
+- Code: `0815afeb`, recipe: `cm0`
 
 ## Progress
 
@@ -14,6 +14,7 @@
 | 79000 | 6.3 | 7.0 | 69 % | 57 % | 42 % | 2.7 |
 | 80000 | 6.2 | 7.1 | 69 % | 51 % | 42 % | -32.5 |
 | 81000 | 6.1 | 6.8 | 58 % | 52 % | 45 % | -92.2 |
+| 82000 | 6.4 | 7.2 | 59 % | 47 % | 48 % | -180.1 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
