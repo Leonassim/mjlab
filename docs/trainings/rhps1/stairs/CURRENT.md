@@ -1,22 +1,10 @@
-# rhps1/stairs: 2026-12-30_12-59-21
+# rhps1/stairs: 2026-12-30_17-27-32
 
-**Status: running, iteration 105000, launched 2026-12-30 12:59**
+**Status: running, launched 2026-12-30 17:27**
 
-- Starts from: `vt13c_start/model_100000.pt`
-- Iterations: 100000 → 106001, 4096 robots in parallel
-- Code: `c5e73c33`, recipe: `vt13c`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 101000 | 5.8 | 6.5 | 50 % | 47 % | 45 % | -193.9 |
-| 102000 | 5.8 | 6.3 | 52 % | 40 % | 47 % | -206.4 |
-| 103000 | 5.8 | 6.3 | 50 % | 48 % | 46 % | -215.5 |
-| 104000 | 6.0 | 6.8 | 53 % | 40 % | 46 % | -175.3 |
-| 105000 | 6.1 | 6.5 | 51 % | 45 % | 46 % | -178.5 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Starts from: `2026-12-30_12-59-21/model_105750.pt`
+- Iterations: 105750 → 106001, 4096 robots in parallel
+- Code: `c50746fb`, recipe: `vt13c`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -46,13 +34,11 @@ vt13c: vt13 continued unchanged, the control of vt16. Same start, same level fil
 Needed because two means of one run, 2000 iterations apart, already differ by 4 to 32 falls of 56 (vt12, vt15): one run against its own parent proves nothing. Two seeds of each.
 Builds on recipe `vt13`.
 
-<details><summary>Differences from the previous run (`2026-12-30_09-23-15`): 3</summary>
+<details><summary>Differences from the previous run (`2026-12-30_12-59-21`): 1</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| AIR_WIN | 0.3,0.7 | 0.3,1.2 |
-| SWING_MAX | 0.7 | 1.2 |
-| SWING_SOFT | 0.5 | — |
+| agent.max_iterations | 6001 | 251 |
 
 </details>
 
@@ -502,7 +488,7 @@ agent.critic.rnn_hidden_dim: 256
 agent.critic.rnn_num_layers: 1
 agent.experiment_name: rhps1_tracking
 agent.logger: wandb
-agent.max_iterations: 6001
+agent.max_iterations: 251
 agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
