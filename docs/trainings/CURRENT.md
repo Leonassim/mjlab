@@ -1,6 +1,6 @@
 # rhps1/stairs: 2026-12-31_01-03-37
 
-**Status: running, iteration 106000, launched 2026-12-31 01:03**
+**Status: finished at iteration 106000 (launched 2026-12-31 01:03, ended 2026-12-31 04:52)**
 
 - Starts from: `vt13c_s8_start/model_100000.pt`
 - Iterations: 100000 → 106001, 4096 robots in parallel
