@@ -1,18 +1,10 @@
-# rhps1/stairs: 2026-12-30_17-27-32
+# rhps1/stairs: 2026-12-30_17-38-39
 
-**Status: finished at iteration 106000 (launched 2026-12-30 17:27, ended 2026-12-30 17:37)**
+**Status: running, launched 2026-12-30 17:38**
 
-- Starts from: `2026-12-30_12-59-21/model_105750.pt`
-- Iterations: 105750 → 106001, 4096 robots in parallel
-- Code: `f0b7a265`, recipe: `vt13c`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 106000 | 6.2 | 6.4 | 54 % | 46 % | 44 % | -188.6 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Starts from: `vt16_s8_start/model_100000.pt`
+- Iterations: 100000 → 106001, 4096 robots in parallel
+- Code: `2fc91c19`, recipe: `vt16`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -38,15 +30,35 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-vt13c: vt13 continued unchanged, the control of vt16. Same start, same level file, same iterations: what differs between the two runs is the time in the air only.
-Needed because two means of one run, 2000 iterations apart, already differ by 4 to 32 falls of 56 (vt12, vt15): one run against its own parent proves nothing. Two seeds of each.
+vt16: vt13 continued with a foot that stays in the air 0.7 s at most instead of 1.2. Around the block vt13's mean 100000 keeps a foot up 1.0 s (median of 214 steps, 0.7 to 1.3), 1.1 s when it steps down, right
+under the limit of the recipe. The capture point leaves the carrying foot as exp(t / 0.30 s): the error that a step still forgives is 35 cm / (exp(T / 0.30) - 1), 0.9 cm for 1.1 s, 3.8 cm for 0.7 s.
+What is left of the falls fits: with the measured errors of the camera, 1 m block, no fall of 48 with the right distance, 11 of 96 with 3 cm of error, nearly all after the step down.
+One change: SWING_MAX 1.2 -> 0.7, with the window of the air time pay (0.3 to 0.7). T_STEP stays at 1.0 s, so the time saved goes to both feet on the ground, about 0.3 s per step.
+The cadence pay fades from 0.7 to 1.2 s (SWING_SOFT 0.5) instead of stopping at 0.7: around the block one swing in ten is under 0.8 s, a hard limit would not tell 0.9 s from 1.1 s there.
+Rates of vt13's mean 100000, noise on: cadence +5.4/s under vt13, +1.0 with the hard limit, +3.7 with the fading one; price of the long swings -0.8/s.
+The pay of the lifted foot does not hold it back: it is per metre travelled as long as the foot is slower than 0.6 m/s. The robot itself climbed with 0.58 to 0.64 s on 2026-12-24.
+Pass, set F, map raised 1.5 cm, no landing check: foot in the air at most 0.75 s around the block (median), wrong maps at most 6 falls of 48 (vt13: 12), 40 cm block with the camera's errors at most 3 of
+24 (vt13: 10), 1 m block at most 1 of 24, landing no harder than vt13's (0.17 m/s on the block, 0.23 for one landing in ten), feet lifted at least 6.5 cm.
+Start: avgwg100000's model_100000, vt13's level file, DS_IT=47006, 100000 -> 106000. Means avgwj 102000, 104000, 106000.
+Not built on vt15: the robot's own leg drawn as a wall in the map made the climber worse (1 m block 12 to 32 falls of 56, vt13 4) and did not teach it to ignore the leg (19 to 23 falls of 24).
+The heights have a spread of 2 to 5 cm in the policy's input, so a wall of 50 cm drowns the real steps; the vision program leaves the legs out instead.
 Builds on recipe `vt13`.
 
-<details><summary>Differences from the previous run (`2026-12-30_12-59-21`): 1</summary>
+| Recipe setting | Value |
+|---|---|
+| SWING_MAX | 0.7 |
+| SWING_SOFT | 0.5 |
+| AIR_WIN | 0.3,0.7 |
+
+<details><summary>Differences from the previous run (`2026-12-30_17-27-32`): 5</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| agent.max_iterations | 6001 | 251 |
+| AIR_WIN | 0.3,1.2 | 0.3,0.7 |
+| SWING_MAX | 1.2 | 0.7 |
+| SWING_SOFT | — | 0.5 |
+| agent.max_iterations | 251 | 6001 |
+| agent.seed | 7 | 8 |
 
 </details>
 
@@ -166,7 +178,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 
 <details><summary>All settings</summary>
 
-Learning: gamma 0.99, lambda 0.95, entropy 0.0, seed 7, 10 s episodes.
+Learning: gamma 0.99, lambda 0.95, entropy 0.0, seed 8, 10 s episodes.
 - running reward never below -30 per second, the fall cost apart
 
 ```
@@ -238,7 +250,7 @@ RHPS1_SERIES_K_KNEE=7000,10300
 RHPS1_SLIP_SPEED_W=-20
 RHPS1_SOLVER=10,20
 RHPS1_STAIRS=1
-RHPS1_STAIRS_AIR_WIN=0.3,1.2
+RHPS1_STAIRS_AIR_WIN=0.3,0.7
 RHPS1_STAIRS_AIR_WIN0=0.05,0.6
 RHPS1_STAIRS_APPROACH_OFF=72000
 RHPS1_STAIRS_APPROACH_RAMP=72000
@@ -339,7 +351,8 @@ RHPS1_STAIRS_SWINGH_H=0.08
 RHPS1_STAIRS_SWINGH_LOW=1
 RHPS1_STAIRS_SWINGH_TRK=1
 RHPS1_STAIRS_SWINGK_PROG=0.1
-RHPS1_STAIRS_SWING_MAX=1.2
+RHPS1_STAIRS_SWING_MAX=0.7
+RHPS1_STAIRS_SWING_SOFT=0.5
 RHPS1_STAIRS_TD_PUSH_FREE=1.5
 RHPS1_STAIRS_TD_VMAX=0.13
 RHPS1_STAIRS_TREADS=0.27,0.30,0.33,0.36
@@ -496,12 +509,12 @@ agent.critic.rnn_hidden_dim: 256
 agent.critic.rnn_num_layers: 1
 agent.experiment_name: rhps1_tracking
 agent.logger: wandb
-agent.max_iterations: 251
+agent.max_iterations: 6001
 agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
 agent.save_interval: 250
-agent.seed: 7
+agent.seed: 8
 agent.upload_last_only: True
 agent.upload_model: True
 agent.wandb_project: mjlab
