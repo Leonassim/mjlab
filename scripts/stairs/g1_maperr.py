@@ -3,7 +3,8 @@ g1_maperr.py <ckpt.pt> <label> [out.csv]   each robot climbs a pit of 5 or 6 lev
 lowest foot drawn EZ cm too high. One csv line per level climbed: label, ex, ez, step height, level, worst overhang of the heel in cm, fall within 3 s (1/0), landings, capture point ahead
 of the heel (cm) when the other foot leaves the ground after the first of them. The median of the last figure with a right map is the overhang expected to cost half of the landings.
 out_supports.csv: one line per time the other foot leaves after such a landing: label, vx, ex, ez, step height, overhang, capture point inside the edge (cm), swing time of the other foot (s),
-where its heel lands past the edge (cm), height of the centre of mass (m), fall within 3 s. PER robots per error and height, SECS, VX by environment."""
+where its heel lands past the edge (cm), height of the centre of mass (m), fall within 3 s, first time it touches anything with 5 % of the weight (s) and where (cm past the edge):
+a foot that only leans on the ground is no landing, but it helps. PER robots per error and height, SECS, VX by environment."""
 import csv, os, sys
 from dataclasses import asdict
 
@@ -78,6 +79,9 @@ for k in range(int(SECS / dt)):
   ax = torch.stack([1 - 2 * (q[..., 2] ** 2 + q[..., 3] ** 2), 2 * (q[..., 1] * q[..., 3] + q[..., 0] * q[..., 2])], -1)  # x part of the foot's x and z axes
   far = torch.where(alive, torch.maximum(far, rob.data.root_link_pos_w[:, 0] - t.env_origins[:, 0]), far)
   c1 = com(); cp = c1[:, 0] + (c1[:, 0] - c0[:, 0]) / dt / torch.sqrt(9.81 / (c1[:, 2] - pos[..., 2].amin(1)).clamp(min=0.3)); c0 = c1
+  for i, n in wait.items():
+    c, o = carry[n], 1 - carry[n][1]
+    if c[9] != c[9] and f[i, o] > 0.05 * W: c[9], c[10] = k * dt - c[2], 100 * ((pos[i, o, 0] + ax[i, o, 0] * HEEL).item() - c[4])
   for j in range(2):
     hit = alive & (f[:, j] > 0.5 * W) & (air[:, j] > 0.1)
     if hit.any():
@@ -92,7 +96,7 @@ for k in range(int(SECS / dt)):
       v = 100 * (cp[i] - pos[i, j, 0] - ax[i, j, 0] * HEEL - ax[i, j, 1] * SOLE).item()
       if idx[i] >= 0:
         n = int(idx[i])
-        if n not in capt: capt[n] = v; wait[i] = len(carry); carry.append([i, j, k * dt, 100 * (cp[i].item() - land[n][4]), land[n][4], float("nan"), float("nan"), land[n][3], (c1[i, 2] - pos[i, j, 2] - SOLE).item()])
+        if n not in capt: capt[n] = v; wait[i] = len(carry); carry.append([i, j, k * dt, 100 * (cp[i].item() - land[n][4]), land[n][4], float("nan"), float("nan"), land[n][3], (c1[i, 2] - pos[i, j, 2] - SOLE).item(), float("nan"), float("nan")])
       else: flat.append(v)
   fp = f.clone()
 rows = []; by = {}
@@ -104,11 +108,11 @@ if OUT:
   new = not os.path.exists(OUT)
   with open(OUT, "a", newline="") as fo:
     w = csv.writer(fo); new and w.writerow("label ex_cm ez_cm step_cm level_m overhang_cm fell landings point_ahead_of_heel_cm".split()); w.writerows(rows)
-S = [(LABEL, VX, *[round(v * 100, 1) for v in err[i].tolist()], round(H[row[i]], 1), round(o, 1), round(m, 1), round(T, 2), round(w, 1), round(h, 2), int(0 < fall[i] - tk < 3)) for i, j, tk, m, _, T, w, o, h in carry]
+S = [(LABEL, VX, *[round(v * 100, 1) for v in err[i].tolist()], round(H[row[i]], 1), round(o, 1), round(m, 1), round(T, 2), round(w, 1), round(h, 2), int(0 < fall[i] - tk < 3), round(tt, 2), round(tw, 1)) for i, j, tk, m, _, T, w, o, h, tt, tw in carry]
 if OUT:
   o2 = OUT.replace(".csv", "_supports.csv"); new = not os.path.exists(o2)
-  with open(o2, "a", newline="") as fo: w = csv.writer(fo); new and w.writerow("label vx ex_cm ez_cm step_cm overhang_cm inside_cm swing_s lands_past_edge_cm com_m fell".split()); w.writerows(S)
-Z = np.array([r[1:] for r in S], dtype=float).reshape(-1, 10)
+  with open(o2, "a", newline="") as fo: w = csv.writer(fo); new and w.writerow("label vx ex_cm ez_cm step_cm overhang_cm inside_cm swing_s lands_past_edge_cm com_m fell touch_s touch_past_edge_cm".split()); w.writerows(S)
+Z = np.array([r[1:11] for r in S], dtype=float).reshape(-1, 10)
 for lo, hi in ((-40, -12), (-12, -9), (-9, -6), (-6, -3), (-3, 0), (0, 3), (3, 6), (6, 10), (10, 40)):
   a = Z[(Z[:, 5] >= lo) & (Z[:, 5] < hi)]
   if len(a): print(f"G1MARGIN {LABEL} vx {VX} inside {lo}..{hi} cm: {int(a[:, 9].sum())} falls of {len(a)}, other foot put back behind the edge {int((a[:, 7] < -10).sum())}, swing {np.nanmedian(a[:, 6]):.2f} s, its heel lands {np.nanmedian(a[:, 7]):.0f} cm past the edge")

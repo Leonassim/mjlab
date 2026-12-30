@@ -2831,6 +2831,12 @@ SCAN_UNC_RAMP = int(_env("SCAN_UNC_RAMP", "0"))
 SCAN_FIELD = float(_env("SCAN_FIELD", "0"))
 SCAN_FIELD_L = float(_env("SCAN_FIELD_L", "0.25"))
 _FIELD_M = 16
+# Noise of published recipes, added to the errors above (docs of the comparison: scripts/stairs/cm0.env). SCAN_GAIN: heights times 1 +- SCAN_GAIN, one draw per episode (Sun 2025, eq. 7, with SCAN_DZ for the offset).
+SCAN_GAIN = float(_env("SCAN_GAIN", "0"))
+# SCAN_MIKI=1: the three regimes of Miki 2022 (supplement S8), good map 60 %, large offsets 30 %, unusable map 10 %, drawn at the start of an episode and once more in its middle. Gaussian, sigma in m:
+# each point x y | each point z | each foot x y | each foot z | outliers z | their probability | each foot for the whole episode, x y z. A foot's points = the half of the grid on its side.
+SCAN_MIKI = _env("SCAN_MIKI", "0") == "1"
+_MIKI = ((0.004, 0.005, 0.01, 0.04, 0.03, 0.05, 0.1), (0.004, 0.005, 0.01, 0.1, 0.1, 0.02, 0.1), (0.004, 0.1, 0.1, 0.3, 0.3, 0.3, 0.1))
 # SCAN_JIT="slow,fast,tilt,lag": height of the whole map that moves with time, as on the robot where the pelvis height comes from the legs: slow and fast random errors (m, time constants 1.5 and 0.1 s),
 # tilt (deg, 0.3 s), pelvis height read up to lag steps late; each episode draws its own share of them. Off everywhere: on vs0f 3 mm of the whole map change the actions by 0.1 % (2026-12-28).
 SCAN_JIT = tuple(float(x) for x in _env("SCAN_JIT", "0,0,0,0").split(","))
@@ -2882,6 +2888,8 @@ def uncertain_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
       st["fk"][new] = torch.randn(k, _FIELD_M, 2, device=dev) / SCAN_FIELD_L
       st["fp"][new] = torch.rand(k, _FIELD_M, device=dev) * 2 * math.pi
       st["fa"][new] = SCAN_FIELD * r
+    if SCAN_GAIN > 0:
+      st.setdefault("g", torch.ones(n, 1, device=dev))[new] = 1.0 + SCAN_GAIN * r * (2 * torch.rand(k, 1, device=dev) - 1)
   p = st["p"]
   c, s_ = torch.cos(p[:, 2]), torch.sin(p[:, 2])
   x, y = st["xy"][..., 0][None], st["xy"][..., 1][None]
@@ -2891,7 +2899,7 @@ def uncertain_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
   grid = torch.stack((sx / st["half"][0], sy / st["half"][1]), -1)
   img = torch.nn.functional.grid_sample(h.view(n, 1, ny, nx), grid, mode="bilinear", padding_mode="border",
                                         align_corners=True)
-  out = img.view(n, -1) + p[:, 3:4]
+  out = img.view(n, -1) * st.get("g", 1.0) + p[:, 3:4]
   if SCAN_FIELD > 0:  # height reads pelvis - terrain: a terrain error e reads as -e
     xy = env.scene[sensor_name].data.hit_pos_w[..., :2]  # (n, rays, 2) world
     ph = torch.einsum("nrd,nmd->nrm", xy, st["fk"]) + st["fp"][:, None]
@@ -2899,6 +2907,33 @@ def uncertain_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
   if any(SCAN_JIT):
     out = _scan_jitter(env, st, out, env.scene[sensor_name].data.frame_pos_w[:, 0, 2])
   return out
+
+
+def miki_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
+  f = uncertain_scan if SCAN_DX or SCAN_DYAW or SCAN_DZ or SCAN_FIELD or SCAN_GAIN or any(SCAN_JIT) else envs_mdp.height_scan
+  h = f(env, sensor_name, offset)
+  n, r, dev = h.shape[0], h.shape[1], h.device
+  nx = len(torch.arange(-SCAN_SIZE[0] / 2, SCAN_SIZE[0] / 2 + SCAN_RES * 0.5, SCAN_RES))
+  ny = r // nx
+  st = getattr(env, "_scan_miki", None)
+  if st is None:
+    ys, xs = torch.meshgrid(torch.linspace(-1, 1, ny, device=dev), torch.linspace(-1, 1, nx, device=dev), indexing="ij")
+    st = env._scan_miki = {"u": torch.stack((xs, ys), -1).view(1, r, 2), "foot": (ys.reshape(-1) < 0).long(), "z": torch.zeros(n, 7, device=dev), "w": torch.zeros(n, 2, 3, device=dev),
+                           "mid": torch.zeros(n, dtype=torch.long, device=dev), "half": torch.tensor([(nx - 1) * SCAN_RES / 2, (ny - 1) * SCAN_RES / 2], device=dev), "first": True}
+  new = (env.episode_length_buf == 0) | st.pop("first", False)
+  if new.any():
+    k = int(new.sum())
+    st["w"][new] = torch.randn(k, 2, 3, device=dev)
+    long = math.ceil(EPISODE_S / env.step_dt) if EPISODE_S > 0 else env.max_episode_length
+    st["mid"][new] = env.episode_length_buf[new] + torch.randint(long // 3, 2 * long // 3, (k,), device=dev)
+  draw = new | (env.episode_length_buf == st["mid"])
+  if draw.any():
+    st["z"][draw] = torch.tensor(_MIKI, device=dev)[torch.multinomial(torch.tensor([0.6, 0.3, 0.1], device=dev), int(draw.sum()), replacement=True)]
+  z = st["z"][:, None]  # (n, 1, 7)
+  foot = torch.randn(n, 2, 3, device=dev) * z[..., [2, 2, 3]] + st["w"] * z[..., 6:]
+  e = foot[:, st["foot"]] + torch.randn(n, r, 3, device=dev) * z[..., [0, 0, 1]]
+  out = torch.nn.functional.grid_sample(h.view(n, 1, ny, nx), (st["u"] + e[..., :2] / st["half"]).view(n, ny, nx, 2), mode="bilinear", padding_mode="border", align_corners=True).view(n, -1)
+  return out + e[..., 2] + (torch.rand(n, r, device=dev) < z[..., 5]) * torch.randn(n, r, device=dev) * z[..., 4]
 
 
 # A map that looks right but is wrong: no check on the image can see it (docs/vision_safety.md). WRONG_P: share of the episodes whose map turns wrong at a
@@ -2979,7 +3014,7 @@ def _leg_wall(env, st: dict, on: torch.Tensor, new: torch.Tensor, data, yaw: tor
 
 
 def wrong_scan(env, sensor_name: str, offset: float) -> torch.Tensor:
-  f = uncertain_scan if SCAN_DX or SCAN_DYAW or SCAN_DZ or SCAN_FIELD or any(SCAN_JIT) else envs_mdp.height_scan
+  f = uncertain_scan if SCAN_DX or SCAN_DYAW or SCAN_DZ or SCAN_FIELD or SCAN_GAIN or any(SCAN_JIT) else envs_mdp.height_scan
   h = f(env, sensor_name, offset)
   n, dev = h.shape[0], h.device
   data = env.scene[sensor_name].data
@@ -3317,8 +3352,11 @@ def apply(cfg, play: bool = False) -> None:
               clip=(-1.0, 1.0))
   cfg.observations["actor"].terms["height_scan"] = ObservationTermCfg(
     **scan, noise=None if play or SCAN_NOISE == 0 else Unoise(n_min=-SCAN_NOISE, n_max=SCAN_NOISE))
-  if not play and (SCAN_DX or SCAN_DYAW or SCAN_DZ or SCAN_FIELD or any(SCAN_JIT)):
+  if not play and (SCAN_DX or SCAN_DYAW or SCAN_DZ or SCAN_FIELD or SCAN_GAIN or any(SCAN_JIT)):
     cfg.observations["actor"].terms["height_scan"].func = uncertain_scan
+  assert not (SCAN_MIKI and WRONG_P > 0), "SCAN_MIKI and WRONG_P both set"
+  if not play and SCAN_MIKI:
+    cfg.observations["actor"].terms["height_scan"].func = miki_scan
   if not play and WRONG_P > 0:
     cfg.observations["actor"].terms["height_scan"].func = wrong_scan
   if EDGES:
