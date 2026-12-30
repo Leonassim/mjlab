@@ -1,0 +1,1 @@
+Mean of vt16_s8 (run 2026-12-30_17-38-39, from vt16_s8_start 100000, queue file, from checkpoints/rhps1/avgwg100000/model_100000.pt) 101500, 101750 and 102000 (avg_onnx.py, avg_pt.py). 50 Hz. Not benched yet.
