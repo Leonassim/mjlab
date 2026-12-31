@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-31_18-00-26
+# rhps1/stairs: 2026-12-31_21-46-50
 
-**Status: finished at iteration 89000 (launched 2026-12-31 18:00, ended 2026-12-31 21:44)**
+**Status: running, launched 2026-12-31 21:46**
 
-- Starts from: `cmwm_start/model_83000.pt`
+- Starts from: `cmm_start/model_83000.pt`
 - Iterations: 83000 → 89001, 4096 robots in parallel
-- Code: `6594baaf`, recipe: `cmwm`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 84000 | 5.7 | 6.8 | 49 % | 45 % | 51 % | -222.6 |
-| 85000 | 5.5 | 6.8 | 46 % | 43 % | 51 % | -253.5 |
-| 86000 | 5.4 | 6.7 | 47 % | 47 % | 50 % | -250.2 |
-| 87000 | 5.6 | 6.8 | 56 % | 50 % | 46 % | -165.8 |
-| 88000 | 5.9 | 6.9 | 55 % | 36 % | 51 % | -233.9 |
-| 89000 | 6.0 | 6.7 | 49 % | 43 % | 50 % | -212.0 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `be1f7947`, recipe: `cmm`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,24 +30,23 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-cmwm: cm0 with both, the wrong maps of cmw and the room around the edges of cmm. It is vt13 without the check of the landings.
+cmm: cm0 with room kept around the edges, 4 cm: price on a loaded sole near an edge and on a foot that passes an edge too close, pay for the height above the obstacle read at the lowest end of the sole.
 Comparison of training methods, see cm0.env. Start: the mean of cm0 at 83000, 6000 iterations, three seeds.
-Builds on recipe `cmm`.
+Builds on recipe `cm0`.
 
 | Recipe setting | Value |
 |---|---|
-| WRONG_P | 0.5 |
+| W_EDGEST | -20 |
+| W_EDGESW | -100 |
+| CLEAR_TOE | 0.04 |
+| CLEAR_ONCE | 1 |
+| W_CLEAR | 100 |
 
-<details><summary>Differences from the previous run (`2026-12-31_12-28-35`): 6</summary>
+<details><summary>Differences from the previous run (`2026-12-31_18-00-26`): 1</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_edgest | — | -20.0 |
-| stairs_edgesw | — | -100.0 |
-| stairs_swing_clearance | 6.0 | 100.0 |
-| CLEAR_ONCE | 0 | 1 |
-| CLEAR_TOE | 0 | 0.04 |
-| WRONG_P | 0 | 0.5 |
+| WRONG_P | 0.5 | 0 |
 
 </details>
 
@@ -158,7 +144,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - hip roll stiffness (N·m/rad): 5800 to 8500
 - height map error (m): 0.018
 - height map noise (m): 0
-- share of the episodes whose height map turns wrong: 0.5
+- share of the episodes whose height map turns wrong: 0
 - posture task stiffness: 1000
 
 | What | When | Name | Values |
@@ -368,7 +354,7 @@ RHPS1_STAIRS_VCAP=0.12
 RHPS1_STAIRS_VEL_TAU=1.0
 RHPS1_STAIRS_VMAX=0.15
 RHPS1_STAIRS_WRONG_CHECK=0
-RHPS1_STAIRS_WRONG_P=0.5
+RHPS1_STAIRS_WRONG_P=0
 RHPS1_STAIRS_WRONG_SET=moved,height,relief,blind,ghost
 RHPS1_STAIRS_WSCHED=stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000;push_robot:80011:2000
 RHPS1_STAIRS_W_AIR=1
