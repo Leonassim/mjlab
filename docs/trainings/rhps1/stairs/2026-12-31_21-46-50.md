@@ -1,6 +1,6 @@
 # rhps1/stairs: 2026-12-31_21-46-50
 
-**Status: running, iteration 86000, launched 2026-12-31 21:46**
+**Status: running, iteration 87000, launched 2026-12-31 21:46**
 
 - Starts from: `cmm_start/model_83000.pt`
 - Iterations: 83000 → 89001, 4096 robots in parallel
@@ -13,6 +13,7 @@
 | 84000 | 6.0 | 7.0 | 51 % | 41 % | 49 % | -214.6 |
 | 85000 | 5.9 | 7.0 | 55 % | 43 % | 49 % | -188.8 |
 | 86000 | 6.1 | 6.7 | 54 % | 43 % | 46 % | -159.8 |
+| 87000 | 6.2 | 6.9 | 61 % | 46 % | 48 % | -190.7 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
