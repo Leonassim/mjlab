@@ -1,16 +1,17 @@
 # rhps1/stairs: 2027-01-01_05-04-14
 
-**Status: running, iteration 84000, launched 2027-01-01 05:04**
+**Status: running, iteration 85000, launched 2027-01-01 05:04**
 
 - Starts from: `cmn_start/model_83000.pt`
 - Iterations: 83000 → 89001, 4096 robots in parallel
-- Code: `bd5a1544`, recipe: `cmn`
+- Code: `c8c6520d`, recipe: `cmn`
 
 ## Progress
 
 | Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
 |---:|---:|---:|---:|---:|---:|---:|
 | 84000 | 6.0 | 6.8 | 55 % | 42 % | 49 % | -201.8 |
+| 85000 | 6.1 | 6.7 | 58 % | 49 % | 45 % | -185.2 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
