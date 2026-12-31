@@ -22,6 +22,13 @@ g1      g1_t90m   -  0  8000  raw  4000,6000,8000  -  -  1
 stairs  cm0     checkpoints/rhps1/avgwn83000/model_83000.pt  83000  89000  avgwp  85000,87000,89000  vt13  47006  7
 g1      g1_t90mc  -  0  8000  raw  4000,6000,8000  -  -  1
 g1      g1_t60    -  0  8000  raw  4000,6000,8000  -  -  1
+# The control stays good (1 m block, right map 0 falls of 8, wrong maps 4 of 40; cmw 8 of 8 and 39 of 40). The six other methods, one seed each.
+stairs  cmwm    checkpoints/rhps1/avgwn83000/model_83000.pt  83000  89000  avgwq  85000,87000,89000  vt13  47006  7
+stairs  cmm     checkpoints/rhps1/avgwn83000/model_83000.pt  83000  89000  avgwr  85000,87000,89000  vt13  47006  7
+stairs  cmk     checkpoints/rhps1/avgwn83000/model_83000.pt  83000  89000  avgws  85000,87000,89000  vt13  47006  7
+stairs  cmn     checkpoints/rhps1/avgwn83000/model_83000.pt  83000  89000  avgwt  85000,87000,89000  vt13  47006  7
+stairs  cmp     checkpoints/rhps1/avgwn83000/model_83000.pt  83000  89000  avgwu  85000,87000,89000  vt13  47006  7
+stairs  cms     checkpoints/rhps1/avgwn83000/model_83000.pt  83000  89000  avgwv  85000,87000,89000  vt13  47006  7
 g1      g1_t90    -  0  8000  raw  4000,6000,8000  -  -  2
 g1      g1_t30    -  0  8000  raw  4000,6000,8000  -  -  2
 g1      g1_t90m   -  0  8000  raw  4000,6000,8000  -  -  2
