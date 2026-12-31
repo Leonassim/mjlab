@@ -1,6 +1,6 @@
 # g1/velocity: 2026-12-31_16-05-03
 
-**Status: running, iteration 8000, launched 2026-12-31 16:05**
+**Status: finished at iteration 8000 (launched 2026-12-31 16:05, ended 2026-12-31 17:59)**
 
 - Starts from: scratch
 - Iterations: 0 → 8001, 4096 robots in parallel
