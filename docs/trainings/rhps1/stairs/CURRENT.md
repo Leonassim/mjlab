@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-31_21-46-50
+# rhps1/stairs: 2027-01-01_01-28-01
 
-**Status: finished at iteration 89000 (launched 2026-12-31 21:46, ended 2027-01-01 01:26)**
+**Status: running, launched 2027-01-01 01:28**
 
-- Starts from: `cmm_start/model_83000.pt`
+- Starts from: `cmk_start/model_83000.pt`
 - Iterations: 83000 → 89001, 4096 robots in parallel
-- Code: `48a39ee2`, recipe: `cmm`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 84000 | 6.0 | 7.0 | 51 % | 41 % | 49 % | -214.6 |
-| 85000 | 5.9 | 7.0 | 55 % | 43 % | 49 % | -188.8 |
-| 86000 | 6.1 | 6.7 | 54 % | 43 % | 46 % | -159.8 |
-| 87000 | 6.2 | 6.9 | 61 % | 46 % | 48 % | -190.7 |
-| 88000 | 6.3 | 7.0 | 62 % | 58 % | 43 % | -124.5 |
-| 89000 | 6.6 | 6.6 | 61 % | 52 % | 44 % | -157.7 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `8f4a6a99`, recipe: `cmk`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,23 +30,24 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-cmm: cm0 with room kept around the edges, 4 cm: price on a loaded sole near an edge and on a foot that passes an edge too close, pay for the height above the obstacle read at the lowest end of the sole.
+cmk: cm0 with the map noise of Miki 2022 (supplement S8, their figures in metres): good map 60 %, large offsets 30 %, unusable map 10 % of the time. Their network has a memory, this one has none.
 Comparison of training methods, see cm0.env. Start: the mean of cm0 at 83000, 6000 iterations, three seeds.
 Builds on recipe `cm0`.
 
 | Recipe setting | Value |
 |---|---|
-| W_EDGEST | -20 |
-| W_EDGESW | -100 |
-| CLEAR_TOE | 0.04 |
-| CLEAR_ONCE | 1 |
-| W_CLEAR | 100 |
+| SCAN_MIKI | 1 |
 
-<details><summary>Differences from the previous run (`2026-12-31_18-00-26`): 1</summary>
+<details><summary>Differences from the previous run (`2026-12-31_21-46-50`): 6</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| WRONG_P | 0.5 | 0 |
+| stairs_edgest | -20.0 | — |
+| stairs_edgesw | -100.0 | — |
+| stairs_swing_clearance | 100.0 | 6.0 |
+| CLEAR_ONCE | 1 | 0 |
+| CLEAR_TOE | 0.04 | 0 |
+| SCAN_MIKI | — | 1 |
 
 </details>
 
@@ -67,7 +55,6 @@ Builds on recipe `cm0`.
 
 | Weight | What | Name | Ramp |
 |---:|---|---|---|
-| 100 | lifting the foot high enough above the step | `stairs_swing_clearance` | fixed |
 | 60 | getting closer to the goal (each distance gained is paid once) | `stairs_progress` | fixed |
 | 60 | on flat ground, moving in the commanded direction | `stairs_oprog` | fixed |
 | 50 | reaching the end of the stairs (paid once) | `stairs_arrival` | fixed |
@@ -78,6 +65,7 @@ Builds on recipe `cm0`.
 | 10 | putting a foot on a new step | `stairs_tread` | fixed |
 | 10 | when stopped, going back to the rest posture | `stairs_stoppose` | fixed |
 | 8 | bending the knee of the leg in the air | `stairs_swingk` | fixed |
+| 6 | lifting the foot high enough above the step | `stairs_swing_clearance` | fixed |
 | 2 | when stopped, both feet on the same step | `stairs_sametread` | fixed |
 | 2 | staying up | `stairs_alive` | fixed |
 | 1 | taking real steps (each foot in the air for a normal time) | `stairs_air` | fixed |
@@ -93,7 +81,6 @@ Builds on recipe `cm0`.
 | -120 | pelvis rocking quickly from side to side | `roll_rate` | 0 to 100 % from iteration 47006 to 49006 |
 | -120 | leaning trunk | `stairs_trunk` | fixed |
 | -100 | knee bent too much under load | `stairs_knee` | fixed |
-| -100 | W_EDGESW (< 0): foot in the air that passes an edge with less than EDGE_M of height, times its horizontal speed: the cos | `stairs_edgesw` | fixed |
 | -60 | feet sliding while stopped | `stairs_stillslip` | fixed |
 | -30 | leg vibration | `leg_vibration` | 0 to 100 % from iteration 47006 to 49006 |
 | -30 | going faster than asked | `stairs_overspeed` | fixed |
@@ -103,7 +90,6 @@ Builds on recipe `cm0`.
 | -20 | standing still while asked to move | `stairs_stall` | fixed |
 | -20 | foot in the air tilted too much | `stairs_bwc_swing_foot` | fixed |
 | -20 | foot staying in the air too long | `stairs_long_swing` | fixed |
-| -20 | W_EDGEST (< 0): loaded sole with an edge within EDGE_M of its outline: share of the cells there that are not at its leve | `stairs_edgest` | fixed |
 | -10 | joint close to its limit | `joint_limit` | fixed |
 | -10 | the robot touches itself | `self_collisions` | fixed |
 | -10 | foot landing too fast | `stairs_touchdown` | fixed |
@@ -262,8 +248,8 @@ RHPS1_STAIRS_BWC_RAMP=0
 RHPS1_STAIRS_CAD_C=0.45
 RHPS1_STAIRS_CAD_RAMP=72000
 RHPS1_STAIRS_CLEAR_FWD=1
-RHPS1_STAIRS_CLEAR_ONCE=1
-RHPS1_STAIRS_CLEAR_TOE=0.04
+RHPS1_STAIRS_CLEAR_ONCE=0
+RHPS1_STAIRS_CLEAR_TOE=0
 RHPS1_STAIRS_CLIMB_FRAC=0.6
 RHPS1_STAIRS_CRITIC_CMD=1
 RHPS1_STAIRS_DESC_EDGE=0.2,0.8
@@ -331,6 +317,7 @@ RHPS1_STAIRS_SCAN_DX=0.01
 RHPS1_STAIRS_SCAN_FIELD=0.018
 RHPS1_STAIRS_SCAN_FIELD_L=0.25
 RHPS1_STAIRS_SCAN_FWD=0.3
+RHPS1_STAIRS_SCAN_MIKI=1
 RHPS1_STAIRS_SCAN_NOISE=0
 RHPS1_STAIRS_SCAN_UNC_RAMP=0
 RHPS1_STAIRS_SETTLE_T=0.3
@@ -377,11 +364,11 @@ RHPS1_STAIRS_W_BWC_ANKLE=-2
 RHPS1_STAIRS_W_BWC_JV=-8
 RHPS1_STAIRS_W_BWC_SWING=-20
 RHPS1_STAIRS_W_CAD=20
-RHPS1_STAIRS_W_CLEAR=100
+RHPS1_STAIRS_W_CLEAR=6
 RHPS1_STAIRS_W_CP=0
 RHPS1_STAIRS_W_DS=0
-RHPS1_STAIRS_W_EDGEST=-20
-RHPS1_STAIRS_W_EDGESW=-100
+RHPS1_STAIRS_W_EDGEST=0
+RHPS1_STAIRS_W_EDGESW=0
 RHPS1_STAIRS_W_FALL=-200
 RHPS1_STAIRS_W_FCLEAR=-10
 RHPS1_STAIRS_W_FOOTHOLD=-10
