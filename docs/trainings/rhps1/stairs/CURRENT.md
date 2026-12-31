@@ -1,23 +1,10 @@
-# rhps1/stairs: 2026-12-31_04-54-21
+# rhps1/stairs: 2026-12-31_12-28-35
 
-**Status: finished at iteration 89000 (launched 2026-12-31 04:54, ended 2026-12-31 08:31)**
+**Status: running, launched 2026-12-31 12:28**
 
-- Starts from: `cmw_start/model_83000.pt`
+- Starts from: `cm0_start/model_83000.pt`
 - Iterations: 83000 → 89001, 4096 robots in parallel
-- Code: `2db1a05a`, recipe: `cmw`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 84000 | 5.8 | 6.7 | 57 % | 49 % | 46 % | -198.3 |
-| 85000 | 6.1 | 6.5 | 59 % | 45 % | 47 % | -157.5 |
-| 86000 | 6.4 | 6.4 | 57 % | 45 % | 46 % | -181.5 |
-| 87000 | 6.3 | 6.7 | 55 % | 42 % | 50 % | -169.0 |
-| 88000 | 6.5 | 6.6 | 54 % | 37 % | 49 % | -188.0 |
-| 89000 | 6.3 | 6.8 | 54 % | 40 % | 48 % | -162.7 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `89b7d42b`, recipe: `cm0`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,25 +30,28 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-cmw: cm0 with wrong maps, one episode in two: obstacles moved by up to 6 cm, whole map too high or too low, obstacles drawn too low, not drawn, or drawn where there is none.
-Comparison of training methods, see cm0.env. Start: the mean of cm0 at 83000, 6000 iterations, three seeds.
-Builds on recipe `cm0`.
+cm0: common start of the comparison of training methods for a wrong height map. The climbers' recipe (vt13) without anything that prepares for an error of the map:
+no wrong map, no landing check, no room kept around the edges. What is left is the light noise of the depth camera (smooth error of 1.8 cm, shift of 1 cm).
+Start: avgvc_77000 (vs0), which never met more than that noise; it learnt with other drives and a softer ground, hence 6000 iterations on the robot of 2026-12-29.
+To show at 83000: at least 7 of 8 crossed, 1 fall at most, on the 1 m block with a right map. The methods then start from it, 6000 iterations each, three seeds:
+published noise: cmk Miki 2022, cmn Sun 2025; cmw wrong maps, cmm room around the edges, cmwm both, cmp price on the margin of the capture point, cms shorter swings; cm0 itself is the control.
+Builds on recipe `vt13`.
 
 | Recipe setting | Value |
 |---|---|
-| WRONG_P | 0.5 |
+| WRONG_P | 0 |
+| WRONG_CHECK | 0 |
+| W_EDGEST | 0 |
+| W_EDGESW | 0 |
+| CLEAR_TOE | 0 |
+| CLEAR_ONCE | 0 |
+| W_CLEAR | 6 |
 
-<details><summary>Differences from the previous run (`2026-12-31_01-03-37`): 7</summary>
+<details><summary>Differences from the previous run (`2026-12-31_04-54-21`): 1</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_edgest | -20.0 | — |
-| stairs_edgesw | -100.0 | — |
-| stairs_swing_clearance | 100.0 | 6.0 |
-| CLEAR_ONCE | 1 | 0 |
-| CLEAR_TOE | 0.04 | 0 |
-| WRONG_CHECK | 0.03 | 0 |
-| agent.seed | 8 | 7 |
+| WRONG_P | 0.5 | 0 |
 
 </details>
 
@@ -157,7 +147,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - hip roll stiffness (N·m/rad): 5800 to 8500
 - height map error (m): 0.018
 - height map noise (m): 0
-- share of the episodes whose height map turns wrong: 0.5
+- share of the episodes whose height map turns wrong: 0
 - posture task stiffness: 1000
 
 | What | When | Name | Values |
@@ -367,7 +357,7 @@ RHPS1_STAIRS_VCAP=0.12
 RHPS1_STAIRS_VEL_TAU=1.0
 RHPS1_STAIRS_VMAX=0.15
 RHPS1_STAIRS_WRONG_CHECK=0
-RHPS1_STAIRS_WRONG_P=0.5
+RHPS1_STAIRS_WRONG_P=0
 RHPS1_STAIRS_WRONG_SET=moved,height,relief,blind,ghost
 RHPS1_STAIRS_WSCHED=stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000;push_robot:80011:2000
 RHPS1_STAIRS_W_AIR=1
