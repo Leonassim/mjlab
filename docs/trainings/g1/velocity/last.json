@@ -189,6 +189,12 @@
   "rewards.air_time.threshold_max": 0.5,
   "rewards.air_time.threshold_min": 0.05,
   "rewards.angular_momentum.sensor_name": "robot/root_angmom",
+  "rewards.capture_outside.ahead": true,
+  "rewards.capture_outside.margin": 0.05,
+  "rewards.capture_outside.ramp": [
+   48000,
+   96000
+  ],
   "rewards.foot_clearance.command_name": "twist",
   "rewards.foot_clearance.command_threshold": 0.05,
   "rewards.foot_clearance.height_sensor_name": "foot_height_scan",
@@ -247,11 +253,12 @@
   "rewards.upright.std": 0.447214,
   "terminations.fell_over.limit_angle": 1.22173
  },
- "run": "2026-12-31_08-34-01",
+ "run": "2026-12-31_10-30-13",
  "settings": {
+  "G1_CAPT": "0.05,-10",
   "G1_MAP": "0.5,0.4,3",
   "G1_STEP": "0.9,2",
-  "G1_TAG": "/g1q_g1_t90m_s1_lvl",
+  "G1_TAG": "/g1q_g1_t90mc_s1_lvl",
   "G1_VX": "0.1,0.5"
  },
  "weights": {
@@ -260,6 +267,7 @@
   "air_time": 0.0,
   "angular_momentum": -0.02,
   "body_ang_vel": -0.05,
+  "capture_outside": -10.0,
   "dof_pos_limits": -1.0,
   "foot_clearance": -2.0,
   "foot_slip": -0.1,

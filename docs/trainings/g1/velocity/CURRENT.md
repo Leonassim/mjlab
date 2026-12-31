@@ -1,48 +1,36 @@
-# g1/velocity: 2026-12-31_08-34-01
+# g1/velocity: 2026-12-31_10-30-13
 
-**Status: finished at iteration 8000 (launched 2026-12-31 08:34, ended 2026-12-31 10:28)**
+**Status: running, launched 2026-12-31 10:30**
 
 - Starts from: scratch
 - Iterations: 0 → 8001, 4096 robots in parallel
-- Code: `b8a28dfd`, recipe: `g1_t90m`
-
-## Progress
-
-| Iteration | terrain levels/down | terrain levels/flat | terrain levels/max | terrain levels/mean | terrain levels/up | angular momentum mean | landing force mean | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | 0 | 0.0257 | 1.33 | 0.00561 | 0.00117 | 0.991 | 181 | 12 % | 47.1 |
-| 2000 | 0.00527 | 0.694 | 9 | 0.149 | 0.0205 | 0.936 | 173 | 5 % | 61.0 |
-| 3000 | 0.0524 | 2.04 | 9 | 0.525 | 0.24 | 0.991 | 169 | 7 % | 61.1 |
-| 4000 | 0.278 | 3 | 9 | 1.01 | 0.748 | 1.02 | 164 | 6 % | 61.9 |
-| 5000 | 0.453 | 3.73 | 9 | 1.51 | 1.47 | 1.01 | 152 | 4 % | 65.5 |
-| 6000 | 0.729 | 4.95 | 9 | 2.2 | 2.3 | 0.995 | 150 | 4 % | 67.5 |
-| 7000 | 0.984 | 5.3 | 9 | 2.54 | 2.71 | 1 | 146 | 4 % | 69.6 |
-| 8000 | 1.35 | 5.54 | 9 | 2.75 | 2.74 | 0.988 | 152 | 3 % | 70.9 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `c54b7f63`, recipe: `g1_t90mc`
 
 <!-- bench -->
 <!-- /bench -->
 
 ## What changes
 
-g1_t90.env (slow steps) trained with wrong maps: right in half of the episodes, steps displaced up to 15 cm and drawn up to 3 cm too high or too low in 40 %, unusable in 10 % (regimes of
-Miki et al. 2022). Baseline of g1_t90mc.env: does a policy that pays for the margin of its capture point survive larger errors than one that only meets wrong maps?
+g1_t90m.env (slow steps, wrong maps) plus a price on the capture point: on one foot, it stays at least 5 cm inside the ground that really carries the sole (heel, outer side,
+and front as long as the other foot is still behind). The price comes in between iterations 2000 and 4000, once the robot walks. Compared with g1_t90m.env, which has the same maps and no price.
 
 | Recipe setting | Value |
 |---|---|
 | G1_STEP | 0.9,2 |
 | G1_VX | 0.1,0.5 |
 | G1_MAP | 0.5,0.4,3 |
+| G1_CAPT | 0.05,-10 |
 
-<details><summary>Differences from the previous run (`2026-12-29_19-51-32`): 4</summary>
+<details><summary>Differences from the previous run (`2026-12-31_08-34-01`): 6</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| G1_MAP | — | 0.5,0.4,3 |
-| G1_STEP | 0.3,2 | 0.9,2 |
-| G1_TAG | /g1q_g1_t30_s1_lvl | /g1q_g1_t90m_s1_lvl |
-| rewards.step_timing.swing | 0.3 | 0.9 |
+| capture_outside | — | -10.0 |
+| G1_CAPT | — | 0.05,-10 |
+| G1_TAG | /g1q_g1_t90m_s1_lvl | /g1q_g1_t90mc_s1_lvl |
+| rewards.capture_outside.ahead | — | True |
+| rewards.capture_outside.margin | — | 0.05 |
+| rewards.capture_outside.ramp | — | [48000, 96000] |
 
 </details>
 
@@ -60,6 +48,7 @@ Miki et al. 2022). Baseline of g1_t90mc.env: does a policy that pays for the mar
 
 | Weight | What | Name | Ramp |
 |---:|---|---|---|
+| -10 | On one foot: capture point (centre of mass + speed / sqrt(g / height)) behind the ground that carries the sole or past i | `capture_outside` | fixed |
 | -2 | Penalize deviation from target clearance height, weighted by foot velocity. | `foot_clearance` | fixed |
 | -1 | Penalize joint positions if they cross the soft limits. | `dof_pos_limits` | fixed |
 | -1 | the robot touches itself | `self_collisions` | fixed |
@@ -103,9 +92,10 @@ Miki et al. 2022). Baseline of g1_t90mc.env: does a policy that pays for the mar
 Learning: gamma 0.99, lambda 0.95, entropy 0.01, seed 1, 20 s episodes.
 
 ```
+G1_CAPT=0.05,-10
 G1_MAP=0.5,0.4,3
 G1_STEP=0.9,2
-G1_TAG=/g1q_g1_t90m_s1_lvl
+G1_TAG=/g1q_g1_t90mc_s1_lvl
 G1_VX=0.1,0.5
 actions.joint_pos.actuator_names: ['.*']
 actions.joint_pos.entity_name: robot
@@ -216,6 +206,9 @@ rewards.air_time.sensor_name: feet_ground_contact
 rewards.air_time.threshold_max: 0.5
 rewards.air_time.threshold_min: 0.05
 rewards.angular_momentum.sensor_name: robot/root_angmom
+rewards.capture_outside.ahead: True
+rewards.capture_outside.margin: 0.05
+rewards.capture_outside.ramp: [48000, 96000]
 rewards.foot_clearance.command_name: twist
 rewards.foot_clearance.command_threshold: 0.05
 rewards.foot_clearance.height_sensor_name: foot_height_scan
