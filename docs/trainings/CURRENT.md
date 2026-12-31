@@ -1,23 +1,10 @@
-# rhps1/stairs: 2027-01-01_01-28-01
+# rhps1/stairs: 2027-01-01_05-04-14
 
-**Status: finished at iteration 89000 (launched 2027-01-01 01:28, ended 2027-01-01 05:02)**
+**Status: running, launched 2027-01-01 05:04**
 
-- Starts from: `cmk_start/model_83000.pt`
+- Starts from: `cmn_start/model_83000.pt`
 - Iterations: 83000 → 89001, 4096 robots in parallel
-- Code: `73b8c765`, recipe: `cmk`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 84000 | 2.1 | 4.3 | 38 % | 17 % | 61 % | -366.4 |
-| 85000 | 1.2 | 3.1 | 45 % | 22 % | 58 % | -393.4 |
-| 86000 | 1.2 | 2.3 | 47 % | 27 % | 55 % | -357.6 |
-| 87000 | 1.2 | 2.2 | 47 % | 28 % | 54 % | -382.3 |
-| 88000 | 1.2 | 2.2 | 53 % | 30 % | 51 % | -334.7 |
-| 89000 | 1.3 | 2.4 | 48 % | 30 % | 52 % | -364.2 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `728454e2`, recipe: `cmn`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,24 +30,22 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-cmk: cm0 with the map noise of Miki 2022 (supplement S8, their figures in metres): good map 60 %, large offsets 30 %, unusable map 10 % of the time. Their network has a memory, this one has none.
+cmn: cm0 with the map noise of Sun 2025 (eq. 7): heights times 0.8 to 1.2, offset of 5 cm (one sigma; drawn here between -8.7 and 8.7 cm), one draw per episode. The paper does not give the size of its smooth error: cm0's is kept.
 Comparison of training methods, see cm0.env. Start: the mean of cm0 at 83000, 6000 iterations, three seeds.
 Builds on recipe `cm0`.
 
 | Recipe setting | Value |
 |---|---|
-| SCAN_MIKI | 1 |
+| SCAN_GAIN | 0.2 |
+| SCAN_DZ | 0.087 |
 
-<details><summary>Differences from the previous run (`2026-12-31_21-46-50`): 6</summary>
+<details><summary>Differences from the previous run (`2027-01-01_01-28-01`): 3</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_edgest | -20.0 | — |
-| stairs_edgesw | -100.0 | — |
-| stairs_swing_clearance | 100.0 | 6.0 |
-| CLEAR_ONCE | 1 | 0 |
-| CLEAR_TOE | 0.04 | 0 |
-| SCAN_MIKI | — | 1 |
+| SCAN_DZ | — | 0.087 |
+| SCAN_GAIN | — | 0.2 |
+| SCAN_MIKI | 1 | — |
 
 </details>
 
@@ -327,10 +312,11 @@ RHPS1_STAIRS_SAT_RAMP=0
 RHPS1_STAIRS_SAT_T=0.4
 RHPS1_STAIRS_SAT_T0=0
 RHPS1_STAIRS_SCAN_DX=0.01
+RHPS1_STAIRS_SCAN_DZ=0.087
 RHPS1_STAIRS_SCAN_FIELD=0.018
 RHPS1_STAIRS_SCAN_FIELD_L=0.25
 RHPS1_STAIRS_SCAN_FWD=0.3
-RHPS1_STAIRS_SCAN_MIKI=1
+RHPS1_STAIRS_SCAN_GAIN=0.2
 RHPS1_STAIRS_SCAN_NOISE=0
 RHPS1_STAIRS_SCAN_UNC_RAMP=0
 RHPS1_STAIRS_SETTLE_T=0.3
