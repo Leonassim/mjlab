@@ -1,10 +1,18 @@
 # rhps1/stairs: 2027-01-02_06-39-30
 
-**Status: running, launched 2027-01-02 06:39**
+**Status: running, iteration 84000, launched 2027-01-02 06:39**
 
 - Starts from: `cmp_s8_start/model_83000.pt`
 - Iterations: 83000 → 89001, 4096 robots in parallel
-- Code: `afccecd8`, recipe: `cmp`
+- Code: `00e7a2cf`, recipe: `cmp`
+
+## Progress
+
+| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
+|---:|---:|---:|---:|---:|---:|---:|
+| 84000 | 6.2 | 6.8 | 57 % | 37 % | 50 % | -194.0 |
+
+Early end: share of the episodes that did not last until the end, mostly falls.
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
