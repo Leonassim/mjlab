@@ -1,45 +1,33 @@
-# g1/velocity: 2027-01-01_17-50-40
+# g1/velocity: 2027-01-01_19-48-00
 
-**Status: finished at iteration 8000 (launched 2027-01-01 17:50, ended 2027-01-01 19:46)**
+**Status: running, launched 2027-01-01 19:48**
 
 - Starts from: scratch
 - Iterations: 0 → 8001, 4096 robots in parallel
-- Code: `8f3afd27`, recipe: `g1_t30`
-
-## Progress
-
-| Iteration | terrain levels/down | terrain levels/flat | terrain levels/max | terrain levels/mean | terrain levels/up | angular momentum mean | landing force mean | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | 1.47 | 4.28 | 9 | 2.93 | 3.73 | 1.58 | 227 | 35 % | 37.8 |
-| 2000 | 4.24 | 5.92 | 9 | 4.99 | 5.27 | 1.34 | 238 | 14 % | 55.4 |
-| 3000 | 5.47 | 5.9 | 9 | 5.3 | 4.83 | 1.27 | 237 | 11 % | 63.7 |
-| 4000 | 5.4 | 5.89 | 9 | 5.32 | 4.95 | 1.19 | 232 | 7 % | 70.5 |
-| 5000 | 5.33 | 5.96 | 9 | 5.44 | 5.28 | 1.11 | 224 | 4 % | 81.4 |
-| 6000 | 5.44 | 5.92 | 9 | 5.48 | 5.3 | 1.09 | 221 | 3 % | 85.4 |
-| 7000 | 5.35 | 6.06 | 9 | 5.5 | 5.35 | 1.1 | 223 | 3 % | 86.2 |
-| 8000 | 5.28 | 5.96 | 9 | 5.38 | 5.2 | 1.08 | 222 | 3 % | 87.7 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `184de1a5`, recipe: `g1_t90m`
 
 <!-- bench -->
 <!-- /bench -->
 
 ## What changes
 
-g1_t90.env with 0.3 s per step instead of 0.9: quick steps. The question and the expected figures are there.
+g1_t90.env (slow steps) trained with wrong maps: right in half of the episodes, steps displaced up to 15 cm and drawn up to 3 cm too high or too low in 40 %, unusable in 10 % (regimes of
+Miki et al. 2022). Baseline of g1_t90mc.env: does a policy that pays for the margin of its capture point survive larger errors than one that only meets wrong maps?
 
 | Recipe setting | Value |
 |---|---|
-| G1_STEP | 0.3,2 |
+| G1_STEP | 0.9,2 |
 | G1_VX | 0.1,0.5 |
+| G1_MAP | 0.5,0.4,3 |
 
-<details><summary>Differences from the previous run (`2027-01-01_15-55-47`): 3</summary>
+<details><summary>Differences from the previous run (`2027-01-01_17-50-40`): 4</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| G1_STEP | 0.9,2 | 0.3,2 |
-| G1_TAG | /g1q_g1_t90_s2_lvl | /g1q_g1_t30_s2_lvl |
-| rewards.step_timing.swing | 0.9 | 0.3 |
+| G1_MAP | — | 0.5,0.4,3 |
+| G1_STEP | 0.3,2 | 0.9,2 |
+| G1_TAG | /g1q_g1_t30_s2_lvl | /g1q_g1_t90m_s2_lvl |
+| rewards.step_timing.swing | 0.3 | 0.9 |
 
 </details>
 
@@ -100,8 +88,9 @@ g1_t90.env with 0.3 s per step instead of 0.9: quick steps. The question and the
 Learning: gamma 0.99, lambda 0.95, entropy 0.01, seed 2, 20 s episodes.
 
 ```
-G1_STEP=0.3,2
-G1_TAG=/g1q_g1_t30_s2_lvl
+G1_MAP=0.5,0.4,3
+G1_STEP=0.9,2
+G1_TAG=/g1q_g1_t90m_s2_lvl
 G1_VX=0.1,0.5
 actions.joint_pos.actuator_names: ['.*']
 actions.joint_pos.entity_name: robot
@@ -262,7 +251,7 @@ rewards.soft_landing.command_name: twist
 rewards.soft_landing.command_threshold: 0.05
 rewards.soft_landing.sensor_name: feet_ground_contact
 rewards.step_timing.both: 0.1
-rewards.step_timing.swing: 0.3
+rewards.step_timing.swing: 0.9
 rewards.track_angular_velocity.command_name: twist
 rewards.track_angular_velocity.std: 0.707107
 rewards.track_linear_velocity.command_name: twist
