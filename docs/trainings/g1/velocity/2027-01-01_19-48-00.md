@@ -1,6 +1,6 @@
 # g1/velocity: 2027-01-01_19-48-00
 
-**Status: running, iteration 3000, launched 2027-01-01 19:48**
+**Status: running, iteration 4000, launched 2027-01-01 19:48**
 
 - Starts from: scratch
 - Iterations: 0 → 8001, 4096 robots in parallel
@@ -13,6 +13,7 @@
 | 1000 | 0.00014 | 0.0187 | 1.42 | 0.00381 | 0 | 1.11 | 195 | 21 % | 41.8 |
 | 2000 | 0.0285 | 1.85 | 9 | 0.424 | 0.108 | 1.11 | 192 | 18 % | 48.3 |
 | 3000 | 0.336 | 3.96 | 9 | 1.27 | 0.864 | 1.1 | 193 | 13 % | 52.9 |
+| 4000 | 0.837 | 4.71 | 9 | 1.99 | 1.78 | 1.05 | 179 | 8 % | 58.8 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
