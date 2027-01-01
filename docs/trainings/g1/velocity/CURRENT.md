@@ -1,51 +1,35 @@
-# g1/velocity: 2026-12-31_16-05-03
+# g1/velocity: 2027-01-01_15-55-47
 
-**Status: finished at iteration 8000 (launched 2026-12-31 16:05, ended 2026-12-31 17:59)**
+**Status: running, launched 2027-01-01 15:55**
 
 - Starts from: scratch
 - Iterations: 0 → 8001, 4096 robots in parallel
-- Code: `d556e563`, recipe: `g1_t60`
-
-## Progress
-
-| Iteration | terrain levels/down | terrain levels/flat | terrain levels/max | terrain levels/mean | terrain levels/up | angular momentum mean | landing force mean | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | 0.45 | 1.69 | 8.91 | 0.848 | 0.821 | 1.45 | 209 | 25 % | 38.7 |
-| 2000 | 1.42 | 5.34 | 9 | 3.17 | 3.84 | 1.34 | 227 | 14 % | 48.5 |
-| 3000 | 2.73 | 5.78 | 9 | 3.81 | 3.89 | 1.25 | 224 | 6 % | 60.1 |
-| 4000 | 3.77 | 5.89 | 9 | 4.26 | 3.92 | 1.19 | 217 | 4 % | 66.0 |
-| 5000 | 4.02 | 5.99 | 9 | 4.36 | 3.88 | 1.16 | 204 | 3 % | 72.1 |
-| 6000 | 4.1 | 5.92 | 9 | 4.41 | 3.96 | 1.14 | 202 | 3 % | 74.8 |
-| 7000 | 4.14 | 6.01 | 9 | 4.47 | 4.04 | 1.12 | 212 | 2 % | 76.6 |
-| 8000 | 3.99 | 6.01 | 9 | 4.4 | 4.01 | 1.09 | 210 | 2 % | 78.6 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `a28b76b6`, recipe: `g1_t90`
 
 <!-- bench -->
 <!-- /bench -->
 
 ## What changes
 
-g1_t90.env with 0.6 s per step instead of 0.9. The question and the expected figures are there.
+G1 with slow steps, light map noise: each foot stays in the air 0.9 s, as on a heavy robot with geared drives. g1_t60 and g1_t30 are the same with 0.6 and 0.3 s.
+Question: is the map error a robot survives set by the time of a step? Once the other foot is in the air, a capture point that lies d outside the ground carrying the sole moves away as exp(T / tau),
+tau = sqrt(height of the centre of mass / g) = 0.27 s here; the next foot catches it if d exp(T / tau) is less than its reach, about 35 cm.
+Expected, written before the training: robots lost from 1.2 cm outside at 0.9 s, 4 cm at 0.6 s, 11 cm at 0.3 s (half of them, scripts/stairs/g1_maperr.py with G1_STEP set as here).
+From scratch, 8000 iterations, about 2 h. Launch as g1_blocks.env, with the variables of this file exported.
 
 | Recipe setting | Value |
 |---|---|
-| G1_STEP | 0.6,2 |
+| G1_STEP | 0.9,2 |
 | G1_VX | 0.1,0.5 |
 
-<details><summary>Differences from the previous run (`2026-12-31_10-30-13`): 9</summary>
+<details><summary>Differences from the previous run (`2026-12-31_16-05-03`): 4</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| capture_outside | -10.0 | — |
-| G1_CAPT | 0.05,-10 | — |
-| G1_MAP | 0.5,0.4,3 | — |
-| G1_STEP | 0.9,2 | 0.6,2 |
-| G1_TAG | /g1q_g1_t90mc_s1_lvl | /g1q_g1_t60_s1_lvl |
-| rewards.capture_outside.ahead | True | — |
-| rewards.capture_outside.margin | 0.05 | — |
-| rewards.capture_outside.ramp | [48000, 96000] | — |
-| rewards.step_timing.swing | 0.9 | 0.6 |
+| G1_STEP | 0.6,2 | 0.9,2 |
+| G1_TAG | /g1q_g1_t60_s1_lvl | /g1q_g1_t90_s2_lvl |
+| agent.seed | 1 | 2 |
+| rewards.step_timing.swing | 0.6 | 0.9 |
 
 </details>
 
@@ -103,11 +87,11 @@ g1_t90.env with 0.6 s per step instead of 0.9. The question and the expected fig
 
 <details><summary>All settings</summary>
 
-Learning: gamma 0.99, lambda 0.95, entropy 0.01, seed 1, 20 s episodes.
+Learning: gamma 0.99, lambda 0.95, entropy 0.01, seed 2, 20 s episodes.
 
 ```
-G1_STEP=0.6,2
-G1_TAG=/g1q_g1_t60_s1_lvl
+G1_STEP=0.9,2
+G1_TAG=/g1q_g1_t90_s2_lvl
 G1_VX=0.1,0.5
 actions.joint_pos.actuator_names: ['.*']
 actions.joint_pos.entity_name: robot
@@ -170,7 +154,7 @@ agent.num_steps_per_env: 24
 agent.obs_groups.actor: ['actor']
 agent.obs_groups.critic: ['critic']
 agent.save_interval: 250
-agent.seed: 1
+agent.seed: 2
 agent.upload_last_only: False
 agent.upload_model: False
 agent.wandb_project: mjlab
@@ -268,7 +252,7 @@ rewards.soft_landing.command_name: twist
 rewards.soft_landing.command_threshold: 0.05
 rewards.soft_landing.sensor_name: feet_ground_contact
 rewards.step_timing.both: 0.1
-rewards.step_timing.swing: 0.6
+rewards.step_timing.swing: 0.9
 rewards.track_angular_velocity.command_name: twist
 rewards.track_angular_velocity.std: 0.707107
 rewards.track_linear_velocity.command_name: twist
