@@ -33,3 +33,8 @@ g1      g1_t90    -  0  8000  raw  4000,6000,8000  -  -  2
 g1      g1_t30    -  0  8000  raw  4000,6000,8000  -  -  2
 g1      g1_t90m   -  0  8000  raw  4000,6000,8000  -  -  2
 g1      g1_t90mc  -  0  8000  raw  4000,6000,8000  -  -  2
+# Second seed of the four methods kept after the first one: both (wrong maps + room around the edges), capture point margin, control, wrong maps alone.
+stairs  cmwm    checkpoints/rhps1/avgwn83000/model_83000.pt  83000  89000  avgwx  85000,87000,89000  vt13  47006  8
+stairs  cmp     checkpoints/rhps1/avgwn83000/model_83000.pt  83000  89000  avgwy  85000,87000,89000  vt13  47006  8
+stairs  cm0     checkpoints/rhps1/avgwn83000/model_83000.pt  83000  89000  avgwz  85000,87000,89000  vt13  47006  8
+stairs  cmw     checkpoints/rhps1/avgwn83000/model_83000.pt  83000  89000  avgwd  85000,87000,89000  vt13  47006  8
