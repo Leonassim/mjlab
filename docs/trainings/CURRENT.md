@@ -1,23 +1,10 @@
-# rhps1/stairs: 2027-01-02_02-52-11
+# rhps1/stairs: 2027-01-02_06-39-30
 
-**Status: finished at iteration 89000 (launched 2027-01-02 02:52, ended 2027-01-02 06:37)**
+**Status: running, launched 2027-01-02 06:39**
 
-- Starts from: `cmwm_s8_start/model_83000.pt`
+- Starts from: `cmp_s8_start/model_83000.pt`
 - Iterations: 83000 → 89001, 4096 robots in parallel
-- Code: `c97b2a2e`, recipe: `cmwm`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 84000 | 5.5 | 6.6 | 51 % | 42 % | 51 % | -220.0 |
-| 85000 | 5.8 | 6.6 | 52 % | 36 % | 51 % | -221.4 |
-| 86000 | 5.8 | 6.8 | 46 % | 44 % | 51 % | -217.6 |
-| 87000 | 6.0 | 6.9 | 51 % | 47 % | 51 % | -233.1 |
-| 88000 | 5.8 | 6.8 | 53 % | 37 % | 50 % | -209.6 |
-| 89000 | 5.9 | 6.7 | 51 % | 45 % | 50 % | -227.8 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `afccecd8`, recipe: `cmp`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,28 +30,29 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-cmwm: cm0 with both, the wrong maps of cmw and the room around the edges of cmm. It is vt13 without the check of the landings.
+cmp: cm0 with a price on the margin of the capture point: 2 cm at least inside the ground that carries the foot when the other one leaves (vt14).
 Comparison of training methods, see cm0.env. Start: the mean of cm0 at 83000, 6000 iterations, three seeds.
-Builds on recipe `cmm`.
+Builds on recipe `cm0`.
 
 | Recipe setting | Value |
 |---|---|
-| WRONG_P | 0.5 |
+| W_CAPT | -30 |
+| CAPT_IN | 0.02 |
+| CAPT_AHEAD | 1 |
 
-<details><summary>Differences from the previous run (`2027-01-01_12-19-38`): 10</summary>
+<details><summary>Differences from the previous run (`2027-01-02_02-52-11`): 9</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_edgest | — | -20.0 |
-| stairs_edgesw | — | -100.0 |
-| stairs_swing_clearance | 6.0 | 100.0 |
-| AIR_WIN | 0.3,0.7 | 0.3,1.2 |
-| CLEAR_ONCE | 0 | 1 |
-| CLEAR_TOE | 0 | 0.04 |
-| SWING_MAX | 0.7 | 1.2 |
-| SWING_SOFT | 0.5 | — |
-| WRONG_P | 0 | 0.5 |
-| agent.seed | 7 | 8 |
+| stairs_capt | — | -30.0 |
+| stairs_edgest | -20.0 | — |
+| stairs_edgesw | -100.0 | — |
+| stairs_swing_clearance | 100.0 | 6.0 |
+| CAPT_AHEAD | — | 1 |
+| CAPT_IN | — | 0.02 |
+| CLEAR_ONCE | 1 | 0 |
+| CLEAR_TOE | 0.04 | 0 |
+| WRONG_P | 0.5 | 0 |
 
 </details>
 
@@ -72,7 +60,6 @@ Builds on recipe `cmm`.
 
 | Weight | What | Name | Ramp |
 |---:|---|---|---|
-| 100 | lifting the foot high enough above the step | `stairs_swing_clearance` | fixed |
 | 60 | getting closer to the goal (each distance gained is paid once) | `stairs_progress` | fixed |
 | 60 | on flat ground, moving in the commanded direction | `stairs_oprog` | fixed |
 | 50 | reaching the end of the stairs (paid once) | `stairs_arrival` | fixed |
@@ -83,6 +70,7 @@ Builds on recipe `cmm`.
 | 10 | putting a foot on a new step | `stairs_tread` | fixed |
 | 10 | when stopped, going back to the rest posture | `stairs_stoppose` | fixed |
 | 8 | bending the knee of the leg in the air | `stairs_swingk` | fixed |
+| 6 | lifting the foot high enough above the step | `stairs_swing_clearance` | fixed |
 | 2 | when stopped, both feet on the same step | `stairs_sametread` | fixed |
 | 2 | staying up | `stairs_alive` | fixed |
 | 1 | taking real steps (each foot in the air for a normal time) | `stairs_air` | fixed |
@@ -98,17 +86,16 @@ Builds on recipe `cmm`.
 | -120 | pelvis rocking quickly from side to side | `roll_rate` | 0 to 100 % from iteration 47006 to 49006 |
 | -120 | leaning trunk | `stairs_trunk` | fixed |
 | -100 | knee bent too much under load | `stairs_knee` | fixed |
-| -100 | W_EDGESW (< 0): foot in the air that passes an edge with less than EDGE_M of height, times its horizontal speed: the cos | `stairs_edgesw` | fixed |
 | -60 | feet sliding while stopped | `stairs_stillslip` | fixed |
 | -30 | leg vibration | `leg_vibration` | 0 to 100 % from iteration 47006 to 49006 |
 | -30 | going faster than asked | `stairs_overspeed` | fixed |
 | -30 | landing force too high | `stairs_impact` | 0 to 100 % from iteration 47006 to 49006 |
+| -30 | W_CAPT (< 0): on one foot, capture point behind the ground that carries the sole or on its outer side, where no step of  | `stairs_capt` | fixed |
 | -20 | foot sliding on the ground | `slip_speed` | fixed |
 | -20 | pelvis vibration | `torso_vibration` | 0 to 100 % from iteration 47006 to 49006 |
 | -20 | standing still while asked to move | `stairs_stall` | fixed |
 | -20 | foot in the air tilted too much | `stairs_bwc_swing_foot` | fixed |
 | -20 | foot staying in the air too long | `stairs_long_swing` | fixed |
-| -20 | W_EDGEST (< 0): loaded sole with an edge within EDGE_M of its outline: share of the cells there that are not at its leve | `stairs_edgest` | fixed |
 | -10 | joint close to its limit | `joint_limit` | fixed |
 | -10 | the robot touches itself | `self_collisions` | fixed |
 | -10 | foot landing too fast | `stairs_touchdown` | fixed |
@@ -162,7 +149,7 @@ On top of the rewards: direct penalty on trembling commands (4-20 Hz), weight 12
 - hip roll stiffness (N·m/rad): 5800 to 8500
 - height map error (m): 0.018
 - height map noise (m): 0
-- share of the episodes whose height map turns wrong: 0.5
+- share of the episodes whose height map turns wrong: 0
 - posture task stiffness: 1000
 
 | What | When | Name | Values |
@@ -266,9 +253,11 @@ RHPS1_STAIRS_ARRIVE_LOADED=1
 RHPS1_STAIRS_BWC_RAMP=0
 RHPS1_STAIRS_CAD_C=0.45
 RHPS1_STAIRS_CAD_RAMP=72000
+RHPS1_STAIRS_CAPT_AHEAD=1
+RHPS1_STAIRS_CAPT_IN=0.02
 RHPS1_STAIRS_CLEAR_FWD=1
-RHPS1_STAIRS_CLEAR_ONCE=1
-RHPS1_STAIRS_CLEAR_TOE=0.04
+RHPS1_STAIRS_CLEAR_ONCE=0
+RHPS1_STAIRS_CLEAR_TOE=0
 RHPS1_STAIRS_CLIMB_FRAC=0.6
 RHPS1_STAIRS_CRITIC_CMD=1
 RHPS1_STAIRS_DESC_EDGE=0.2,0.8
@@ -372,7 +361,7 @@ RHPS1_STAIRS_VCAP=0.12
 RHPS1_STAIRS_VEL_TAU=1.0
 RHPS1_STAIRS_VMAX=0.15
 RHPS1_STAIRS_WRONG_CHECK=0
-RHPS1_STAIRS_WRONG_P=0.5
+RHPS1_STAIRS_WRONG_P=0
 RHPS1_STAIRS_WRONG_SET=moved,height,relief,blind,ghost
 RHPS1_STAIRS_WSCHED=stairs_impact,leg_vibration,torso_vibration,roll_rate,stairs_retr:47006:2000;push_robot:80011:2000
 RHPS1_STAIRS_W_AIR=1
@@ -382,11 +371,12 @@ RHPS1_STAIRS_W_BWC_ANKLE=-2
 RHPS1_STAIRS_W_BWC_JV=-8
 RHPS1_STAIRS_W_BWC_SWING=-20
 RHPS1_STAIRS_W_CAD=20
-RHPS1_STAIRS_W_CLEAR=100
+RHPS1_STAIRS_W_CAPT=-30
+RHPS1_STAIRS_W_CLEAR=6
 RHPS1_STAIRS_W_CP=0
 RHPS1_STAIRS_W_DS=0
-RHPS1_STAIRS_W_EDGEST=-20
-RHPS1_STAIRS_W_EDGESW=-100
+RHPS1_STAIRS_W_EDGEST=0
+RHPS1_STAIRS_W_EDGESW=0
 RHPS1_STAIRS_W_FALL=-200
 RHPS1_STAIRS_W_FCLEAR=-10
 RHPS1_STAIRS_W_FOOTHOLD=-10
