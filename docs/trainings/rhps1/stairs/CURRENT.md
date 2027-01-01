@@ -1,10 +1,10 @@
 # rhps1/stairs: 2027-01-01_12-19-38
 
-**Status: running, iteration 85000, launched 2027-01-01 12:19**
+**Status: running, iteration 86000, launched 2027-01-01 12:19**
 
 - Starts from: `cms_start/model_83000.pt`
 - Iterations: 83000 → 89001, 4096 robots in parallel
-- Code: `a70a6402`, recipe: `cms`
+- Code: `e3d25a32`, recipe: `cms`
 
 ## Progress
 
@@ -12,6 +12,7 @@
 |---:|---:|---:|---:|---:|---:|---:|
 | 84000 | 6.3 | 6.9 | 64 % | 40 % | 46 % | -202.3 |
 | 85000 | 6.3 | 6.7 | 61 % | 47 % | 44 % | -214.1 |
+| 86000 | 6.4 | 6.6 | 58 % | 42 % | 48 % | -261.2 |
 
 Early end: share of the episodes that did not last until the end, mostly falls.
 
