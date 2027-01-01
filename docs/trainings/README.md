@@ -4,7 +4,7 @@ Last launched, any robot and task: [CURRENT.md](CURRENT.md). Each folder `<robot
 
 | Robot / task | Run | Recipe | Status |
 |---|---|---|---|
-| [g1/velocity](g1/velocity/CURRENT.md) | [2027-01-01_21-43-09](g1/velocity/2027-01-01_21-43-09.md) | g1_t90mc | running, launched 2027-01-01 21:43 |
+| [g1/velocity](g1/velocity/CURRENT.md) | [2027-01-01_21-43-09](g1/velocity/2027-01-01_21-43-09.md) | g1_t90mc | running, iteration 1000, launched 2027-01-01 21:43 |
 | [g1/velocity](g1/velocity/CURRENT.md) | [2027-01-01_19-48-00](g1/velocity/2027-01-01_19-48-00.md) | g1_t90m | finished at iteration 8000 (launched 2027-01-01 19:48, ended 2027-01-01 21:42) |
 | [g1/velocity](g1/velocity/CURRENT.md) | [2027-01-01_17-50-40](g1/velocity/2027-01-01_17-50-40.md) | g1_t30 | finished at iteration 8000 (launched 2027-01-01 17:50, ended 2027-01-01 19:46) |
 | [g1/velocity](g1/velocity/CURRENT.md) | [2027-01-01_15-55-47](g1/velocity/2027-01-01_15-55-47.md) | g1_t90 | finished at iteration 8000 (launched 2027-01-01 15:55, ended 2027-01-01 17:49) |
