@@ -1,23 +1,10 @@
-# rhps1/stairs: 2027-01-01_08-41-53
+# rhps1/stairs: 2027-01-01_12-19-38
 
-**Status: finished at iteration 89000 (launched 2027-01-01 08:41, ended 2027-01-01 12:17)**
+**Status: running, launched 2027-01-01 12:19**
 
-- Starts from: `cmp_start/model_83000.pt`
+- Starts from: `cms_start/model_83000.pt`
 - Iterations: 83000 → 89001, 4096 robots in parallel
-- Code: `08f243eb`, recipe: `cmp`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 84000 | 6.0 | 4.7 | 64 % | 23 % | 49 % | -242.9 |
-| 85000 | 6.2 | 5.8 | 59 % | 53 % | 46 % | -198.0 |
-| 86000 | 6.5 | 6.8 | 63 % | 52 % | 44 % | -172.2 |
-| 87000 | 6.4 | 6.9 | 61 % | 46 % | 45 % | -174.8 |
-| 88000 | 6.7 | 6.8 | 74 % | 46 % | 41 % | -151.9 |
-| 89000 | 6.4 | 7.0 | 67 % | 51 % | 40 % | -124.9 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `46edf432`, recipe: `cms`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,25 +30,26 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-cmp: cm0 with a price on the margin of the capture point: 2 cm at least inside the ground that carries the foot when the other one leaves (vt14).
+cms: cm0 with a foot at most 0.7 s in the air instead of 1.2 (vt16).
 Comparison of training methods, see cm0.env. Start: the mean of cm0 at 83000, 6000 iterations, three seeds.
 Builds on recipe `cm0`.
 
 | Recipe setting | Value |
 |---|---|
-| W_CAPT | -30 |
-| CAPT_IN | 0.02 |
-| CAPT_AHEAD | 1 |
+| SWING_MAX | 0.7 |
+| SWING_SOFT | 0.5 |
+| AIR_WIN | 0.3,0.7 |
 
-<details><summary>Differences from the previous run (`2027-01-01_05-04-14`): 5</summary>
+<details><summary>Differences from the previous run (`2027-01-01_08-41-53`): 6</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_capt | — | -30.0 |
-| CAPT_AHEAD | — | 1 |
-| CAPT_IN | — | 0.02 |
-| SCAN_DZ | 0.087 | — |
-| SCAN_GAIN | 0.2 | — |
+| stairs_capt | -30.0 | — |
+| AIR_WIN | 0.3,1.2 | 0.3,0.7 |
+| CAPT_AHEAD | 1 | — |
+| CAPT_IN | 0.02 | — |
+| SWING_MAX | 1.2 | 0.7 |
+| SWING_SOFT | — | 0.5 |
 
 </details>
 
@@ -99,7 +87,6 @@ Builds on recipe `cm0`.
 | -30 | leg vibration | `leg_vibration` | 0 to 100 % from iteration 47006 to 49006 |
 | -30 | going faster than asked | `stairs_overspeed` | fixed |
 | -30 | landing force too high | `stairs_impact` | 0 to 100 % from iteration 47006 to 49006 |
-| -30 | W_CAPT (< 0): on one foot, capture point behind the ground that carries the sole or on its outer side, where no step of  | `stairs_capt` | fixed |
 | -20 | foot sliding on the ground | `slip_speed` | fixed |
 | -20 | pelvis vibration | `torso_vibration` | 0 to 100 % from iteration 47006 to 49006 |
 | -20 | standing still while asked to move | `stairs_stall` | fixed |
@@ -252,7 +239,7 @@ RHPS1_SERIES_K_KNEE=7000,10300
 RHPS1_SLIP_SPEED_W=-20
 RHPS1_SOLVER=10,20
 RHPS1_STAIRS=1
-RHPS1_STAIRS_AIR_WIN=0.3,1.2
+RHPS1_STAIRS_AIR_WIN=0.3,0.7
 RHPS1_STAIRS_AIR_WIN0=0.05,0.6
 RHPS1_STAIRS_APPROACH_OFF=72000
 RHPS1_STAIRS_APPROACH_RAMP=72000
@@ -262,8 +249,6 @@ RHPS1_STAIRS_ARRIVE_LOADED=1
 RHPS1_STAIRS_BWC_RAMP=0
 RHPS1_STAIRS_CAD_C=0.45
 RHPS1_STAIRS_CAD_RAMP=72000
-RHPS1_STAIRS_CAPT_AHEAD=1
-RHPS1_STAIRS_CAPT_IN=0.02
 RHPS1_STAIRS_CLEAR_FWD=1
 RHPS1_STAIRS_CLEAR_ONCE=0
 RHPS1_STAIRS_CLEAR_TOE=0
@@ -355,7 +340,8 @@ RHPS1_STAIRS_SWINGH_H=0.08
 RHPS1_STAIRS_SWINGH_LOW=1
 RHPS1_STAIRS_SWINGH_TRK=1
 RHPS1_STAIRS_SWINGK_PROG=0.1
-RHPS1_STAIRS_SWING_MAX=1.2
+RHPS1_STAIRS_SWING_MAX=0.7
+RHPS1_STAIRS_SWING_SOFT=0.5
 RHPS1_STAIRS_TD_PUSH_FREE=1.5
 RHPS1_STAIRS_TD_VMAX=0.13
 RHPS1_STAIRS_TREADS=0.27,0.30,0.33,0.36
@@ -380,7 +366,6 @@ RHPS1_STAIRS_W_BWC_ANKLE=-2
 RHPS1_STAIRS_W_BWC_JV=-8
 RHPS1_STAIRS_W_BWC_SWING=-20
 RHPS1_STAIRS_W_CAD=20
-RHPS1_STAIRS_W_CAPT=-30
 RHPS1_STAIRS_W_CLEAR=6
 RHPS1_STAIRS_W_CP=0
 RHPS1_STAIRS_W_DS=0
