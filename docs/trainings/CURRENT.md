@@ -1,50 +1,30 @@
-# g1/velocity: 2027-01-01_15-55-47
+# g1/velocity: 2027-01-01_17-50-40
 
-**Status: finished at iteration 8000 (launched 2027-01-01 15:55, ended 2027-01-01 17:49)**
+**Status: running, launched 2027-01-01 17:50**
 
 - Starts from: scratch
 - Iterations: 0 → 8001, 4096 robots in parallel
-- Code: `a7e15256`, recipe: `g1_t90`
-
-## Progress
-
-| Iteration | terrain levels/down | terrain levels/flat | terrain levels/max | terrain levels/mean | terrain levels/up | angular momentum mean | landing force mean | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1000 | 0.000307 | 0.022 | 1.68 | 0.00452 | 0 | 1.14 | 196 | 20 % | 39.7 |
-| 2000 | 0.0459 | 1.52 | 9 | 0.374 | 0.127 | 1.07 | 190 | 15 % | 49.4 |
-| 3000 | 0.365 | 3.75 | 9 | 1.31 | 1.04 | 1.11 | 201 | 14 % | 52.0 |
-| 4000 | 0.934 | 4.95 | 9 | 2.33 | 2.41 | 1.14 | 209 | 11 % | 55.5 |
-| 5000 | 1.77 | 5.52 | 9 | 3.08 | 3.17 | 1.15 | 219 | 11 % | 55.9 |
-| 6000 | 2.29 | 5.67 | 9 | 3.35 | 3.25 | 1.14 | 223 | 10 % | 58.5 |
-| 7000 | 2.95 | 5.82 | 9 | 3.81 | 3.66 | 1.14 | 232 | 7 % | 63.0 |
-| 8000 | 3.64 | 5.85 | 9 | 4.06 | 3.57 | 1.1 | 231 | 4 % | 70.0 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `e86f0ac3`, recipe: `g1_t30`
 
 <!-- bench -->
 <!-- /bench -->
 
 ## What changes
 
-G1 with slow steps, light map noise: each foot stays in the air 0.9 s, as on a heavy robot with geared drives. g1_t60 and g1_t30 are the same with 0.6 and 0.3 s.
-Question: is the map error a robot survives set by the time of a step? Once the other foot is in the air, a capture point that lies d outside the ground carrying the sole moves away as exp(T / tau),
-tau = sqrt(height of the centre of mass / g) = 0.27 s here; the next foot catches it if d exp(T / tau) is less than its reach, about 35 cm.
-Expected, written before the training: robots lost from 1.2 cm outside at 0.9 s, 4 cm at 0.6 s, 11 cm at 0.3 s (half of them, scripts/stairs/g1_maperr.py with G1_STEP set as here).
-From scratch, 8000 iterations, about 2 h. Launch as g1_blocks.env, with the variables of this file exported.
+g1_t90.env with 0.3 s per step instead of 0.9: quick steps. The question and the expected figures are there.
 
 | Recipe setting | Value |
 |---|---|
-| G1_STEP | 0.9,2 |
+| G1_STEP | 0.3,2 |
 | G1_VX | 0.1,0.5 |
 
-<details><summary>Differences from the previous run (`2026-12-31_16-05-03`): 4</summary>
+<details><summary>Differences from the previous run (`2027-01-01_15-55-47`): 3</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| G1_STEP | 0.6,2 | 0.9,2 |
-| G1_TAG | /g1q_g1_t60_s1_lvl | /g1q_g1_t90_s2_lvl |
-| agent.seed | 1 | 2 |
-| rewards.step_timing.swing | 0.6 | 0.9 |
+| G1_STEP | 0.9,2 | 0.3,2 |
+| G1_TAG | /g1q_g1_t90_s2_lvl | /g1q_g1_t30_s2_lvl |
+| rewards.step_timing.swing | 0.9 | 0.3 |
 
 </details>
 
@@ -105,8 +85,8 @@ From scratch, 8000 iterations, about 2 h. Launch as g1_blocks.env, with the vari
 Learning: gamma 0.99, lambda 0.95, entropy 0.01, seed 2, 20 s episodes.
 
 ```
-G1_STEP=0.9,2
-G1_TAG=/g1q_g1_t90_s2_lvl
+G1_STEP=0.3,2
+G1_TAG=/g1q_g1_t30_s2_lvl
 G1_VX=0.1,0.5
 actions.joint_pos.actuator_names: ['.*']
 actions.joint_pos.entity_name: robot
@@ -267,7 +247,7 @@ rewards.soft_landing.command_name: twist
 rewards.soft_landing.command_threshold: 0.05
 rewards.soft_landing.sensor_name: feet_ground_contact
 rewards.step_timing.both: 0.1
-rewards.step_timing.swing: 0.9
+rewards.step_timing.swing: 0.3
 rewards.track_angular_velocity.command_name: twist
 rewards.track_angular_velocity.std: 0.707107
 rewards.track_linear_velocity.command_name: twist
