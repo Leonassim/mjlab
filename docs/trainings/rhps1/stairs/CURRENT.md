@@ -1,23 +1,10 @@
-# rhps1/stairs: 2027-01-02_06-39-30
+# rhps1/stairs: 2027-01-02_10-19-06
 
-**Status: finished at iteration 89000 (launched 2027-01-02 06:39, ended 2027-01-02 10:17)**
+**Status: running, launched 2027-01-02 10:19**
 
-- Starts from: `cmp_s8_start/model_83000.pt`
+- Starts from: `cm0_s8_start/model_83000.pt`
 - Iterations: 83000 → 89001, 4096 robots in parallel
-- Code: `87af53e9`, recipe: `cmp`
-
-## Progress
-
-| Iteration | Up (cm) | Down (cm) | Reaches the top | Reaches the bottom | Early end | Mean reward |
-|---:|---:|---:|---:|---:|---:|---:|
-| 84000 | 6.2 | 6.8 | 57 % | 37 % | 50 % | -194.0 |
-| 85000 | 6.4 | 7.0 | 63 % | 51 % | 42 % | -135.1 |
-| 86000 | 6.5 | 6.9 | 61 % | 40 % | 47 % | -186.7 |
-| 87000 | 6.6 | 6.7 | 64 % | 44 % | 44 % | -151.3 |
-| 88000 | 6.7 | 7.0 | 60 % | 45 % | 44 % | -166.6 |
-| 89000 | 6.5 | 6.7 | 61 % | 45 % | 44 % | -177.3 |
-
-Early end: share of the episodes that did not last until the end, mostly falls.
+- Code: `f74f83de`, recipe: `cm0`
 
 <!-- bench -->
 ## Bench in mc_mujoco (realistic robot, 5 starts per height)
@@ -43,29 +30,30 @@ All policies tested: `bench.md` in this folder.
 
 ## What changes
 
-cmp: cm0 with a price on the margin of the capture point: 2 cm at least inside the ground that carries the foot when the other one leaves (vt14).
-Comparison of training methods, see cm0.env. Start: the mean of cm0 at 83000, 6000 iterations, three seeds.
-Builds on recipe `cm0`.
+cm0: common start of the comparison of training methods for a wrong height map. The climbers' recipe (vt13) without anything that prepares for an error of the map:
+no wrong map, no landing check, no room kept around the edges. What is left is the light noise of the depth camera (smooth error of 1.8 cm, shift of 1 cm).
+Start: avgvc_77000 (vs0), which never met more than that noise; it learnt with other drives and a softer ground, hence 6000 iterations on the robot of 2026-12-29.
+To show at 83000: at least 7 of 8 crossed, 1 fall at most, on the 1 m block with a right map. The methods then start from it, 6000 iterations each, three seeds:
+published noise: cmk Miki 2022, cmn Sun 2025; cmw wrong maps, cmm room around the edges, cmwm both, cmp price on the margin of the capture point, cms shorter swings; cm0 itself is the control.
+Builds on recipe `vt13`.
 
 | Recipe setting | Value |
 |---|---|
-| W_CAPT | -30 |
-| CAPT_IN | 0.02 |
-| CAPT_AHEAD | 1 |
+| WRONG_P | 0 |
+| WRONG_CHECK | 0 |
+| W_EDGEST | 0 |
+| W_EDGESW | 0 |
+| CLEAR_TOE | 0 |
+| CLEAR_ONCE | 0 |
+| W_CLEAR | 6 |
 
-<details><summary>Differences from the previous run (`2027-01-02_02-52-11`): 9</summary>
+<details><summary>Differences from the previous run (`2027-01-02_06-39-30`): 3</summary>
 
 | Name | Before | Now |
 |---|---|---|
-| stairs_capt | — | -30.0 |
-| stairs_edgest | -20.0 | — |
-| stairs_edgesw | -100.0 | — |
-| stairs_swing_clearance | 100.0 | 6.0 |
-| CAPT_AHEAD | — | 1 |
-| CAPT_IN | — | 0.02 |
-| CLEAR_ONCE | 1 | 0 |
-| CLEAR_TOE | 0.04 | 0 |
-| WRONG_P | 0.5 | 0 |
+| stairs_capt | -30.0 | — |
+| CAPT_AHEAD | 1 | — |
+| CAPT_IN | 0.02 | — |
 
 </details>
 
@@ -103,7 +91,6 @@ Builds on recipe `cm0`.
 | -30 | leg vibration | `leg_vibration` | 0 to 100 % from iteration 47006 to 49006 |
 | -30 | going faster than asked | `stairs_overspeed` | fixed |
 | -30 | landing force too high | `stairs_impact` | 0 to 100 % from iteration 47006 to 49006 |
-| -30 | W_CAPT (< 0): on one foot, capture point behind the ground that carries the sole or on its outer side, where no step of  | `stairs_capt` | fixed |
 | -20 | foot sliding on the ground | `slip_speed` | fixed |
 | -20 | pelvis vibration | `torso_vibration` | 0 to 100 % from iteration 47006 to 49006 |
 | -20 | standing still while asked to move | `stairs_stall` | fixed |
@@ -266,8 +253,6 @@ RHPS1_STAIRS_ARRIVE_LOADED=1
 RHPS1_STAIRS_BWC_RAMP=0
 RHPS1_STAIRS_CAD_C=0.45
 RHPS1_STAIRS_CAD_RAMP=72000
-RHPS1_STAIRS_CAPT_AHEAD=1
-RHPS1_STAIRS_CAPT_IN=0.02
 RHPS1_STAIRS_CLEAR_FWD=1
 RHPS1_STAIRS_CLEAR_ONCE=0
 RHPS1_STAIRS_CLEAR_TOE=0
@@ -384,7 +369,6 @@ RHPS1_STAIRS_W_BWC_ANKLE=-2
 RHPS1_STAIRS_W_BWC_JV=-8
 RHPS1_STAIRS_W_BWC_SWING=-20
 RHPS1_STAIRS_W_CAD=20
-RHPS1_STAIRS_W_CAPT=-30
 RHPS1_STAIRS_W_CLEAR=6
 RHPS1_STAIRS_W_CP=0
 RHPS1_STAIRS_W_DS=0
